@@ -12,7 +12,7 @@ function AlbumBackButton() {
                 accessibilityLabel="Back"
                 onPress={() => {
                     if (router.canGoBack()) router.back();
-                    else router.replace("/(home)/albums");
+                    else router.replace("/(home)");
                 }}
             />
         </Stack.Toolbar>

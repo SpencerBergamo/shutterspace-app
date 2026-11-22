@@ -11,6 +11,8 @@ import {
   Home,
   Images,
   Inbox,
+  Lock,
+  LockOpen,
   LayoutGrid,
   LogOut,
   Pencil,
@@ -35,6 +37,8 @@ export type PlatformIconName =
   | "flash"
   | "flashOff"
   | "flipCamera"
+  | "lock"
+  | "lockOpen"
   | "profile"
   | "friends"
   | "eye"
@@ -72,6 +76,8 @@ export const iosIconMap: Record<PlatformIconName, SFSymbol> = {
   flash: "bolt",
   flashOff: "bolt.slash",
   flipCamera: "arrow.triangle.2.circlepath",
+  lock: "lock.fill",
+  lockOpen: "lock.open",
   profile: "person.circle",
   friends: "person.2",
   eye: "eye.circle",
@@ -103,6 +109,8 @@ export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
   flash: Zap,
   flashOff: ZapOff,
   flipCamera: SwitchCamera,
+  lock: Lock,
+  lockOpen: LockOpen,
   profile: User,
   friends: Users,
   eye: Eye,

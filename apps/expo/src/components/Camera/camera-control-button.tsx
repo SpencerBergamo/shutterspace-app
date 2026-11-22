@@ -1,0 +1,98 @@
+import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
+import type { PlatformIconName } from "@/src/components/PlatformIcon/platform-icon.types";
+import {
+  GlassView,
+  isGlassEffectAPIAvailable,
+  isLiquidGlassAvailable,
+} from "expo-glass-effect";
+import type { ReactNode } from "react";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
+
+const SIZE = 48;
+export const ACTIVE_ICON_COLOR = "#FFD60A";
+
+const liquidGlassEnabled =
+  Platform.OS === "ios" && isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
+
+interface CameraControlButtonProps {
+  icon: PlatformIconName;
+  accessibilityLabel: string;
+  onPress: () => void;
+  /** Highlights the icon (e.g. flash on). */
+  active?: boolean;
+  disabled?: boolean;
+}
+
+/** 48pt round surface: Liquid Glass on iOS 26+, translucent circle elsewhere. */
+export function ControlCircle({
+  children,
+  interactive = false,
+}: {
+  children: ReactNode;
+  interactive?: boolean;
+}) {
+  if (liquidGlassEnabled) {
+    return (
+      <GlassView
+        style={styles.circle}
+        glassEffectStyle="clear"
+        colorScheme="dark"
+        isInteractive={interactive}
+      >
+        {children}
+      </GlassView>
+    );
+  }
+  return <View style={[styles.circle, styles.fallback]}>{children}</View>;
+}
+
+/** Round secondary camera control (flash, flip). Liquid Glass on iOS 26+, translucent circle elsewhere. */
+export default function CameraControlButton({
+  icon,
+  accessibilityLabel,
+  onPress,
+  active = false,
+  disabled = false,
+}: CameraControlButtonProps) {
+  const iconNode = (
+    <PlatformIcon name={icon} size={22} color={active ? ACTIVE_ICON_COLOR : "white"} />
+  );
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ selected: active, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={8}
+      style={({ pressed }) => [
+        disabled && styles.disabled,
+        // Glass handles its own press feedback when interactive.
+        !liquidGlassEnabled && pressed && styles.pressed,
+      ]}
+    >
+      <ControlCircle interactive={!disabled}>{iconNode}</ControlCircle>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  circle: {
+    width: SIZE,
+    height: SIZE,
+    borderRadius: SIZE / 2,
+    justifyContent: "center",
+    alignItems: "center",
+    overflow: "hidden",
+  },
+  fallback: {
+    backgroundColor: "rgba(0, 0, 0, 0.4)",
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+  disabled: {
+    opacity: 0.4,
+  },
+});

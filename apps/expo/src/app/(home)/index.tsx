@@ -1,95 +1,138 @@
-import { CameraControls, CameraPlaceholder } from "@/src/components/Camera";
+import { AlbumsEmptyState, AlbumsList } from "@/src/components/albums";
 import { useAppTheme } from "@/src/context/AppThemeContext";
-import { CameraView, useCameraPermissions, type CameraType } from "expo-camera";
-import Constants from "expo-constants";
+import { useUserAlbums } from "@/src/hooks/use-user-albums";
 import { router, Stack } from "expo-router";
-import { useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useCallback, useMemo, useState } from "react";
+import { ActivityIndicator, Platform, View } from "react-native";
 
-export default function HomePagerScreen() {
-  const { colors } = useAppTheme();
-  const insets = useSafeAreaInsets();
-  const cameraRef = useRef<CameraView>(null);
-  const [permission, requestPermission] = useCameraPermissions();
-  const [facing, setFacing] = useState<CameraType>("back");
-  const [flashEnabled, setFlashEnabled] = useState(false);
+type SortOption = "name" | "created" | "updated";
 
-  const isSimulator = !Constants.isDevice;
+export default function HomeScreen() {
+    const { colors } = useAppTheme();
+    const { albums, status, loadMore } = useUserAlbums();
+    const [sortBy, setSortBy] = useState<SortOption>("updated");
+    const [search, setSearch] = useState("");
 
-  const handleCapture = () => {
-    // Capture flow will be implemented later
-  };
+    const isLoading = status === "LoadingFirstPage";
 
-  const handleToggleFlash = () => {
-    setFlashEnabled((current) => !current);
-  };
+    const displayAlbums = useMemo(() => {
+        if (!albums) return albums;
 
-  const handleFlipCamera = () => {
-    setFacing((current) => (current === "back" ? "front" : "back"));
-  };
+        const query = search.trim().toLowerCase();
+        const filtered = query
+            ? albums.filter((album) => album.title.toLowerCase().includes(query))
+            : albums;
 
-  return (
-    <>
-      <View style={styles.container} collapsable={false}>
-        {isSimulator ? (
-          <CameraPlaceholder variant="simulator" />
-        ) : permission?.granted ? (
-          <CameraView
-            ref={cameraRef}
-            style={styles.cameraFill}
-            facing={facing}
-            enableTorch={flashEnabled}
-          />
-        ) : (
-          <CameraPlaceholder
-            variant="permission"
-            onRequestPermission={requestPermission}
-          />
-        )}
+        return [...filtered].sort((a, b) => {
+            switch (sortBy) {
+                case "name":
+                    return a.title.localeCompare(b.title);
+                case "created":
+                    return b._creationTime - a._creationTime;
+                case "updated":
+                    return b.updatedAt - a.updatedAt;
+            }
+        });
+    }, [albums, sortBy, search]);
 
-        <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 24 }]}>
-          <CameraControls
-            capturePhoto={handleCapture}
-            startRecording={() => { }}
-            endRecording={() => { }}
-            flashEnabled={flashEnabled}
-            toggleFlash={handleToggleFlash}
-            flipCamera={handleFlipCamera}
-            disabled={!permission?.granted || isSimulator}
-          />
-        </View>
-      </View>
+    const trimmedSearch = search.trim();
 
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button icon="person.circle" onPress={() => router.push("/(home)/settings")} />
-      </Stack.Toolbar>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Menu icon="plus" separateBackground >
+    const renderEmptyComponent = useCallback(() => {
+        if (isLoading) {
+            return (
+                <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+                    <ActivityIndicator size="large" color={colors.text} />
+                </View>
+            );
+        }
+        if (trimmedSearch) {
+            return <AlbumsEmptyState variant="search" query={trimmedSearch} />;
+        }
+        return <AlbumsEmptyState />;
+    }, [isLoading, trimmedSearch, colors.text]);
 
+    const handleSearchChange = useCallback((event: { nativeEvent: { text: string } }) => {
+        setSearch(event.nativeEvent.text);
+    }, []);
 
-        </Stack.Toolbar.Menu>
+    const handleSearchCancel = useCallback(() => {
+        setSearch("");
+    }, []);
 
-        <Stack.Toolbar.Button icon="tray" onPress={() => router.push("/(home)/notifications")} />
-        <Stack.Toolbar.Button icon="square.grid.2x2" onPress={() => router.push("/(home)/albums")} />
-      </Stack.Toolbar>
-    </>
-  );
+    const handleEndReached = useCallback(() => {
+        if (status === "CanLoadMore") {
+            loadMore();
+        }
+    }, [status, loadMore]);
+
+    return (
+        <>
+            <Stack.Screen options={{
+                headerTitle: "Albums",
+                headerLargeTitleEnabled: true,
+                headerTitleStyle: {
+                    color: colors.text,
+                },
+            }} />
+
+            <Stack.Toolbar placement="left">
+                <Stack.Toolbar.Button icon="person.circle" onPress={() => router.push("/(home)/settings")} />
+            </Stack.Toolbar>
+
+            <Stack.Toolbar placement="right">
+                <Stack.Toolbar.Menu icon="line.3.horizontal.decrease" >
+                    <Stack.Toolbar.Menu inline title="Sort By">
+                        <Stack.Toolbar.MenuAction
+                            icon="textformat"
+                            isOn={sortBy === "name"}
+                            onPress={() => setSortBy("name")}
+                        >
+                            Name
+                        </Stack.Toolbar.MenuAction>
+                        <Stack.Toolbar.MenuAction
+                            icon="calendar"
+                            isOn={sortBy === "created"}
+                            onPress={() => setSortBy("created")}
+                        >
+                            Date Created
+                        </Stack.Toolbar.MenuAction>
+                        <Stack.Toolbar.MenuAction
+                            icon="clock"
+                            isOn={sortBy === "updated"}
+                            onPress={() => setSortBy("updated")}
+                        >
+                            Last Updated
+                        </Stack.Toolbar.MenuAction>
+                    </Stack.Toolbar.Menu>
+                    <Stack.Toolbar.MenuAction
+                        icon="plus"
+                        onPress={() => router.push("/(home)/new-album")}
+                    >
+                        New Album
+                    </Stack.Toolbar.MenuAction>
+                </Stack.Toolbar.Menu>
+            </Stack.Toolbar>
+
+            <AlbumsList
+                albums={isLoading ? [] : displayAlbums}
+                onEndReached={handleEndReached}
+                ListEmptyComponent={renderEmptyComponent}
+                style={{ backgroundColor: colors.background }}
+                layoutKey={sortBy}
+            />
+
+            <Stack.SearchBar
+                placeholder="Search albums"
+                onChangeText={handleSearchChange}
+                onCancelButtonPress={handleSearchCancel}
+            />
+            {Platform.OS === "ios" && (
+                <Stack.Toolbar placement="bottom">
+                    <Stack.Toolbar.Spacer />
+                    <Stack.Toolbar.Button icon="plus" onPress={() => router.push("/(home)/new-album")} />
+                    <Stack.Toolbar.Button icon="camera" onPress={() => router.push("/(home)/camera")} />
+                </Stack.Toolbar>
+            )}
+        </>
+    );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: "black",
-  },
-  cameraFill: {
-    ...StyleSheet.absoluteFill,
-  },
-  bottomBar: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    paddingHorizontal: 24,
-  },
-});

@@ -30,23 +30,26 @@ export default function HomeLayout() {
                 headerBackButtonDisplayMode: "minimal",
             }}>
                 <Stack.Screen name="index" options={{
-                    headerTitle: "",
-                    headerTransparent: true,
-                    headerShadowVisible: false,
-                    headerLargeTitleEnabled: false,
-                    contentStyle: { flex: 1, backgroundColor: "#000" },
+                    headerTitle: "Albums",
+                    headerLargeTitleEnabled: true,
                 }} />
+                <Stack.Screen
+                    name="camera"
+                    options={{
+                        headerTitle: "",
+                        headerTransparent: true,
+                        headerShadowVisible: false,
+                        headerLargeTitleEnabled: false,
+                        contentStyle: { flex: 1, backgroundColor: "#000" },
+                        animation: "fade",
+                        gestureEnabled: false,
+                    }}
+                />
                 <Stack.Screen
                     name="settings"
                     options={{
                         presentation: "modal",
                         headerShown: false,
-                    }}
-                />
-                <Stack.Screen name="albums"
-                    options={{
-                        animation: "ios_from_right",
-                        headerBackButtonDisplayMode: "minimal",
                     }}
                 />
                 {/* Nested album Stack owns its own headers; hide this parent chrome. */}
