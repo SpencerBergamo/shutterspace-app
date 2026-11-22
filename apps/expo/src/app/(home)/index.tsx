@@ -1,3 +1,4 @@
+import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
 import { AlbumsEmptyState, AlbumsList } from "@/src/components/albums";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { useUserAlbums } from "@/src/hooks/use-user-albums";
@@ -76,11 +77,11 @@ export default function HomeScreen() {
             }} />
 
             <Stack.Toolbar placement="left">
-                <Stack.Toolbar.Button icon="person.circle" onPress={() => router.push("/(home)/settings")} />
+                <Stack.Toolbar.Button icon={toolbarIcon("profile")} onPress={() => router.push("/(home)/settings")} />
             </Stack.Toolbar>
 
             <Stack.Toolbar placement="right">
-                <Stack.Toolbar.Menu icon="line.3.horizontal.decrease" >
+                <Stack.Toolbar.Menu icon={toolbarIcon("filter")}>
                     <Stack.Toolbar.Menu inline title="Sort By">
                         <Stack.Toolbar.MenuAction
                             icon="textformat"
@@ -129,8 +130,8 @@ export default function HomeScreen() {
             {Platform.OS === "ios" && (
                 <Stack.Toolbar placement="bottom">
                     <Stack.Toolbar.Spacer />
-                    <Stack.Toolbar.Button icon="plus" onPress={() => router.push("/(home)/new-album")} />
-                    <Stack.Toolbar.Button icon="camera" onPress={() => router.push("/(home)/camera")} />
+                    <Stack.Toolbar.Button icon={toolbarIcon("add")} onPress={() => router.push("/(home)/new-album")} />
+                    <Stack.Toolbar.Button icon={toolbarIcon("camera")} onPress={() => router.push("/(home)/camera")} />
                 </Stack.Toolbar>
             )}
         </>

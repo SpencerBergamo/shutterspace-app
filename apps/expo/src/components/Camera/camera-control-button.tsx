@@ -6,7 +6,14 @@ import {
   isLiquidGlassAvailable,
 } from "expo-glass-effect";
 import type { ReactNode } from "react";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 
 const SIZE = 48;
 export const ACTIVE_ICON_COLOR = "#FFD60A";
@@ -23,18 +30,20 @@ interface CameraControlButtonProps {
   disabled?: boolean;
 }
 
-/** 48pt round surface: Liquid Glass on iOS 26+, translucent circle elsewhere. */
-export function ControlCircle({
+/** Camera-overlay surface: Liquid Glass on iOS 26+, translucent dark fill elsewhere. */
+export function GlassSurface({
   children,
+  style,
   interactive = false,
 }: {
   children: ReactNode;
+  style?: StyleProp<ViewStyle>;
   interactive?: boolean;
 }) {
   if (liquidGlassEnabled) {
     return (
       <GlassView
-        style={styles.circle}
+        style={[styles.surface, style]}
         glassEffectStyle="clear"
         colorScheme="dark"
         isInteractive={interactive}
@@ -43,7 +52,22 @@ export function ControlCircle({
       </GlassView>
     );
   }
-  return <View style={[styles.circle, styles.fallback]}>{children}</View>;
+  return <View style={[styles.surface, styles.fallback, style]}>{children}</View>;
+}
+
+/** 48pt round glass surface. */
+export function ControlCircle({
+  children,
+  interactive = false,
+}: {
+  children: ReactNode;
+  interactive?: boolean;
+}) {
+  return (
+    <GlassSurface style={styles.circle} interactive={interactive}>
+      {children}
+    </GlassSurface>
+  );
 }
 
 /** Round secondary camera control (flash, flip). Liquid Glass on iOS 26+, translucent circle elsewhere. */
@@ -78,13 +102,15 @@ export default function CameraControlButton({
 }
 
 const styles = StyleSheet.create({
+  surface: {
+    overflow: "hidden",
+  },
   circle: {
     width: SIZE,
     height: SIZE,
     borderRadius: SIZE / 2,
     justifyContent: "center",
     alignItems: "center",
-    overflow: "hidden",
   },
   fallback: {
     backgroundColor: "rgba(0, 0, 0, 0.4)",

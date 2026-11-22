@@ -63,6 +63,7 @@
     "expo-symbols": "~56.0.6",
     "expo-system-ui": "~56.0.5",
     "expo-task-manager": "~56.0.21",
+    "expo-video": "~56.1.4",
     "expo-video-thumbnails": "~56.0.3",
     "expo-web-browser": "~56.0.5",
     "graphemer": "^1.4.0",

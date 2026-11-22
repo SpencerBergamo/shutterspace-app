@@ -1,3 +1,4 @@
+import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
 import { GalleryViewer } from "@/src/components/gallery";
 import { useAlbumGallery } from "@/src/context/AlbumGalleryContext";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
@@ -56,7 +57,7 @@ export default function AlbumMediaViewerScreen() {
             />
             <Stack.Toolbar placement="left">
                 <Stack.Toolbar.Button
-                    icon="xmark"
+                    icon={toolbarIcon("close")}
                     onPress={() => {
                         if (router.canGoBack()) router.back();
                         else router.replace(`/album/${albumId}`);
@@ -64,7 +65,7 @@ export default function AlbumMediaViewerScreen() {
                 />
             </Stack.Toolbar>
             <Stack.Toolbar placement="right">
-                <Stack.Toolbar.Menu icon="ellipsis" >
+                <Stack.Toolbar.Menu icon={toolbarIcon("more")}>
                     <Stack.Toolbar.MenuAction icon="square.and.arrow.up" onPress={() => { }}>
                         Share Photo
                     </Stack.Toolbar.MenuAction>

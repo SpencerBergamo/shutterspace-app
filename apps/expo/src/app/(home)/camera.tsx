@@ -3,7 +3,9 @@ import {
   CameraControlButton,
   CameraLockTarget,
   CameraPlaceholder,
+  CaptureReview,
   type MockCameraEvent,
+  type ReviewMedia,
 } from "@/src/components/Camera";
 import {
   CameraView,
@@ -12,12 +14,17 @@ import {
   type CameraMode,
   type CameraType,
 } from "expo-camera";
+import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import { useUserAlbums } from "@/src/hooks/use-user-albums";
+import type { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import Constants from "expo-constants";
+import { File } from "expo-file-system";
 import * as Haptics from "expo-haptics";
-import { router, Stack } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BackHandler, StyleSheet, Text, View } from "react-native";
+import Animated, { FadeIn, FadeOut, ZoomIn, ZoomOut } from "react-native-reanimated";
 import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -32,7 +39,22 @@ const MODE_SWITCH_SETTLE_MS = 250;
 const MOCK_PHOTO_DELAY_MS = 150;
 const MOCK_EVENT_LIMIT = 6;
 
-type CapturedMedia = { type: "photo" | "video"; uri: string };
+/** Shutter row height (the recording shutter), used to keep the bar from jumping between modes. */
+const CONTROLS_ROW_HEIGHT = 88;
+const BOTTOM_BAR_GAP = 16;
+
+type CapturedMedia = {
+  type: "photo" | "video";
+  uri: string;
+  albumId: Id<"albums">;
+};
+
+/** Native bar items don't truncate custom labels well, so cap the album title. */
+const ALBUM_LABEL_MAX_LENGTH = 18;
+
+function truncate(text: string, max: number) {
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
 
 function formatDuration(totalSeconds: number) {
   const minutes = Math.floor(totalSeconds / 60);
@@ -42,6 +64,8 @@ function formatDuration(totalSeconds: number) {
 
 export default function CameraScreen() {
   const insets = useSafeAreaInsets();
+  /** Optional: open the camera pre-targeted at an album, e.g. `/camera?albumId=…`. */
+  const { albumId: initialAlbumId } = useLocalSearchParams<{ albumId?: string }>();
   const cameraRef = useRef<CameraView>(null);
   const [permission, requestPermission] = useCameraPermissions();
   const [micPermission, requestMicPermission] = useMicrophonePermissions();
@@ -52,7 +76,17 @@ export default function CameraScreen() {
   /** Slid onto the lock while holding: recording continues after release until Stop is tapped. */
   const [isLocked, setIsLocked] = useState(false);
   const lockProgress = useSharedValue(0);
+
+  const { albums, status: albumsStatus, loadMore: loadMoreAlbums } = useUserAlbums();
+  const [selectedAlbumId, setSelectedAlbumId] = useState<string | undefined>(initialAlbumId);
+  // Fall back to the most recently updated album (the query's sort order).
+  const selectedAlbum = useMemo(
+    () => albums.find((album) => album._id === selectedAlbumId) ?? albums[0],
+    [albums, selectedAlbumId],
+  );
   const [isCapturingPhoto, setIsCapturingPhoto] = useState(false);
+  /** Last capture, shown full-screen until the user saves or discards it. */
+  const [pendingMedia, setPendingMedia] = useState<ReviewMedia | null>(null);
   const [elapsed, setElapsed] = useState(0);
 
   /** True while the user's finger is down on the shutter after the hold delay. */
@@ -104,19 +138,54 @@ export default function CameraScreen() {
     mockStopRef.current = null;
   }, [isMock]);
 
+  /** Capture finished → hold it for review. Nothing leaves the device until Save. */
   const handleCaptured = useCallback(
-    (media: CapturedMedia) => {
-      // TODO: hand off to the upload / album picker flow.
-      if (__DEV__) console.log("[camera] captured", media);
-      if (media.type === "photo") {
+    ({ type, uri }: { type: ReviewMedia["type"]; uri: string }) => {
+      const durationMs = type === "video" ? Date.now() - recordingStartedAt.current : undefined;
+      setPendingMedia({ type, uri, durationMs, facing, flash: flashEnabled });
+
+      if (type === "photo") {
         logMockEvent(`📸 Photo captured${flashEnabled ? " (flash)" : ""}`);
       } else {
-        const seconds = Math.round((Date.now() - recordingStartedAt.current) / 1000);
-        logMockEvent(`🎥 Video saved (${formatDuration(seconds)})`);
+        logMockEvent(`🎥 Video recorded (${formatDuration(Math.round((durationMs ?? 0) / 1000))})`);
       }
     },
-    [logMockEvent, flashEnabled],
+    [logMockEvent, flashEnabled, facing],
   );
+
+  const handleSave = useCallback(() => {
+    if (!pendingMedia || !selectedAlbum) return;
+    const media: CapturedMedia = {
+      type: pendingMedia.type,
+      uri: pendingMedia.uri,
+      albumId: selectedAlbum._id,
+    };
+    // TODO: hand off `media` to the upload flow (which should delete the cached file when done).
+    if (__DEV__) console.log("[camera] save", media);
+
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    logMockEvent(`💾 ${pendingMedia.type === "photo" ? "Photo" : "Video"} saved → ${selectedAlbum.title}`);
+    setPendingMedia(null);
+  }, [pendingMedia, selectedAlbum, logMockEvent]);
+
+  const handleDiscard = useCallback(() => {
+    if (!pendingMedia) return;
+    if (!isMock) {
+      try {
+        const file = new File(pendingMedia.uri);
+        if (file.exists) file.delete();
+      } catch (error) {
+        console.warn("[camera] failed to delete discarded capture", error);
+      }
+    }
+    logMockEvent(`🗑 ${pendingMedia.type === "photo" ? "Photo" : "Video"} discarded`);
+    setPendingMedia(null);
+  }, [pendingMedia, isMock, logMockEvent]);
+
+  const handleSelectAlbum = (albumId: Id<"albums">, title: string) => {
+    setSelectedAlbumId(albumId);
+    logMockEvent(`📁 Saving to ${title}`);
+  };
 
   const handleExit = useCallback(() => {
     if (router.canGoBack()) router.back();
@@ -124,7 +193,7 @@ export default function CameraScreen() {
   }, []);
 
   const handleTakePhoto = useCallback(async () => {
-    if (!cameraAvailable || isCapturingPhoto || mode !== "picture") return;
+    if (!cameraAvailable || isCapturingPhoto || pendingMedia || mode !== "picture") return;
     setIsCapturingPhoto(true);
     try {
       const photo = await takePicture();
@@ -134,10 +203,10 @@ export default function CameraScreen() {
     } finally {
       setIsCapturingPhoto(false);
     }
-  }, [cameraAvailable, isCapturingPhoto, mode, takePicture, handleCaptured]);
+  }, [cameraAvailable, isCapturingPhoto, pendingMedia, mode, takePicture, handleCaptured]);
 
   const handleHoldStart = useCallback(async () => {
-    if (!cameraAvailable || isCapturingPhoto) return;
+    if (!cameraAvailable || isCapturingPhoto || pendingMedia) return;
     holdingRef.current = true;
 
     if (!isMock && !micPermission?.granted) {
@@ -149,7 +218,7 @@ export default function CameraScreen() {
     }
 
     setMode("video");
-  }, [cameraAvailable, isCapturingPhoto, isMock, micPermission?.granted, requestMicPermission]);
+  }, [cameraAvailable, isCapturingPhoto, pendingMedia, isMock, micPermission?.granted, requestMicPermission]);
 
   const handleHoldEnd = useCallback(() => {
     if (!holdingRef.current) return;
@@ -237,16 +306,93 @@ export default function CameraScreen() {
   };
 
   const isVideoActive = mode === "video" || isRecording;
+  const isReviewing = pendingMedia !== null;
+  const bottomInset = insets.bottom + 24;
+
+  // Android back mirrors the top-left toolbar button: Discard while reviewing, otherwise close.
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (isReviewing) handleDiscard();
+      else handleExit();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [isReviewing, handleDiscard, handleExit]);
 
   return (
     <>
       <StatusBar style="light" />
 
       <Stack.Toolbar placement="left">
+        {isReviewing ? (
+          <Stack.Toolbar.Button
+            key="discard"
+            accessibilityLabel={`Discard ${pendingMedia.type}`}
+            onPress={handleDiscard}
+          >
+            Discard
+          </Stack.Toolbar.Button>
+        ) : (
+          <Stack.Toolbar.Button
+            key="close"
+            icon={toolbarIcon("close")}
+            accessibilityLabel="Close camera"
+            onPress={handleExit}
+          />
+        )}
+      </Stack.Toolbar>
+
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Menu
+          title="Save to"
+          accessibilityLabel={
+            selectedAlbum ? `Saving to ${selectedAlbum.title}. Change album` : "Choose album"
+          }
+          // Switching mid-recording would make it unclear where the clip lands.
+          disabled={isVideoActive || albumsStatus === "LoadingFirstPage"}
+        >
+          <Stack.Toolbar.Label>
+            {albumsStatus === "LoadingFirstPage"
+              ? "Loading…"
+              : selectedAlbum
+                ? truncate(selectedAlbum.title, ALBUM_LABEL_MAX_LENGTH)
+                : "No album"}
+          </Stack.Toolbar.Label>
+
+          {albums.map((album) => (
+            <Stack.Toolbar.MenuAction
+              key={album._id}
+              isOn={album._id === selectedAlbum?._id}
+              onPress={() => handleSelectAlbum(album._id, album.title)}
+            >
+              {album.title}
+            </Stack.Toolbar.MenuAction>
+          ))}
+
+          {albumsStatus === "CanLoadMore" && (
+            <Stack.Toolbar.MenuAction icon="ellipsis" onPress={loadMoreAlbums}>
+              Show more albums
+            </Stack.Toolbar.MenuAction>
+          )}
+
+          {albumsStatus === "Exhausted" && albums.length === 0 && (
+            <Stack.Toolbar.MenuAction
+              icon="plus"
+              onPress={() => router.push("/(home)/new-album")}
+            >
+              Create an album
+            </Stack.Toolbar.MenuAction>
+          )}
+        </Stack.Toolbar.Menu>
+
+        {/* Right of the album picker so it's clear the destination can still be changed before saving. */}
         <Stack.Toolbar.Button
-          icon="xmark"
-          accessibilityLabel="Close camera"
-          onPress={handleExit}
+          icon={toolbarIcon("checkmark")}
+          variant="done"
+          accessibilityLabel={selectedAlbum ? `Save to ${selectedAlbum.title}` : "Save"}
+          hidden={!isReviewing}
+          disabled={!selectedAlbum}
+          onPress={handleSave}
         />
       </Stack.Toolbar>
 
@@ -269,6 +415,8 @@ export default function CameraScreen() {
             // Photo flash fires at capture; for video, keep the torch on while recording.
             flash={flashEnabled ? "on" : "off"}
             enableTorch={flashEnabled && isRecording && facing === "back"}
+            // Pause the sensor while reviewing; it resumes on save/discard.
+            active={!isReviewing}
           />
         ) : (
           <CameraPlaceholder
@@ -277,47 +425,71 @@ export default function CameraScreen() {
           />
         )}
 
-        <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 24 }]}>
-          <View style={[styles.timerPill, !isRecording && styles.hidden]}>
-            <View style={styles.recordDot} />
-            <Text style={styles.timerText}>{formatDuration(elapsed)}</Text>
-          </View>
+        {pendingMedia && (
+          <CaptureReview
+            // Remount per capture so playback state never carries over.
+            key={pendingMedia.uri}
+            media={pendingMedia}
+            isMock={isMock}
+            controlsStyle={{ bottom: bottomInset }}
+          />
+        )}
 
-          <View style={styles.controlsRow}>
-            {/* While a video hold is in progress, the flash slot becomes the slide-to-lock target. */}
-            {isVideoActive ? (
-              <CameraLockTarget progress={lockProgress} locked={isLocked} />
-            ) : (
-              <CameraControlButton
-                icon={flashEnabled ? "flash" : "flashOff"}
-                accessibilityLabel={flashEnabled ? "Turn flash off" : "Turn flash on"}
-                active={flashEnabled}
-                disabled={!cameraAvailable}
-                onPress={handleToggleFlash}
-              />
-            )}
-
-            <View style={styles.shutterSlot}>
-              <CameraButton
-                onPress={handleTakePhoto}
-                onHoldStart={handleHoldStart}
-                onHoldEnd={handleHoldEnd}
-                onLock={handleLock}
-                onStopPress={handleStopPress}
-                recording={isRecording}
-                locked={isLocked}
-                lockProgress={lockProgress}
-                disabled={!cameraAvailable}
-              />
+        {/* box-none: let touches fall through the bar's empty space to the review scrubber beneath. */}
+        <View style={[styles.bottomBar, { paddingBottom: bottomInset }]} pointerEvents="box-none">
+          {!isReviewing && (
+            <View style={[styles.timerPill, !isRecording && styles.hidden]} pointerEvents="none">
+              <View style={styles.recordDot} />
+              <Text style={styles.timerText}>{formatDuration(elapsed)}</Text>
             </View>
+          )}
 
-            <CameraControlButton
-              icon="flipCamera"
-              accessibilityLabel="Flip camera"
-              disabled={!cameraAvailable || isVideoActive}
-              onPress={handleFlipCamera}
-            />
-          </View>
+          {!isReviewing && (
+            <View style={styles.controlsRow}>
+              {/* While a video hold is in progress, the flash slot becomes the slide-to-lock target. */}
+              <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)}>
+                {isVideoActive ? (
+                  <CameraLockTarget progress={lockProgress} locked={isLocked} />
+                ) : (
+                  <CameraControlButton
+                    icon={flashEnabled ? "flash" : "flashOff"}
+                    accessibilityLabel={flashEnabled ? "Turn flash off" : "Turn flash on"}
+                    active={flashEnabled}
+                    disabled={!cameraAvailable}
+                    onPress={handleToggleFlash}
+                  />
+                )}
+              </Animated.View>
+
+              <Animated.View
+                key="shutter"
+                style={styles.shutterSlot}
+                entering={ZoomIn.duration(180)}
+                exiting={ZoomOut.duration(120)}
+              >
+                <CameraButton
+                  onPress={handleTakePhoto}
+                  onHoldStart={handleHoldStart}
+                  onHoldEnd={handleHoldEnd}
+                  onLock={handleLock}
+                  onStopPress={handleStopPress}
+                  recording={isRecording}
+                  locked={isLocked}
+                  lockProgress={lockProgress}
+                  disabled={!cameraAvailable}
+                />
+              </Animated.View>
+
+              <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)}>
+                <CameraControlButton
+                  icon="flipCamera"
+                  accessibilityLabel="Flip camera"
+                  disabled={!cameraAvailable || isVideoActive}
+                  onPress={handleFlipCamera}
+                />
+              </Animated.View>
+            </View>
+          )}
         </View>
       </View>
     </>
@@ -338,9 +510,10 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     alignItems: "center",
-    gap: 16,
+    gap: BOTTOM_BAR_GAP,
   },
   controlsRow: {
+    height: CONTROLS_ROW_HEIGHT,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -348,8 +521,8 @@ const styles = StyleSheet.create({
   },
   // Sized to the recording shutter so the side buttons don't shift when it grows.
   shutterSlot: {
-    width: 88,
-    height: 88,
+    width: CONTROLS_ROW_HEIGHT,
+    height: CONTROLS_ROW_HEIGHT,
     justifyContent: "center",
     alignItems: "center",
   },

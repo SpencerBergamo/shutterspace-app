@@ -1,3 +1,4 @@
+import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
 import { TextInputStyles } from "@/src/constants/styles";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { validateAlbumTitle, validateDescription } from "@/src/utils/validators";
@@ -89,7 +90,7 @@ export default function NewAlbumScreen() {
 
          <Stack.Toolbar placement="right">
             <Stack.Toolbar.Button
-               icon="checkmark"
+               icon={toolbarIcon("checkmark")}
                disabled={!isValid || isSubmitting}
                onPress={handleSubmit(onCreate)}
             />

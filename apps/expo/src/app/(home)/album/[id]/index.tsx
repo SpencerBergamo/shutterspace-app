@@ -1,3 +1,4 @@
+import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
 import { GalleryGrid } from "@/src/components/gallery/gallery-grid";
 import { useAlbumGallery } from "@/src/context/AlbumGalleryContext";
 import { useAppTheme } from "@/src/context/AppThemeContext";
@@ -8,7 +9,7 @@ function AlbumBackButton() {
     return (
         <Stack.Toolbar placement="left">
             <Stack.Toolbar.Button
-                icon="chevron.left"
+                icon={toolbarIcon("chevronLeft")}
                 accessibilityLabel="Back"
                 onPress={() => {
                     if (router.canGoBack()) router.back();
@@ -76,7 +77,7 @@ export default function AlbumDetailScreen() {
             <AlbumBackButton />
 
             <Stack.Toolbar placement="right">
-                <Stack.Toolbar.Menu icon="line.3.horizontal.decrease">
+                <Stack.Toolbar.Menu icon={toolbarIcon("filter")}>
                     <Stack.Toolbar.MenuAction icon="camera" onPress={() => { }}>
                         Captured
                     </Stack.Toolbar.MenuAction>
@@ -85,7 +86,7 @@ export default function AlbumDetailScreen() {
                     </Stack.Toolbar.MenuAction>
                 </Stack.Toolbar.Menu>
 
-                <Stack.Toolbar.Menu icon="ellipsis">
+                <Stack.Toolbar.Menu icon={toolbarIcon("more")}>
                     <Stack.Toolbar.MenuAction
                         icon="square.and.pencil"
                         onPress={() => router.push(`/(home)/album/${albumId}/settings`)}

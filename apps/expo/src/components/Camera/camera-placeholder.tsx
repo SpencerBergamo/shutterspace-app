@@ -45,12 +45,20 @@ function SimulatorPreview({ facing, flashEnabled, isRecording, events, shutterCo
    return (
       <View style={[styles.fill, styles.centered, { backgroundColor: "#1a1a1a" }]}>
          {/* Flush with each edge of the preview area, so you can check the camera fills the screen. */}
+         {/*
+           Each mark sits in its own full-bleed layer and is aligned with flexbox, so the
+           parent's padding can't skew percentage offsets.
+         */}
          {(["top", "bottom", "left", "right"] as const).map((edge) => (
-            <View
-               key={edge}
-               pointerEvents="none"
-               style={[styles.edgeMark, styles[edge], isRecording && styles.edgeMarkRecording]}
-            />
+            <View key={edge} pointerEvents="none" style={[styles.fill, styles[`${edge}Layer`]]}>
+               <View
+                  style={[
+                     styles.edgeMark,
+                     edge === "top" || edge === "bottom" ? styles.horizontalMark : styles.verticalMark,
+                     isRecording && styles.edgeMarkRecording,
+                  ]}
+               />
+            </View>
          ))}
 
          <View style={styles.simulatorContent}>
@@ -129,39 +137,34 @@ const styles = StyleSheet.create({
       alignItems: "center",
    },
    edgeMark: {
-      position: "absolute",
       backgroundColor: "white",
    },
    edgeMarkRecording: {
       backgroundColor: "#ff3b30",
    },
-   top: {
-      top: 0,
-      left: "50%",
+   horizontalMark: {
       width: EDGE_MARK_LENGTH,
       height: EDGE_MARK_THICKNESS,
-      marginLeft: -EDGE_MARK_LENGTH / 2,
    },
-   bottom: {
-      bottom: 0,
-      left: "50%",
-      width: EDGE_MARK_LENGTH,
-      height: EDGE_MARK_THICKNESS,
-      marginLeft: -EDGE_MARK_LENGTH / 2,
-   },
-   left: {
-      left: 0,
-      top: "50%",
+   verticalMark: {
       width: EDGE_MARK_THICKNESS,
       height: EDGE_MARK_LENGTH,
-      marginTop: -EDGE_MARK_LENGTH / 2,
    },
-   right: {
-      right: 0,
-      top: "50%",
-      width: EDGE_MARK_THICKNESS,
-      height: EDGE_MARK_LENGTH,
-      marginTop: -EDGE_MARK_LENGTH / 2,
+   topLayer: {
+      alignItems: "center",
+      justifyContent: "flex-start",
+   },
+   bottomLayer: {
+      alignItems: "center",
+      justifyContent: "flex-end",
+   },
+   leftLayer: {
+      alignItems: "flex-start",
+      justifyContent: "center",
+   },
+   rightLayer: {
+      alignItems: "flex-end",
+      justifyContent: "center",
    },
    simulatorLabel: {
       color: "#888",

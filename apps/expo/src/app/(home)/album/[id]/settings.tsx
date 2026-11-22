@@ -1,3 +1,4 @@
+import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
 import { router, Stack } from "expo-router";
 import { View } from "react-native";
 
@@ -9,11 +10,11 @@ export default function AlbumSettingsModal() {
       <View style={{ flex: 1, padding: 16 }} >
 
          <Stack.Toolbar placement="left">
-            <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close" onPress={() => router.back()} />
+            <Stack.Toolbar.Button icon={toolbarIcon("close")} accessibilityLabel="Close" onPress={() => router.back()} />
          </Stack.Toolbar>
          <Stack.Toolbar placement="right">
-            <Stack.Toolbar.Button icon="square.and.arrow.up" accessibilityLabel="Share" onPress={() => router.back()} />
-            <Stack.Toolbar.Button icon="square.and.pencil" accessibilityLabel="Edit Album" onPress={() => router.back()} />
+            <Stack.Toolbar.Button icon={toolbarIcon("share")} accessibilityLabel="Share" onPress={() => router.back()} />
+            <Stack.Toolbar.Button icon={toolbarIcon("compose")} accessibilityLabel="Edit Album" onPress={() => router.back()} />
          </Stack.Toolbar>
 
 

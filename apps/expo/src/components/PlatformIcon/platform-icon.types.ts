@@ -1,6 +1,7 @@
 import {
   Bell,
   Camera,
+  Check,
   CheckCircle,
   ChevronLeft,
   ChevronRight,
@@ -11,21 +12,28 @@ import {
   Home,
   Images,
   Inbox,
+  ListFilter,
+  Download,
+  Ellipsis,
   Lock,
   LockOpen,
   LayoutGrid,
   LogOut,
+  Pause,
   Pencil,
+  Play,
   Plus,
   Search,
   Settings,
   Share2,
   Shield,
+  SquarePen,
   Star,
   SwitchCamera,
   Trash2,
   User,
   Users,
+  X,
   XCircle,
   Zap,
   ZapOff,
@@ -39,6 +47,9 @@ export type PlatformIconName =
   | "flipCamera"
   | "lock"
   | "lockOpen"
+  | "play"
+  | "pause"
+  | "save"
   | "profile"
   | "friends"
   | "eye"
@@ -63,7 +74,12 @@ export type PlatformIconName =
   | "help"
   | "document"
   | "shield"
-  | "inbox";
+  | "inbox"
+  | "close"
+  | "more"
+  | "filter"
+  | "checkmark"
+  | "compose";
 
 
 export interface PlatformIconProps {
@@ -78,6 +94,9 @@ export const iosIconMap: Record<PlatformIconName, SFSymbol> = {
   flipCamera: "arrow.triangle.2.circlepath",
   lock: "lock.fill",
   lockOpen: "lock.open",
+  play: "play.fill",
+  pause: "pause.fill",
+  save: "square.and.arrow.down",
   profile: "person.circle",
   friends: "person.2",
   eye: "eye.circle",
@@ -103,6 +122,11 @@ export const iosIconMap: Record<PlatformIconName, SFSymbol> = {
   document: "doc.text",
   shield: "shield",
   inbox: "tray",
+  close: "xmark",
+  more: "ellipsis",
+  filter: "line.3.horizontal.decrease",
+  checkmark: "checkmark",
+  compose: "square.and.pencil",
 };
 
 export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
@@ -111,6 +135,9 @@ export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
   flipCamera: SwitchCamera,
   lock: Lock,
   lockOpen: LockOpen,
+  play: Play,
+  pause: Pause,
+  save: Download,
   profile: User,
   friends: Users,
   eye: Eye,
@@ -136,4 +163,9 @@ export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
   document: FileText,
   shield: Shield,
   inbox: Inbox,
+  close: X,
+  more: Ellipsis,
+  filter: ListFilter,
+  checkmark: Check,
+  compose: SquarePen,
 };

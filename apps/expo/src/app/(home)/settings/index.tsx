@@ -1,3 +1,4 @@
+import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
 import Avatar from "@/src/components/Avatar";
 import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
 import type { PlatformIconName } from "@/src/components/PlatformIcon/platform-icon.types";
@@ -108,7 +109,7 @@ export default function SettingsScreen() {
     return (
         <>
             <Stack.Toolbar placement="left">
-                <Stack.Toolbar.Button icon="xmark" onPress={() => router.dismiss()} />
+                <Stack.Toolbar.Button icon={toolbarIcon("close")} accessibilityLabel="Close" onPress={() => router.dismiss()} />
             </Stack.Toolbar>
 
             <ScrollView
