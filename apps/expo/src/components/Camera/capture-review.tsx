@@ -15,6 +15,11 @@ export interface ReviewMedia {
   durationMs?: number;
   facing: CameraType;
   flash: boolean;
+  /** Photo pixel size (videos: unknown until processed server-side). */
+  width?: number;
+  height?: number;
+  /** Epoch ms when the capture finished; stored as the media's date taken. */
+  capturedAt: number;
 }
 
 interface CaptureReviewProps {

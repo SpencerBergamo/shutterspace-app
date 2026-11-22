@@ -193,7 +193,9 @@ export default defineSchema({
         ),
     }).index("by_albumId", ["albumId"])
         .index("by_profileId", ["createdBy"])
-        .index("by_videoUid", ["identifier.videoUid"]),
+        .index("by_videoUid", ["identifier.videoUid"])
+        // Idempotency key for client upload retries (see media.createMedia).
+        .index("by_assetId", ["assetId"]),
 
     comments: defineTable({
         mediaId: v.id("media"),

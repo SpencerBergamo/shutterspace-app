@@ -2,8 +2,20 @@ import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import type {
+    MediaIdentifier,
+    UploadAsset,
+    UploadStage,
+    UploadTarget,
+} from "../lib/uploads/types";
 
-export type UploadStatus = "uploading" | "error" | "success";
+/**
+ * - `uploading`: queued or in flight
+ * - `waiting`:   paused for a retry backoff or until the device is back online
+ * - `error`:     gave up (permanent error or out of attempts); needs a manual retry
+ * - `success`:   committed; kept briefly so UIs can confirm, then removed
+ */
+export type UploadStatus = "uploading" | "waiting" | "error" | "success";
 
 export type PendingUpload = {
     assetId: string;
@@ -18,6 +30,21 @@ export type PendingUpload = {
     status: UploadStatus;
     error?: string;
     retryCount: number;
+
+    // Upload-queue state (see src/lib/uploads/upload-queue.ts). Optional so
+    // entries persisted by older builds still load.
+    asset?: UploadAsset;
+    albumTitle?: string;
+    stage?: UploadStage;
+    target?: UploadTarget;
+    identifier?: MediaIdentifier;
+    /** Epoch ms before which the queue won't retry this job. */
+    nextAttemptAt?: number;
+    completedAt?: number;
+    /** Delete the local file once committed (camera captures in the cache dir). */
+    deleteFileOnSuccess?: boolean;
+    /** Simulator: fake the network round trip (there's no real file). */
+    simulated?: boolean;
 }
 
 interface MediaStore {
@@ -30,6 +57,8 @@ interface MediaStore {
         assetId: string,
         status: UploadStatus
     ) => void;
+    /** Merge fields into an entry; no-op if it no longer exists. */
+    patchPendingUpload: (assetId: string, patch: Partial<PendingUpload>) => void;
     removePendingMedia: (assetId: string) => void;
     clearFailedUploads: () => void;
 
@@ -66,6 +95,18 @@ export const useMediaStore = create<MediaStore>()(
                             retryCount: status === 'error' ? upload.retryCount + 1 : upload.retryCount,
                         }
                     }
+                };
+            }),
+
+        patchPendingUpload: (assetId, patch) =>
+            set((state) => {
+                const upload = state.pendingUploads[assetId];
+                if (!upload) return state;
+                return {
+                    pendingUploads: {
+                        ...state.pendingUploads,
+                        [assetId]: { ...upload, ...patch },
+                    },
                 };
             }),
 

@@ -4,6 +4,8 @@ import {
   CameraLockTarget,
   CameraPlaceholder,
   CaptureReview,
+  UploadStatusPill,
+  type UploadJobSummary,
   type MockCameraEvent,
   type ReviewMedia,
 } from "@/src/components/Camera";
@@ -15,15 +17,19 @@ import {
   type CameraType,
 } from "expo-camera";
 import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import { useMediaUpload, type UploadAsset } from "@/src/hooks/use-media-upload";
 import { useUserAlbums } from "@/src/hooks/use-user-albums";
+import { useMediaStore } from "@/src/store/useMediaStore";
+import { EXTENSION_TO_MIME, MAX_SIZE } from "@/src/utils/mediaHelper";
 import type { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import Constants from "expo-constants";
+import * as Crypto from "expo-crypto";
 import { File } from "expo-file-system";
 import * as Haptics from "expo-haptics";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, StyleSheet, Text, View } from "react-native";
+import { Alert, BackHandler, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, FadeOut, ZoomIn, ZoomOut } from "react-native-reanimated";
 import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -42,12 +48,65 @@ const MOCK_EVENT_LIMIT = 6;
 /** Shutter row height (the recording shutter), used to keep the bar from jumping between modes. */
 const CONTROLS_ROW_HEIGHT = 88;
 const BOTTOM_BAR_GAP = 16;
+/** Space below the safe-area top for the native header toolbar. */
+const TOOLBAR_CLEARANCE = 60;
 
-type CapturedMedia = {
-  type: "photo" | "video";
-  uri: string;
-  albumId: Id<"albums">;
-};
+/** Matches the backend's Cloudflare Stream direct-upload limit (`maxDurationSeconds`). */
+const MAX_VIDEO_SECONDS = 60;
+/** Client mirror of the backend's `albumAllowsUploads` (archived/trashed/expired albums reject uploads). */
+function albumAcceptsUploads(album: {
+  status?: string;
+  expiresAt?: number;
+}): boolean {
+  if (album.status === "archived" || album.status === "trashed") return false;
+  if ((album as { isDeleted?: boolean }).isDeleted) return false;
+  if (album.expiresAt !== undefined && Date.now() >= album.expiresAt) return false;
+  return true;
+}
+
+function deleteCachedFile(uri: string) {
+  try {
+    const file = new File(uri);
+    if (file.exists) file.delete();
+  } catch (error) {
+    console.warn("[camera] failed to delete cached capture", error);
+  }
+}
+
+/** Builds the upload payload for a reviewed capture, or returns an error message. */
+function buildUploadAsset(media: ReviewMedia, isMock: boolean): UploadAsset | string {
+  const name = media.uri.split("/").pop() ?? "";
+  const dot = name.lastIndexOf(".");
+  const extension = (dot >= 0 ? name.slice(dot + 1) : media.type === "photo" ? "jpg" : "mov").toLowerCase();
+  const filename = dot >= 0 ? name.slice(0, dot) : name;
+  const mimeType =
+    EXTENSION_TO_MIME[extension] ?? (media.type === "photo" ? "image/jpeg" : "video/quicktime");
+  const kind = media.type === "photo" ? "image" : "video";
+
+  let size: number | undefined;
+  if (!isMock) {
+    const file = new File(media.uri);
+    if (!file.exists) return "The capture is no longer on this device.";
+    size = file.size ?? undefined;
+    if (size && size > MAX_SIZE[kind]) {
+      return `This ${kind} is too large to upload (max ${Math.round(MAX_SIZE[kind] / 1e6)} MB).`;
+    }
+  }
+
+  return {
+    assetId: Crypto.randomUUID(),
+    uri: media.uri,
+    filename: filename || `capture-${media.capturedAt}`,
+    extension,
+    mimeType,
+    type: kind,
+    width: media.width,
+    height: media.height,
+    duration: media.durationMs !== undefined ? media.durationMs / 1000 : undefined,
+    size,
+    dateTaken: new Date(media.capturedAt).toISOString(),
+  };
+}
 
 /** Native bar items don't truncate custom labels well, so cap the album title. */
 const ALBUM_LABEL_MAX_LENGTH = 18;
@@ -77,12 +136,30 @@ export default function CameraScreen() {
   const [isLocked, setIsLocked] = useState(false);
   const lockProgress = useSharedValue(0);
 
-  const { albums, status: albumsStatus, loadMore: loadMoreAlbums } = useUserAlbums();
+  const { albums: allAlbums, status: albumsStatus, loadMore: loadMoreAlbums } = useUserAlbums();
+  // Only albums that still accept uploads can be a destination.
+  const albums = useMemo(() => allAlbums.filter(albumAcceptsUploads), [allAlbums]);
   const [selectedAlbumId, setSelectedAlbumId] = useState<string | undefined>(initialAlbumId);
   // Fall back to the most recently updated album (the query's sort order).
   const selectedAlbum = useMemo(
     () => albums.find((album) => album._id === selectedAlbumId) ?? albums[0],
     [albums, selectedAlbumId],
+  );
+
+  const { enqueue, retryFailed, dismissFailed } = useMediaUpload();
+  // Upload status comes from the persistent queue, so it includes retries and survives remounts.
+  const pendingUploads = useMediaStore((state) => state.pendingUploads);
+  const uploadSummaries = useMemo<UploadJobSummary[]>(
+    () =>
+      Object.values(pendingUploads)
+        .filter((job) => job.asset)
+        .map((job) => ({
+          id: job.assetId,
+          albumTitle: job.albumTitle ?? "album",
+          status: job.status,
+          message: job.error,
+        })),
+    [pendingUploads],
   );
   const [isCapturingPhoto, setIsCapturingPhoto] = useState(false);
   /** Last capture, shown full-screen until the user saves or discards it. */
@@ -119,13 +196,20 @@ export default function CameraScreen() {
     if (!isMock) return cameraRef.current?.takePictureAsync();
     await new Promise((resolve) => setTimeout(resolve, MOCK_PHOTO_DELAY_MS));
     setShutterCount((count) => count + 1);
-    return { uri: `mock://photo-${Date.now()}.jpg` };
+    return { uri: `mock://photo-${Date.now()}.jpg`, width: 1080, height: 1920 };
   }, [isMock]);
 
   const recordVideo = useCallback(async () => {
-    if (!isMock) return cameraRef.current?.recordAsync();
+    if (!isMock) return cameraRef.current?.recordAsync({ maxDuration: MAX_VIDEO_SECONDS });
     return new Promise<{ uri: string }>((resolve) => {
-      mockStopRef.current = () => resolve({ uri: `mock://video-${Date.now()}.mov` });
+      const finish = () => {
+        clearTimeout(limit);
+        mockStopRef.current = null;
+        resolve({ uri: `mock://video-${Date.now()}.mov` });
+      };
+      // Same cap as the real recorder.
+      const limit = setTimeout(finish, MAX_VIDEO_SECONDS * 1000);
+      mockStopRef.current = finish;
     });
   }, [isMock]);
 
@@ -140,9 +224,10 @@ export default function CameraScreen() {
 
   /** Capture finished → hold it for review. Nothing leaves the device until Save. */
   const handleCaptured = useCallback(
-    ({ type, uri }: { type: ReviewMedia["type"]; uri: string }) => {
-      const durationMs = type === "video" ? Date.now() - recordingStartedAt.current : undefined;
-      setPendingMedia({ type, uri, durationMs, facing, flash: flashEnabled });
+    ({ type, uri, width, height }: { type: ReviewMedia["type"]; uri: string; width?: number; height?: number }) => {
+      const capturedAt = Date.now();
+      const durationMs = type === "video" ? capturedAt - recordingStartedAt.current : undefined;
+      setPendingMedia({ type, uri, durationMs, facing, flash: flashEnabled, width, height, capturedAt });
 
       if (type === "photo") {
         logMockEvent(`📸 Photo captured${flashEnabled ? " (flash)" : ""}`);
@@ -155,29 +240,30 @@ export default function CameraScreen() {
 
   const handleSave = useCallback(() => {
     if (!pendingMedia || !selectedAlbum) return;
-    const media: CapturedMedia = {
-      type: pendingMedia.type,
-      uri: pendingMedia.uri,
-      albumId: selectedAlbum._id,
-    };
-    // TODO: hand off `media` to the upload flow (which should delete the cached file when done).
-    if (__DEV__) console.log("[camera] save", media);
+
+    const asset = buildUploadAsset(pendingMedia, isMock);
+    if (typeof asset === "string") {
+      Alert.alert("Can't save", asset);
+      return;
+    }
+
+    // Background upload with retries; the camera returns to live view immediately.
+    enqueue(selectedAlbum._id, asset, {
+      albumTitle: selectedAlbum.title,
+      deleteFileOnSuccess: true,
+      // The simulator has no real file; the queue fakes the network round trip
+      // (still honoring real connectivity, so offline/retry can be tested).
+      simulated: isMock,
+    });
 
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    logMockEvent(`💾 ${pendingMedia.type === "photo" ? "Photo" : "Video"} saved → ${selectedAlbum.title}`);
+    logMockEvent(`💾 ${pendingMedia.type === "photo" ? "Photo" : "Video"} saving → ${selectedAlbum.title}`);
     setPendingMedia(null);
-  }, [pendingMedia, selectedAlbum, logMockEvent]);
+  }, [pendingMedia, selectedAlbum, isMock, enqueue, logMockEvent]);
 
   const handleDiscard = useCallback(() => {
     if (!pendingMedia) return;
-    if (!isMock) {
-      try {
-        const file = new File(pendingMedia.uri);
-        if (file.exists) file.delete();
-      } catch (error) {
-        console.warn("[camera] failed to delete discarded capture", error);
-      }
-    }
+    if (!isMock) deleteCachedFile(pendingMedia.uri);
     logMockEvent(`🗑 ${pendingMedia.type === "photo" ? "Photo" : "Video"} discarded`);
     setPendingMedia(null);
   }, [pendingMedia, isMock, logMockEvent]);
@@ -197,7 +283,9 @@ export default function CameraScreen() {
     setIsCapturingPhoto(true);
     try {
       const photo = await takePicture();
-      if (photo) handleCaptured({ type: "photo", uri: photo.uri });
+      if (photo) {
+        handleCaptured({ type: "photo", uri: photo.uri, width: photo.width, height: photo.height });
+      }
     } catch (error) {
       console.warn("[camera] takePictureAsync failed", error);
     } finally {
@@ -435,6 +523,17 @@ export default function CameraScreen() {
           />
         )}
 
+        <View
+          style={[styles.uploadStatus, { top: insets.top + TOOLBAR_CLEARANCE }]}
+          pointerEvents="box-none"
+        >
+          <UploadStatusPill
+            jobs={uploadSummaries}
+            onRetry={() => retryFailed()}
+            onDismissFailed={() => dismissFailed()}
+          />
+        </View>
+
         {/* box-none: let touches fall through the bar's empty space to the review scrubber beneath. */}
         <View style={[styles.bottomBar, { paddingBottom: bottomInset }]} pointerEvents="box-none">
           {!isReviewing && (
@@ -511,6 +610,12 @@ const styles = StyleSheet.create({
     right: 0,
     alignItems: "center",
     gap: BOTTOM_BAR_GAP,
+  },
+  uploadStatus: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    alignItems: "center",
   },
   controlsRow: {
     height: CONTROLS_ROW_HEIGHT,

@@ -149,6 +149,19 @@ export const createMedia = mutation({
         const profile = await ctx.runQuery(api.profile.getProfile);
         if (!profile) throw new Error("User Profile Not Found");
 
+        // Idempotent per (assetId, album, uploader): the client upload queue may retry a
+        // commit whose acknowledgement was lost to a network drop. Don't insert a duplicate
+        // row or double-count storage.
+        const existing = await ctx.db
+            .query("media")
+            .withIndex("by_assetId", q => q.eq("assetId", args.assetId))
+            .filter(q => q.and(
+                q.eq(q.field("albumId"), args.albumId),
+                q.eq(q.field("createdBy"), profile._id),
+            ))
+            .first();
+        if (existing) return;
+
         const mediaId = await ctx.db.insert("media", {
             albumId: args.albumId,
             createdBy: profile._id,
