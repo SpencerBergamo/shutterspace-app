@@ -2,11 +2,14 @@ import { paginationOptsValidator, PaginationResult } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { Media } from "../types/Media";
 import { api, internal } from "./_generated/api";
+import { Id } from "./_generated/dataModel";
 import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { parseExifToEpoch } from "./lib/dates";
 import { albumAllowsUploads, albumIsVisible } from "./lib/albumLifecycle";
 import {
     coverFromMedia,
+    galleryObjectKey,
+    isValidObjectId,
     isCustomCoverObject,
     patchCoverFromLatestReady,
 } from "./lib/albumCover";
@@ -119,11 +122,16 @@ export const createMedia = mutation({
             }),
         ),
         setThumbnail: v.optional(v.boolean()),
-        status: v.union(
+        /**
+         * @deprecated Ignored. The server decides: images are `ready` (the R2 PUT already
+         * succeeded), videos are `pending` until the Stream webhook. Kept optional so older
+         * clients that still send it don't fail validation.
+         */
+        status: v.optional(v.union(
             v.literal('pending'),
             v.literal('ready'),
             v.literal('error'),
-        ),
+        )),
 
         size: v.optional(v.number()),
         // Accepts the EXIF DateTimeOriginal string from the client; normalized to
@@ -162,6 +170,20 @@ export const createMedia = mutation({
             .first();
         if (existing) return;
 
+        if (args.identifier.type === 'image' && !isValidObjectId(args.identifier.imageId)) {
+            throw new ConvexError('Invalid image id');
+        }
+        if (args.identifier.type === 'video') {
+            // A Stream uid may back exactly one media row; otherwise a member could attach
+            // another album's video to their album (and play or delete it from there).
+            const videoUid = args.identifier.videoUid;
+            const claimed = await ctx.db.query('media')
+                .withIndex('by_videoUid', q => q.eq('identifier.videoUid', videoUid))
+                .first();
+            if (claimed) throw new ConvexError('Video is already attached to other media');
+        }
+        const status = args.identifier.type === 'image' ? 'ready' as const : 'pending' as const;
+
         const mediaId = await ctx.db.insert("media", {
             albumId: args.albumId,
             createdBy: profile._id,
@@ -171,7 +193,7 @@ export const createMedia = mutation({
             size: args.size,
             dateTaken: parseExifToEpoch(args.dateTaken),
             location: args.location,
-            status: args.status,
+            status,
             // Dual-write for older clients filtering `isDeleted`.
             isDeleted: false,
         });
@@ -180,9 +202,9 @@ export const createMedia = mutation({
         await adjustStorageUsed(ctx, profile._id, args.size ?? 0);
 
         const pin = !!args.setThumbnail;
-        if (pin || (album.isDynamicThumbnail && args.status === 'ready')) {
+        if (pin || (album.isDynamicThumbnail && status === 'ready')) {
             // Pending videos wait for the Stream webhook before becoming cover.
-            if (args.status === 'ready') {
+            if (status === 'ready') {
                 const media = await ctx.db.get(mediaId);
                 if (media) {
                     await ctx.db.patch(args.albumId, {
@@ -215,15 +237,25 @@ export const deleteMedia = action({
         const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId });
         if (!membership || membership === 'not-a-member') throw new Error('You are not a member of this album');
 
-        const media = await ctx.runQuery(internal.media.getMedia, { mediaId });
+        const { media, hostId } = await ctx.runQuery(internal.media.getMediaWithHost, { mediaId });
 
-        const canDelete = membership === 'host' || membership === 'moderator' || media.createdBy === profile._id;
-        if (!canDelete) throw new Error("You don't have permission to delete this media");
+        // Authorization is scoped to `albumId`, so the media must actually live there.
+        // Without this, a host/moderator of one album could delete any album's media.
+        if (media.albumId !== albumId) throw new ConvexError("Media not found");
+
+        // CONTEXT.md permission model: own media, or Host; Moderators may moderate any
+        // non-Host content (including other moderators'), never the Host's.
+        const isOwn = media.createdBy === profile._id;
+        const canDelete =
+            isOwn ||
+            membership === 'host' ||
+            (membership === 'moderator' && media.createdBy !== hostId);
+        if (!canDelete) throw new ConvexError("You don't have permission to delete this media");
 
         await ctx.runMutation(internal.media.deleteMediaDoc, { mediaId });
 
         if (media.identifier.type === 'image') {
-            await ctx.runAction(internal.r2.deleteObject, { objectKey: `album/${albumId}/${media.identifier.imageId}` });
+            await ctx.runAction(internal.r2.deleteObject, { objectKey: galleryObjectKey(media.albumId, media.identifier.imageId) });
         } else if (media.identifier.type === 'video') {
             await ctx.runAction(internal.cloudflare.deleteVideo, { videoUID: media.identifier.videoUid });
         }
@@ -238,6 +270,29 @@ export const getMedia = internalQuery({
         if (!media) throw new Error("Media not found");
 
         return media;
+    }
+})
+
+export const getMediaWithHost = internalQuery({
+    args: { mediaId: v.id('media') },
+    handler: async (ctx, { mediaId }) => {
+        const media = await ctx.db.get(mediaId);
+        if (!media) throw new ConvexError("Media not found");
+        const album = await ctx.db.get(media.albumId);
+        if (!album) throw new ConvexError("Album not found");
+        return { media, hostId: album.hostId };
+    }
+})
+
+/** Which album (if any) owns a Stream video; used to scope signed video URLs. */
+export const getVideoOwner = internalQuery({
+    args: { videoUid: v.string() },
+    handler: async (ctx, { videoUid }): Promise<{ albumId: Id<'albums'>; status: string } | null> => {
+        const media = await ctx.db.query('media')
+            .withIndex('by_videoUid', q => q.eq('identifier.videoUid', videoUid))
+            .first();
+        if (!media || (media as { isDeleted?: boolean }).isDeleted) return null;
+        return { albumId: media.albumId, status: media.status };
     }
 })
 

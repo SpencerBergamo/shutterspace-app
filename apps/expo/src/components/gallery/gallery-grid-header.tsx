@@ -1,4 +1,4 @@
-import useAlbumCover from "@/src/hooks/useAlbumCover";
+import useAlbumCover from "@/src/hooks/media/use-album-cover";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { AlbumCover } from "@shutterspace/backend/types/Album";
 import { Image } from "expo-image";

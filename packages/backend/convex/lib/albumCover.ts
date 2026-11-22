@@ -30,6 +30,14 @@ export function coverObjectKey(albumId: Id<"albums">): string {
     return `album/${albumId}/${CUSTOM_COVER_IMAGE_ID}`;
 }
 
+/**
+ * Object ids we mint are `<uuid>.<ext>` (see r2.prepareImageUpload). Anything else
+ * (slashes, `..`, odd characters) must never reach an R2 key.
+ */
+export function isValidObjectId(id: string): boolean {
+    return /^[A-Za-z0-9-]{1,64}\.[a-z0-9]{1,5}$/.test(id);
+}
+
 export function galleryObjectKey(albumId: Id<"albums">, imageId: string): string {
     return `album/${albumId}/${imageId}`;
 }

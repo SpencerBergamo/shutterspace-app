@@ -1,3 +1,4 @@
+/// <reference types="node" />
 'use node';
 
 import {
@@ -19,6 +20,8 @@ import {
     galleryObjectKey,
 } from "./lib/albumCover";
 import { MEDIA_DELIVERY_URL_TTL_SECONDS } from "./lib/mediaDelivery";
+import { isValidObjectId } from "./lib/albumCover";
+import { assertAllowedImage, assertValidSize, MAX_IMAGE_BYTES } from "./lib/uploadPolicy";
 
 const s3 = new S3Client({
     region: 'auto',
@@ -49,9 +52,13 @@ export const prepareImageUpload = action({
         filename: v.string(),
         contentType: v.string(),
         extension: v.string(),
-        incomingSize: v.optional(v.number()),
+        /** Exact byte size. Required: it's checked against the quota and signed into the URL. */
+        incomingSize: v.number(),
     },
-    handler: async (ctx, { albumId, filename, contentType, extension, incomingSize }): Promise<{ uploadUrl: string, imageId: string }> => {
+    handler: async (ctx, { albumId, contentType: rawContentType, extension: rawExtension, incomingSize }): Promise<{ uploadUrl: string, imageId: string, contentType: string }> => {
+        const { extension, contentType } = assertAllowedImage(rawExtension, rawContentType);
+        assertValidSize(incomingSize, MAX_IMAGE_BYTES);
+
         const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId });
         if (!membership || membership === 'not-a-member') throw new Error("Not a member of this album");
 
@@ -64,9 +71,13 @@ export const prepareImageUpload = action({
             Bucket: "uploads",
             Key: galleryObjectKey(albumId, imageId),
             ContentType: contentType,
+            // Signed into the URL: R2 rejects a body of any other length, so the size we
+            // charged against the quota is the size that gets stored.
+            ContentLength: incomingSize,
         }), { expiresIn: MEDIA_DELIVERY_URL_TTL_SECONDS });
 
-        return { uploadUrl, imageId };
+        // The client must PUT with exactly this Content-Type (it's part of the signature).
+        return { uploadUrl, imageId, contentType };
     }
 })
 
@@ -146,6 +157,8 @@ export const getImageURL = action({
         if (!membership || membership === 'not-a-member') {
             throw new ConvexError("Not a member of this album");
         }
+        // Keep the key inside this album's prefix.
+        if (!isValidObjectId(imageId)) throw new ConvexError("Invalid image id");
 
         const { url } = await signGalleryImageUrl(albumId, imageId);
         return url;
@@ -157,9 +170,12 @@ export const prepareAvatarUpload = action({
         extension: v.string(),
         contentType: v.string(),
     },
-    handler: async (ctx, { extension, contentType }): Promise<{ uploadUrl: string, avatarKey: string }> => {
+    handler: async (ctx, { extension: rawExtension, contentType: rawContentType }): Promise<{ uploadUrl: string, avatarKey: string, contentType: string }> => {
         const profile = await ctx.runQuery(api.profile.getProfile);
         if (!profile) throw new Error("Profile not found");
+
+        // The avatar bucket is public: only ever sign real image types.
+        const { extension, contentType } = assertAllowedImage(rawExtension, rawContentType);
 
         const avatarId = profile.avatarKey?.split('.')[0] ?? crypto.randomUUID();
         const avatarKey = `${avatarId}.${extension}`;
@@ -170,7 +186,8 @@ export const prepareAvatarUpload = action({
             ContentType: contentType,
         }), { expiresIn: MEDIA_DELIVERY_URL_TTL_SECONDS });
 
-        return { uploadUrl, avatarKey };
+        // The client must PUT with exactly this Content-Type (it's part of the signature).
+        return { uploadUrl, avatarKey, contentType };
     }
 })
 

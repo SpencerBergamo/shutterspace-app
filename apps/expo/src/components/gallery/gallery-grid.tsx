@@ -1,8 +1,7 @@
-import { AlbumMediaStatus } from "@/src/hooks/useAlbumMedia";
+import type { MediaListItem, MediaListStatus } from "@/src/hooks/media/use-infinite-media-list";
 import { FlashList } from "@shopify/flash-list";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { AlbumCover } from "@shutterspace/backend/types/Album";
-import { Media } from "@shutterspace/backend/types/Media";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useCallback } from "react";
 import { ActivityIndicator, View, type StyleProp, type ViewStyle } from "react-native";
@@ -13,18 +12,20 @@ import {
     NUM_COLUMNS,
 } from "./gallery-layout";
 import { GalleryTile } from "./gallery-tile";
+import { GalleryUploadTile } from "./gallery-upload-tile";
 
 interface GalleryGridProps {
-    media: Media[];
+    /** Uploads in flight and committed media, in display order (see useInfiniteMediaList). */
+    items: MediaListItem[];
     albumId: Id<"albums">;
     cover?: AlbumCover;
     onEndReached?: () => void;
-    status: AlbumMediaStatus;
+    status: MediaListStatus;
     style?: StyleProp<ViewStyle>;
 }
 
 export function GalleryGrid({
-    media,
+    items,
     albumId,
     cover,
     onEndReached,
@@ -32,9 +33,9 @@ export function GalleryGrid({
     style,
 }: GalleryGridProps) {
     const headerHeight = useHeaderHeight();
-    const keyExtractor = useCallback((item: Media) => item._id, []);
+    const keyExtractor = useCallback((item: MediaListItem) => item.key, []);
 
-    const renderItem = useCallback(({ item, index }: { item: Media; index: number }) => {
+    const renderItem = useCallback(({ item, index }: { item: MediaListItem; index: number }) => {
         const { paddingLeft, paddingRight } = getGalleryGridItemSpacing(index);
 
         return (
@@ -46,7 +47,11 @@ export function GalleryGrid({
                     paddingRight,
                 }}
             >
-                <GalleryTile media={item} albumId={albumId} />
+                {item.kind === "upload" ? (
+                    <GalleryUploadTile upload={item.upload} />
+                ) : (
+                    <GalleryTile media={item.media} albumId={albumId} />
+                )}
             </View>
         );
     }, [albumId]);
@@ -74,7 +79,7 @@ export function GalleryGrid({
         <View style={{ flex: 1 }}>
             <FlashList
                 style={{ flex: 1, ...(style as ViewStyle) }}
-                data={media}
+                data={items}
                 numColumns={NUM_COLUMNS}
                 keyExtractor={keyExtractor}
                 contentContainerStyle={{

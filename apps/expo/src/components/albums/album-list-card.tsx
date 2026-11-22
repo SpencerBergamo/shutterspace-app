@@ -1,5 +1,5 @@
 import { useAppTheme } from "@/src/context/AppThemeContext";
-import useAlbumCover from "@/src/hooks/useAlbumCover";
+import useAlbumCover from "@/src/hooks/media/use-album-cover";
 import { rememberAlbum } from "@/src/lib/albumSnapshotCache";
 import { formatAlbumDate } from "@/src/utils/formatters";
 import { Album } from "@shutterspace/backend/types/Album";

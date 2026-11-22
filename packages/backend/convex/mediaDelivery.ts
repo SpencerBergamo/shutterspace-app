@@ -1,3 +1,4 @@
+/// <reference types="node" />
 "use node";
 
 import { ConvexError, v } from "convex/values";

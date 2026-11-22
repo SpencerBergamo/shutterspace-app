@@ -3,13 +3,13 @@ import { useEffect, useState } from "react";
 
 interface UseContactListResult {
     hasPermission: boolean;
-    contacts: Contacts.Contact[] | null;
+    contacts: Contacts.ExistingContact[] | null;
     requestPermissions: () => Promise<void>;
 }
 
 export default function useContactList(): UseContactListResult {
     const [permission, setPermission] = useState<Contacts.PermissionStatus>(Contacts.PermissionStatus.UNDETERMINED);
-    const [contacts, setContacts] = useState<Contacts.Contact[] | null>(null);
+    const [contacts, setContacts] = useState<Contacts.ExistingContact[] | null>(null);
 
     const requestPermissions = async () => {
         try {

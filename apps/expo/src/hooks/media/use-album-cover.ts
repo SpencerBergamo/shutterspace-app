@@ -8,7 +8,7 @@ import {
     ensureDeliveryUrl,
     getDeliveryUrlSync,
     type DeliveryEntry,
-} from "../lib/mediaDeliveryCache";
+} from "@/src/lib/mediaDeliveryCache";
 
 interface UseAlbumCoverResult {
     requesting: boolean;

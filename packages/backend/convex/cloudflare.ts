@@ -1,3 +1,4 @@
+/// <reference types="node" />
 "use node";
 
 import axios from "axios";
@@ -6,6 +7,9 @@ import crypto from "crypto";
 import { api, internal } from "./_generated/api";
 import { action, internalAction } from "./_generated/server";
 import { MEDIA_DELIVERY_URL_TTL_SECONDS } from "./lib/mediaDelivery";
+import { assertValidSize, MAX_VIDEO_BYTES } from "./lib/uploadPolicy";
+import type { ActionCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
 
 const API_TOKEN = process.env.CLOUDFLARE_API_TOKEN;
 const UPLOAD_BASE_URL = `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}`;
@@ -34,9 +38,12 @@ export const prepareVideoUpload = action({
     args: {
         albumId: v.id('albums'),
         filename: v.string(),
-        incomingSize: v.optional(v.number()),
+        /** Byte size, checked against the storage quota. */
+        incomingSize: v.number(),
     },
     handler: async (ctx, { albumId, filename, incomingSize }): Promise<{ uploadURL: string, uid: string }> => {
+        assertValidSize(incomingSize, MAX_VIDEO_BYTES);
+
         const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId });
         if (!membership || membership === 'not-a-member') throw new ConvexError("Not a member of this album");
 
@@ -64,6 +71,19 @@ export const prepareVideoUpload = action({
     },
 })
 
+/**
+ * The caller must be a member of `albumId` AND the video must belong to that album.
+ * Membership alone isn't enough: otherwise a member of any album could sign any
+ * Stream uid they learned.
+ */
+async function assertCanViewVideo(ctx: ActionCtx, albumId: Id<'albums'>, videoUID: string) {
+    const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId });
+    if (!membership || membership === 'not-a-member') throw new ConvexError('Unauthorized');
+
+    const owner = await ctx.runQuery(internal.media.getVideoOwner, { videoUid: videoUID });
+    if (!owner || owner.albumId !== albumId) throw new ConvexError('Unauthorized');
+}
+
 export const getVideoThumbnailURL = action({
     args: {
         albumId: v.id('albums'),
@@ -71,8 +91,7 @@ export const getVideoThumbnailURL = action({
     },
     returns: v.string(),
     handler: async (ctx, { albumId, videoUID }): Promise<string> => {
-        const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId });
-        if (!membership || membership === 'not-a-member') throw new ConvexError('Unauthorized');
+        await assertCanViewVideo(ctx, albumId, videoUID);
 
         const { url } = await signStreamDeliveryUrl(videoUID, "thumbnail");
         return url;
@@ -86,8 +105,7 @@ export const getVideoPlaybackURL = action({
     },
     returns: v.string(),
     handler: async (ctx, { albumId, videoUID }): Promise<string> => {
-        const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId });
-        if (!membership || membership === 'not-a-member') throw new ConvexError('Unauthorized');
+        await assertCanViewVideo(ctx, albumId, videoUID);
 
         const { url } = await signStreamDeliveryUrl(videoUID, "playback");
         return url;

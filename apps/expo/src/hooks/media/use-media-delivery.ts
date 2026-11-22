@@ -11,7 +11,7 @@ import {
     setDeliveryEntry,
     videoPlaybackKey,
     type DeliveryEntry,
-} from "../lib/mediaDeliveryCache";
+} from "@/src/lib/mediaDeliveryCache";
 
 interface UseMediaDeliveryProps {
     media: Media | undefined;

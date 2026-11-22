@@ -13,7 +13,7 @@ jest.mock("expo-image", () => ({
     },
 }));
 
-jest.mock("@/src/hooks/useCache", () => ({
+jest.mock("@/src/hooks/media/use-cache", () => ({
     getCached: jest.fn(async () => null),
     setCacheUntil: jest.fn(async () => undefined),
     removeCache: jest.fn(async () => undefined),

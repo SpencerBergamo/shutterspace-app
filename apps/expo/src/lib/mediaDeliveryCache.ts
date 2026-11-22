@@ -5,7 +5,7 @@ import {
     removeCache,
     setCacheUntil,
     type CachePurpose,
-} from "@/src/hooks/useCache";
+} from "@/src/hooks/media/use-cache";
 
 /**
  * Unified signed-URL delivery cache.

@@ -9,8 +9,8 @@
 
 import { ASSETS } from "@/src/constants/assets";
 import { AppThemeProvider, useAppTheme } from "@/src/context/AppThemeContext";
-import { useUploadQueueRunner } from "@/src/hooks/use-upload-queue-runner";
-import useFirebaseAuth from "@/src/hooks/useFirebaseToken";
+import { useUploadQueueRunner } from "@/src/hooks/media/use-upload-queue-runner";
+import useFirebaseAuth from "@/src/hooks/use-firebase-token";
 import { ActionSheetProvider } from "@expo/react-native-action-sheet";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";

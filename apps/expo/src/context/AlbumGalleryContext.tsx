@@ -1,4 +1,8 @@
-import { useAlbumMedia, type AlbumMediaStatus } from "@/src/hooks/useAlbumMedia";
+import {
+    useInfiniteMediaList,
+    type MediaListItem,
+    type MediaListStatus,
+} from "@/src/hooks/media/use-infinite-media-list";
 import { getAlbumSnapshot, rememberAlbum } from "@/src/lib/albumSnapshotCache";
 import {
     applyDeliveryBatch,
@@ -6,7 +10,7 @@ import {
     mediaThumbnailKey,
     peekDeliveryEntry,
 } from "@/src/lib/mediaDeliveryCache";
-import { PendingUpload, useMediaStore } from "@/src/store/useMediaStore";
+import type { PendingUpload } from "@/src/store/useMediaStore";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { Album } from "@shutterspace/backend/types/Album";
@@ -26,9 +30,13 @@ interface AlbumGalleryContextValue {
     albumId: Id<"albums">;
     /** Live query result, or last-known snapshot while Convex reconnects. */
     album: Album | null | undefined;
+    /** Grid cells: in-flight uploads for this album, then committed media. */
+    items: MediaListItem[];
+    /** Committed media (what the viewer pages through). */
     media: Media[];
-    pendingMedia: PendingUpload[];
-    status: AlbumMediaStatus;
+    /** This album's uploads that haven't landed as media yet. */
+    uploads: PendingUpload[];
+    status: MediaListStatus;
     loadMore: () => void;
     /** True only on cold first load with no snapshot. */
     isLoading: boolean;
@@ -62,17 +70,9 @@ export function AlbumGalleryProvider({
     children,
 }: AlbumGalleryProviderProps) {
     const liveAlbum = useQuery(api.albums.queryAlbum, { albumId });
-    const { media, status, loadMore, isLoading: mediaLoading } = useAlbumMedia(albumId);
+    const { items, media, uploads, status, loadMore, isLoading: mediaLoading } =
+        useInfiniteMediaList(albumId);
     const getMediaDeliveryUrls = useAction(api.mediaDelivery.getMediaDeliveryUrls);
-
-    const pendingUploads = useMediaStore((state) => state.pendingUploads);
-    const emptyPending = useRef<PendingUpload[]>([]).current;
-    const pendingMedia = useMemo(() => {
-        const uploads = Object.values(pendingUploads).filter(
-            (p) => p.albumId === albumId,
-        );
-        return uploads.length > 0 ? uploads : emptyPending;
-    }, [pendingUploads, albumId, emptyPending]);
 
     useEffect(() => {
         if (liveAlbum) rememberAlbum(liveAlbum);
@@ -134,8 +134,9 @@ export function AlbumGalleryProvider({
         () => ({
             albumId,
             album,
+            items,
             media,
-            pendingMedia,
+            uploads,
             status,
             loadMore,
             isLoading,
@@ -144,8 +145,9 @@ export function AlbumGalleryProvider({
         [
             albumId,
             album,
+            items,
             media,
-            pendingMedia,
+            uploads,
             status,
             loadMore,
             isLoading,

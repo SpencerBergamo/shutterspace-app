@@ -1,7 +1,7 @@
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { MAX_WIDTH } from "@/src/constants/styles";
 import { useAppTheme } from "@/src/context/AppThemeContext";
-import useMediaDelivery from "@/src/hooks/useMediaDelivery";
+import useMediaDelivery from "@/src/hooks/media/use-media-delivery";
 import { Album } from "@shutterspace/backend/types/Album";
 import { Media } from "@shutterspace/backend/types/Media";
 import { formatAlbumDate } from "@/src/utils/formatters";

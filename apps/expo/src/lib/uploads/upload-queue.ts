@@ -39,9 +39,9 @@ export const OFFLINE_REASON = "Waiting for connection";
 // ---------------------------------------------------------------------------
 
 /** Won't succeed by retrying (validation, permissions, archived album, quota, missing file). */
-class PermanentUploadError extends Error {}
+class PermanentUploadError extends Error { }
 /** The signed upload URL was refused (expired / already used); get a fresh one and retry. */
-class TargetRejectedError extends Error {}
+class TargetRejectedError extends Error { }
 
 function isPermanent(error: unknown): boolean {
   if (error instanceof PermanentUploadError) return true;
@@ -95,12 +95,13 @@ export function startUploadQueue(convex: ConvexReactClient): () => void {
     if (online && !wasOnline) resumeWaiting();
     kick();
   });
+
   getNetworkStateAsync()
     .then((state) => {
       online = isOnline(state);
       kick();
     })
-    .catch(() => {});
+    .catch(() => { });
 
   const appStateSub = AppState.addEventListener("change", (state) => {
     if (state === "active") kick();
@@ -111,6 +112,7 @@ export function startUploadQueue(convex: ConvexReactClient): () => void {
     recoverAfterRestart();
     kick();
   });
+
   if (useMediaStore.persist.hasHydrated()) {
     recoverAfterRestart();
     kick();
@@ -231,7 +233,7 @@ async function drain() {
   if (draining || !client) return;
   draining = true;
   try {
-    for (;;) {
+    for (; ;) {
       if (!online) {
         // Park everything until the network listener fires.
         for (const job of Object.values(store().pendingUploads)) {
@@ -308,23 +310,36 @@ async function runStages(assetId: string, convex: ConvexReactClient) {
   }
 }
 
+/** Exact byte size: required by the backend (quota check, and signed into R2 URLs). */
+function resolveSize(asset: UploadAsset): number {
+  if (asset.size && asset.size > 0) return asset.size;
+  const file = new File(asset.uri);
+  if (!file.exists) throw new PermanentUploadError("The file is no longer on this device.");
+  const size = file.size;
+  if (!size) throw new PermanentUploadError("Couldn't read the file size.");
+  return size;
+}
+
 async function prepareTarget(job: PendingUpload, convex: ConvexReactClient): Promise<UploadTarget> {
   const asset = job.asset!;
+  const size = resolveSize(asset);
+  if (size !== asset.size) patch(job.assetId, { asset: { ...asset, size } });
+
   if (asset.type === "image") {
-    const { uploadUrl, imageId } = await convex.action(api.r2.prepareImageUpload, {
+    const { uploadUrl, imageId, contentType } = await convex.action(api.r2.prepareImageUpload, {
       albumId: job.albumId,
       filename: asset.filename,
       contentType: asset.mimeType,
       extension: asset.extension,
-      incomingSize: asset.size,
+      incomingSize: size,
     });
-    return { kind: "r2", url: uploadUrl, imageId, expiresAt: Date.now() + R2_TARGET_TTL_MS };
+    return { kind: "r2", url: uploadUrl, imageId, contentType, expiresAt: Date.now() + R2_TARGET_TTL_MS };
   }
 
   const { uploadURL, uid } = await convex.action(api.cloudflare.prepareVideoUpload, {
     albumId: job.albumId,
     filename: asset.filename,
-    incomingSize: asset.size,
+    incomingSize: size,
   });
   return { kind: "stream", url: uploadURL, uid, expiresAt: Date.now() + STREAM_TARGET_TTL_MS };
 }
@@ -339,21 +354,21 @@ async function transferFile(asset: UploadAsset, target: UploadTarget): Promise<M
 
   const result =
     target.kind === "r2"
-      ? // R2 presigned PUT: raw bytes; Content-Type must match the signed one.
-        await file.upload(target.url, {
-          httpMethod: "PUT",
-          uploadType: UploadType.BINARY_CONTENT,
-          headers: { "Content-Type": asset.mimeType },
-          sessionType: "background",
-        })
+      ? // R2 presigned PUT: raw bytes; Content-Type (and length) must match the signature.
+      await file.upload(target.url, {
+        httpMethod: "PUT",
+        uploadType: UploadType.BINARY_CONTENT,
+        headers: { "Content-Type": target.contentType },
+        sessionType: "background",
+      })
       : // Stream direct creator upload: multipart POST with a `file` field.
-        await file.upload(target.url, {
-          httpMethod: "POST",
-          uploadType: UploadType.MULTIPART,
-          fieldName: "file",
-          mimeType: asset.mimeType,
-          sessionType: "background",
-        });
+      await file.upload(target.url, {
+        httpMethod: "POST",
+        uploadType: UploadType.MULTIPART,
+        fieldName: "file",
+        mimeType: asset.mimeType,
+        sessionType: "background",
+      });
 
   const { status } = result;
   if (status < 200 || status >= 300) {
@@ -389,8 +404,7 @@ async function commitMedia(job: PendingUpload, convex: ConvexReactClient) {
     filename: asset.filename,
     identifier,
     setThumbnail: false,
-    // Images are complete once the PUT succeeds; videos wait for the Stream webhook.
-    status: identifier.type === "image" ? "ready" : "pending",
+    // No `status`: the server decides (images ready, videos pending until the Stream webhook).
     size: asset.size,
     dateTaken: asset.dateTaken,
     location: undefined,

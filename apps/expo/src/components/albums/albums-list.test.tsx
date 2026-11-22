@@ -62,7 +62,7 @@ jest.mock("@shopify/flash-list", () => {
     };
 });
 
-jest.mock("@/src/hooks/useAlbumCover", () => ({
+jest.mock("@/src/hooks/media/use-album-cover", () => ({
     __esModule: true,
     default: () => ({
         requesting: false,

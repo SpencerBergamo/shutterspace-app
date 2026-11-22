@@ -115,11 +115,12 @@ export default function () {
             let avatarKey: string | undefined;
 
             if (data.avatar) {
-                const { uploadUrl, avatarKey: key } = await prepareAvatarUpload({ extension: data.avatar.extension, contentType: data.avatar.mimeType });
+                const { uploadUrl, avatarKey: key, contentType } = await prepareAvatarUpload({ extension: data.avatar.extension, contentType: data.avatar.mimeType });
 
                 const buffer = await fetch(data.avatar.uri).then(res => res.arrayBuffer());
                 await axios.put(uploadUrl, buffer, {
-                    headers: { 'Content-Type': data.avatar.mimeType },
+                    // Must match the type the URL was signed for.
+                    headers: { 'Content-Type': contentType },
                 }).catch(e => {
                     console.error("Failed to upload avatar to R2: ", e);
                     throw new Error("Failed to upload avatar");

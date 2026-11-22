@@ -17,7 +17,7 @@ import {
   type CameraType,
 } from "expo-camera";
 import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
-import { useMediaUpload, type UploadAsset } from "@/src/hooks/use-media-upload";
+import { useMediaUpload, type UploadAsset } from "@/src/hooks/media/use-media-upload";
 import { useUserAlbums } from "@/src/hooks/use-user-albums";
 import { useMediaStore } from "@/src/store/useMediaStore";
 import { EXTENSION_TO_MIME, MAX_SIZE } from "@/src/utils/mediaHelper";
@@ -102,7 +102,7 @@ function buildUploadAsset(media: ReviewMedia, isMock: boolean): UploadAsset | st
     type: kind,
     width: media.width,
     height: media.height,
-    duration: media.durationMs !== undefined ? media.durationMs / 1000 : undefined,
+    duration: media.durationMs,
     size,
     dateTaken: new Date(media.capturedAt).toISOString(),
   };
@@ -146,7 +146,7 @@ export default function CameraScreen() {
     [albums, selectedAlbumId],
   );
 
-  const { enqueue, retryFailed, dismissFailed } = useMediaUpload();
+  const { enqueue, retry, dismiss } = useMediaUpload();
   // Upload status comes from the persistent queue, so it includes retries and survives remounts.
   const pendingUploads = useMediaStore((state) => state.pendingUploads);
   const uploadSummaries = useMemo<UploadJobSummary[]>(
@@ -529,8 +529,8 @@ export default function CameraScreen() {
         >
           <UploadStatusPill
             jobs={uploadSummaries}
-            onRetry={() => retryFailed()}
-            onDismissFailed={() => dismissFailed()}
+            onRetry={() => retry()}
+            onDismissFailed={() => dismiss()}
           />
         </View>
 

@@ -1,4 +1,4 @@
-import useMediaDelivery from "@/src/hooks/useMediaDelivery";
+import useMediaDelivery from "@/src/hooks/media/use-media-delivery";
 import { Media } from "@shutterspace/backend/types/Media";
 import { Image } from "expo-image";
 import { useCallback, useEffect, useState } from "react";

@@ -1,4 +1,4 @@
-import useMediaDelivery from "@/src/hooks/useMediaDelivery";
+import useMediaDelivery from "@/src/hooks/media/use-media-delivery";
 import { formatVideoDuration } from "@/src/utils/formatters";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { Media } from "@shutterspace/backend/types/Media";

@@ -1,4 +1,6 @@
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
+import type { MediaListItem } from "@/src/hooks/media/use-infinite-media-list";
+import type { PendingUpload } from "@/src/store/useMediaStore";
 import { Media } from "@shutterspace/backend/types/Media";
 import { fireEvent, render } from "@testing-library/react-native";
 import { Dimensions } from "react-native";
@@ -64,7 +66,7 @@ jest.mock("@shopify/flash-list", () => {
     };
 });
 
-jest.mock("@/src/hooks/useMediaDelivery", () => ({
+jest.mock("@/src/hooks/media/use-media-delivery", () => ({
     __esModule: true,
     default: () => ({
         requesting: false,
@@ -75,7 +77,7 @@ jest.mock("@/src/hooks/useMediaDelivery", () => ({
     }),
 }));
 
-jest.mock("@/src/hooks/useAlbumCover", () => ({
+jest.mock("@/src/hooks/media/use-album-cover", () => ({
     __esModule: true,
     default: () => ({
         requesting: false,
@@ -87,6 +89,18 @@ jest.mock("@/src/hooks/useAlbumCover", () => ({
 
 jest.mock("expo-router/react-navigation", () => ({
     useHeaderHeight: () => 96,
+}));
+
+jest.mock("@/src/hooks/media/use-media-upload", () => ({
+    useMediaUpload: () => ({ retry: jest.fn(), dismiss: jest.fn() }),
+}));
+
+jest.mock("@/src/lib/uploads/upload-queue", () => ({
+    OFFLINE_REASON: "Waiting for connection",
+}));
+
+jest.mock("expo-video-thumbnails", () => ({
+    getThumbnailAsync: jest.fn(() => Promise.resolve({ uri: "file:///frame.jpg" })),
 }));
 
 jest.mock("expo-image", () => {
@@ -131,6 +145,24 @@ function createMedia(id: string, index: number): Media {
 
 const albumId = "album1" as Id<"albums">;
 
+const asItems = (media: Media[]): MediaListItem[] =>
+    media.map((m) => ({ kind: "media", key: m._id, media: m }));
+
+function createUpload(assetId: string, status: PendingUpload["status"]): PendingUpload {
+    return {
+        assetId,
+        albumId,
+        uri: `file:///cache/${assetId}.jpg`,
+        filename: assetId,
+        type: "image",
+        width: 1000,
+        height: 1000,
+        timestamp: 1,
+        status,
+        retryCount: 0,
+    };
+}
+
 describe("GalleryGrid", () => {
     beforeEach(() => {
         setScreenWidth(390);
@@ -140,7 +172,7 @@ describe("GalleryGrid", () => {
         const media = [0, 1, 2, 3, 4].map((i) => createMedia(`m${i}`, i));
 
         const { getAllByTestId } = await render(
-            <GalleryGrid media={media} albumId={albumId} status="LoadingFirstPage" />,
+            <GalleryGrid items={asItems(media)} albumId={albumId} status="LoadingFirstPage" />,
         );
 
         const items = getAllByTestId("gallery-grid-item");
@@ -167,7 +199,7 @@ describe("GalleryGrid", () => {
 
         const { getByTestId } = await render(
             <GalleryGrid
-                media={media}
+                items={asItems(media)}
                 albumId={albumId}
                 status="CanLoadMore"
                 onEndReached={onEndReached}
@@ -176,5 +208,20 @@ describe("GalleryGrid", () => {
 
         fireEvent.press(getByTestId("gallery-list-end"));
         expect(onEndReached).toHaveBeenCalled();
+    });
+
+    it("renders in-flight uploads ahead of committed media", async () => {
+        const items: MediaListItem[] = [
+            { kind: "upload", key: "upload:a1", upload: createUpload("a1", "uploading") },
+            ...asItems([createMedia("m0", 0)]),
+        ];
+
+        const { getAllByTestId, getByTestId } = await render(
+            <GalleryGrid items={items} albumId={albumId} status="Exhausted" />,
+        );
+
+        expect(getAllByTestId("gallery-grid-item")).toHaveLength(2);
+        expect(getByTestId("gallery-upload-tile")).toHaveStyle({ width: "100%", aspectRatio: 1 });
+        expect(getAllByTestId("gallery-tile")).toHaveLength(1);
     });
 });

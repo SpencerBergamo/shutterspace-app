@@ -62,7 +62,7 @@ const video = (id = "v1"): UploadAsset => ({
   extension: "mov",
   mimeType: "video/quicktime",
   type: "video",
-  duration: 4.2,
+  duration: 4200,
   size: 9999,
 });
 
@@ -84,7 +84,11 @@ beforeEach(() => {
     Promise.resolve(
       !("contentType" in args)
         ? { uploadURL: `https://upload.stream/${args.filename}`, uid: `uid-${args.filename}` }
-        : { uploadUrl: `https://r2/${args.filename}`, imageId: `${args.filename}.jpg` },
+        : {
+            uploadUrl: `https://r2/${args.filename}`,
+            imageId: `${args.filename}.jpg`,
+            contentType: "image/jpeg",
+          },
     ),
   );
   mutation.mockReset().mockResolvedValue(undefined);
@@ -97,7 +101,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-test("image: presigned PUT to R2, commits as ready, deletes the local file", async () => {
+test("image: presigned PUT to R2 with the signed Content-Type, commits, deletes the local file", async () => {
   enqueueUpload(ALBUM, image(), { deleteFileOnSuccess: true });
   await flush();
 
@@ -110,7 +114,6 @@ test("image: presigned PUT to R2, commits as ready, deletes the local file", asy
     expect.anything(),
     expect.objectContaining({
       assetId: "a1",
-      status: "ready",
       identifier: { type: "image", imageId: "a1.jpg", width: 1080, height: 1920 },
     }),
   );
@@ -121,7 +124,7 @@ test("image: presigned PUT to R2, commits as ready, deletes the local file", asy
   expect(job("a1")).toBeUndefined();
 });
 
-test("video: multipart POST to Stream, commits as pending (webhook marks ready)", async () => {
+test("video: multipart POST to Stream, commits with the Stream uid", async () => {
   enqueueUpload(ALBUM, video());
   await flush();
 
@@ -132,8 +135,7 @@ test("video: multipart POST to Stream, commits as pending (webhook marks ready)"
   expect(mutation).toHaveBeenCalledWith(
     expect.anything(),
     expect.objectContaining({
-      status: "pending",
-      identifier: expect.objectContaining({ type: "video", videoUid: "uid-v1", duration: 4.2 }),
+      identifier: expect.objectContaining({ type: "video", videoUid: "uid-v1", duration: 4200 }),
     }),
   );
 });
@@ -257,4 +259,17 @@ test("jobs persisted before a restart resume from their checkpoint", async () =>
   expect(mockUpload).not.toHaveBeenCalled();
   expect(mutation).toHaveBeenCalledTimes(1);
   expect(job("a1").status).toBe("success");
+});
+
+test("sends the exact size and the server's canonical Content-Type (part of the R2 signature)", async () => {
+  enqueueUpload(ALBUM, { ...image(), mimeType: "image/jpg" });
+  await flush();
+
+  expect(action).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ incomingSize: 1234 }));
+  expect(mockUpload).toHaveBeenCalledWith(
+    "https://r2/a1",
+    expect.objectContaining({ headers: { "Content-Type": "image/jpeg" } }),
+  );
+  // Status is server-decided; the client no longer sends it.
+  expect(mutation.mock.calls[0][1]).not.toHaveProperty("status");
 });

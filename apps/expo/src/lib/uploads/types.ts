@@ -13,7 +13,7 @@ export interface UploadAsset {
   /** Required for images (stored on the identifier). */
   width?: number;
   height?: number;
-  /** Video length in seconds. */
+  /** Video length in milliseconds (the app-wide unit; see `formatVideoDuration`). */
   duration?: number;
   /** Bytes; used for the storage quota check. */
   size?: number;
@@ -31,7 +31,14 @@ export type UploadStage = "prepare" | "upload" | "commit";
 
 /** Signed destination from the backend; reused across retries until it expires or is rejected. */
 export type UploadTarget =
-  | { kind: "r2"; url: string; imageId: string; expiresAt: number }
+  | {
+      kind: "r2";
+      url: string;
+      imageId: string;
+      /** Content-Type the URL was signed for; the PUT must send exactly this. */
+      contentType: string;
+      expiresAt: number;
+    }
   | { kind: "stream"; url: string; uid: string; expiresAt: number };
 
 export type { MediaIdentifier };

@@ -22,7 +22,7 @@ function AlbumBackButton() {
 
 export default function AlbumDetailScreen() {
     const { colors } = useAppTheme();
-    const { albumId, album, media, status, loadMore } = useAlbumGallery();
+    const { albumId, album, items, status, loadMore } = useAlbumGallery();
 
     if (album === undefined) {
         return (
@@ -99,7 +99,7 @@ export default function AlbumDetailScreen() {
             <GalleryGrid
                 albumId={albumId}
                 cover={album.cover}
-                media={media}
+                items={items}
                 status={status}
                 onEndReached={loadMore}
                 style={{}}
