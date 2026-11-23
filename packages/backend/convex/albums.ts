@@ -772,6 +772,8 @@ export const insertCoverGalleryMedia = internalMutation({
             },
             size,
             status: 'ready',
+            // Pagination key of media.by_album_deleted; undefined would sort after live rows.
+            isDeleted: false,
         });
 
         await adjustStorageUsed(ctx, profile._id, size ?? 0);
