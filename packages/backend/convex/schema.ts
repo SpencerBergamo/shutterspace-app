@@ -24,7 +24,9 @@ export default defineSchema({
         ssoAvatarUrl: v.optional(v.string()), // URL for SSO avatars
         shareCode: v.optional(v.string()),
         shareCodeUpdatedAt: v.optional(v.number()),
-        // ADR-0004 (new)
+        // ADR-0004 (new). `storageUsedBytes` is legacy: usage now lives in
+        // `storageUsage` so uploads don't rewrite the profile. Read only as a
+        // fallback until `backfillStorageUsage` has run; no longer written.
         storageUsedBytes: v.optional(v.number()),
         storageLimitBytes: v.optional(v.number()),
         // ADR-0004 legacy — drop via dropLegacyProfileStorageQuota
@@ -184,7 +186,9 @@ export default defineSchema({
             name: v.optional(v.string()),
             address: v.optional(v.string()),
         })),
-        // Legacy soft-delete — drop via dropLegacyAlbumLifecycleFields
+        // Soft-delete flag. New rows always write `false`; it is also the
+        // pagination key of `by_album_deleted` (see paginateMedia). Legacy rows
+        // may be `undefined` until `backfillAlbumLifecycleAndTimes` normalizes them.
         isDeleted: v.optional(v.boolean()),
         status: v.union(
             v.literal('pending'),
@@ -195,7 +199,17 @@ export default defineSchema({
         .index("by_profileId", ["createdBy"])
         .index("by_videoUid", ["identifier.videoUid"])
         // Idempotency key for client upload retries (see media.createMedia).
-        .index("by_assetId", ["assetId"]),
+        .index("by_assetId", ["assetId"])
+        // Gallery pagination over non-deleted rows (`_creationTime` is implicit).
+        .index("by_album_deleted", ["albumId", "isDeleted"]),
+
+    // ADR-0004: per-profile storage counter, kept off `profiles` so uploads
+    // don't re-run every query that reads the uploader's profile. Only
+    // lib/storage.ts (adjustStorageUsed, getBytesUsed) reads or writes it.
+    storageUsage: defineTable({
+        profileId: v.id("profiles"),
+        bytesUsed: v.number(),
+    }).index("by_profileId", ["profileId"]),
 
     comments: defineTable({
         mediaId: v.id("media"),

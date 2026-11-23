@@ -19,7 +19,13 @@ import {
     resolvedMediaForDeliveryValidator,
 } from "./lib/mediaDelivery";
 import { selectMediaForDelivery } from "./lib/selectMediaForDelivery";
-import { adjustStorageUsed, wouldExceedQuota } from "./lib/storage";
+import { liveMediaInAlbum } from "./lib/mediaPagination";
+import {
+    adjustStorageUsed,
+    getBytesUsed,
+    storageLimit,
+    wouldExceedQuota,
+} from "./lib/storage";
 
 
 // --------------------
@@ -38,16 +44,11 @@ export const paginateMedia = query({
         const album = await ctx.db.get(albumId);
         if (!album || !albumIsVisible(album)) throw new ConvexError('Album not found');
 
-        const media = await ctx.db.query('media')
-            .withIndex('by_albumId', q => q.eq('albumId', albumId))
+        // Index range excludes soft-deleted rows, so pages are always full.
+        return await ctx.db.query('media')
+            .withIndex('by_album_deleted', liveMediaInAlbum(albumId))
             .order('desc')
             .paginate(paginationOpts);
-
-        // Dual-read: hide legacy soft-deleted rows until dropLegacyAlbumLifecycleFields.
-        return {
-            ...media,
-            page: media.page.filter(m => !(m as { isDeleted?: boolean }).isDeleted),
-        };
     }
 })
 
@@ -321,7 +322,8 @@ export const assertStorageWithinQuota = internalQuery({
             .first();
         if (!profile) throw new Error('User Profile Not Found');
 
-        if (wouldExceedQuota(profile, incomingSize ?? 0)) {
+        const used = await getBytesUsed(ctx, profile);
+        if (wouldExceedQuota(used, storageLimit(profile), incomingSize ?? 0)) {
             throw new Error('Storage limit reached. Free up space or upgrade your plan.');
         }
     },

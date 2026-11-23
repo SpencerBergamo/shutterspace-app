@@ -37,8 +37,7 @@ export const createNewProfile = mutation({
             email: email,
             nickname: nickname ?? email.split('@')[0],
             ssoAvatarUrl: ssoAvatar ?? session.pictureUrl,
-            // ADR-0004: initialize storage accounting.
-            storageUsedBytes: 0,
+            // ADR-0004: usage lives in `storageUsage` (created on first upload).
             storageLimitBytes: DEFAULT_STORAGE_LIMIT_BYTES,
         })
     }

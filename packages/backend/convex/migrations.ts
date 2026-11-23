@@ -1,9 +1,13 @@
 import { v } from "convex/values";
 import { Id } from "./_generated/dataModel";
-import { internalMutation } from "./_generated/server";
+import { internalMutation, MutationCtx } from "./_generated/server";
 import { coverFromMedia } from "./lib/albumCover";
 import { parseExifToEpoch } from "./lib/dates";
-import { DEFAULT_STORAGE_LIMIT_BYTES } from "./lib/storage";
+import {
+    DEFAULT_STORAGE_LIMIT_BYTES,
+    getStorageUsageRow,
+    resolveBytesUsed,
+} from "./lib/storage";
 
 /**
  * =============================================================================
@@ -19,7 +23,8 @@ import { DEFAULT_STORAGE_LIMIT_BYTES } from "./lib/storage";
  * Suggested run order (dev + prod):
  *   1. backfillAlbumMemberStatus
  *   2. backfillAlbumLifecycleAndTimes
- *   3. backfillProfileStorageAccounting
+ *   3. backfillProfileStorageAccounting  (optional: recomputes usage from media)
+ *   3b. backfillStorageUsage             (copies profiles.storageUsedBytes → storageUsage)
  *   4. backfillAlbumCovers
  *   … later, after rollout verification …
  *   5. dropLegacyHostAlbumMemberRows
@@ -176,7 +181,9 @@ export const dropLegacyHostMemberRows = dropLegacyHostAlbumMemberRows;
  *   - leaves `isDeleted` and string `dateRange` intact for older clients
  *
  * Media:
- *   - leaves string `dateTaken` and `isDeleted` intact (new code accepts both)
+ *   - `isDeleted: undefined` → `false`, so `paginateMedia` (index
+ *     `by_album_deleted`) orders live rows strictly by `_creationTime`
+ *   - leaves string `dateTaken` and `isDeleted: true` intact
  */
 export const backfillAlbumLifecycleAndTimes = internalMutation({
     args: {},
@@ -185,6 +192,7 @@ export const backfillAlbumLifecycleAndTimes = internalMutation({
         albumsStartsAtBackfilled: v.number(),
         albumsAlreadyMigrated: v.number(),
         mediaInspected: v.number(),
+        mediaIsDeletedBackfilled: v.number(),
     }),
     handler: async (ctx) => {
         let albumsStatusBackfilled = 0;
@@ -230,32 +238,41 @@ export const backfillAlbumLifecycleAndTimes = internalMutation({
             }
         }
 
+        let mediaIsDeletedBackfilled = 0;
         const media = await ctx.db.query("media").collect();
+        for (const m of media) {
+            if (m.isDeleted !== undefined) continue;
+            await ctx.db.patch(m._id, { isDeleted: false });
+            mediaIsDeletedBackfilled++;
+        }
 
         return {
             albumsStatusBackfilled,
             albumsStartsAtBackfilled,
             albumsAlreadyMigrated,
             mediaInspected: media.length,
+            mediaIsDeletedBackfilled,
         };
     },
 });
 
 /**
- * Phase 2a (ADR-0002): drop legacy soft-delete flags.
+ * Phase 2a (ADR-0002): drop legacy `albums.isDeleted`.
  *
- * BREAKING for old clients that read `albums.isDeleted` / `media.isDeleted`.
+ * BREAKING for old clients that read `albums.isDeleted`.
  * Prefer after `backfillAlbumLifecycleAndTimes` and full new-app rollout.
+ *
+ * `media.isDeleted` is deliberately kept: it is the pagination key of
+ * `media.by_album_deleted`, and clearing it on live rows would break
+ * `paginateMedia` ordering (and on `true` rows would resurrect them).
  */
 export const dropLegacyAlbumLifecycleFields = internalMutation({
     args: {},
     returns: v.object({
         albumsClearedIsDeleted: v.number(),
-        mediaClearedIsDeleted: v.number(),
     }),
     handler: async (ctx) => {
         let albumsClearedIsDeleted = 0;
-        let mediaClearedIsDeleted = 0;
 
         const albums = await ctx.db.query("albums").collect();
         for (const album of albums) {
@@ -266,16 +283,7 @@ export const dropLegacyAlbumLifecycleFields = internalMutation({
             albumsClearedIsDeleted++;
         }
 
-        const media = await ctx.db.query("media").collect();
-        for (const m of media) {
-            const legacy = m as unknown as { isDeleted?: boolean };
-            if (legacy.isDeleted === undefined) continue;
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            await ctx.db.patch(m._id, { isDeleted: undefined } as any);
-            mediaClearedIsDeleted++;
-        }
-
-        return { albumsClearedIsDeleted, mediaClearedIsDeleted };
+        return { albumsClearedIsDeleted };
     },
 });
 
@@ -360,8 +368,10 @@ export const migrateAlbumLifecycleAndTimes = backfillAlbumLifecycleAndTimes;
 // -----------------------------------------------------------------------------
 
 /**
- * Phase 1 (ADR-0004): backfill `storageUsedBytes` + `storageLimitBytes`.
- * KEEPS legacy `storageQuota` for older clients.
+ * Phase 1 (ADR-0004): recompute usage from media into `storageUsage` and
+ * backfill missing `storageLimitBytes`. KEEPS legacy `storageQuota` for older
+ * clients. Does not write `profiles.storageUsedBytes` (see backfillStorageUsage).
+ * Safe to re-run: overwrites each profile's usage with the recomputed total.
  */
 export const backfillProfileStorageAccounting = internalMutation({
     args: {},
@@ -385,10 +395,12 @@ export const backfillProfileStorageAccounting = internalMutation({
                 storageLimitBytes?: number;
             };
 
-            await ctx.db.patch(profile._id, {
-                storageUsedBytes: usedByProfile.get(profile._id) ?? 0,
-                storageLimitBytes: legacy.storageLimitBytes ?? DEFAULT_STORAGE_LIMIT_BYTES,
-            });
+            await setStorageUsage(ctx, profile._id, usedByProfile.get(profile._id) ?? 0);
+            if (legacy.storageLimitBytes === undefined) {
+                await ctx.db.patch(profile._id, {
+                    storageLimitBytes: DEFAULT_STORAGE_LIMIT_BYTES,
+                });
+            }
             profilesPatched++;
         }
 
@@ -422,6 +434,55 @@ export const dropLegacyProfileStorageQuota = internalMutation({
 
 /** @deprecated Use backfillProfileStorageAccounting then dropLegacyProfileStorageQuota. */
 export const migrateStorageAccounting = backfillProfileStorageAccounting;
+
+async function setStorageUsage(
+    ctx: MutationCtx,
+    profileId: Id<"profiles">,
+    bytesUsed: number,
+): Promise<void> {
+    const row = await getStorageUsageRow(ctx, profileId);
+    if (row) {
+        if (row.bytesUsed !== bytesUsed) await ctx.db.patch(row._id, { bytesUsed });
+    } else {
+        await ctx.db.insert("storageUsage", { profileId, bytesUsed });
+    }
+}
+
+/**
+ * Issue #12: move the storage counter off `profiles` into `storageUsage`.
+ *
+ * Creates a `storageUsage` row from `profiles.storageUsedBytes` for every
+ * profile that doesn't have one. Profiles that already have a row (from an
+ * earlier run, or created lazily by `adjustStorageUsed` after deploy) are left
+ * alone, so running this more than once is safe and never double-counts.
+ * The legacy profile field is not modified.
+ */
+export const backfillStorageUsage = internalMutation({
+    args: {},
+    returns: v.object({
+        rowsCreated: v.number(),
+        alreadyHadRow: v.number(),
+    }),
+    handler: async (ctx) => {
+        let rowsCreated = 0;
+        let alreadyHadRow = 0;
+
+        const profiles = await ctx.db.query("profiles").collect();
+        for (const profile of profiles) {
+            if (await getStorageUsageRow(ctx, profile._id)) {
+                alreadyHadRow++;
+                continue;
+            }
+            await ctx.db.insert("storageUsage", {
+                profileId: profile._id,
+                bytesUsed: resolveBytesUsed(null, profile),
+            });
+            rowsCreated++;
+        }
+
+        return { rowsCreated, alreadyHadRow };
+    },
+});
 
 // -----------------------------------------------------------------------------
 // Album covers (denormalized `cover` + legacy `thumbnail`)
