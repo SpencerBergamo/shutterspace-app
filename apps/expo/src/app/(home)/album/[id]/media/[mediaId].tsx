@@ -13,7 +13,7 @@ import { ActivityIndicator, Alert, StyleSheet, Text, View } from "react-native";
 export default function AlbumMediaViewerScreen() {
     const { mediaId } = useLocalSearchParams<{ mediaId: string }>();
     const currentMediaId = mediaId as Id<"media">;
-    const { albumId, album, media, loadMore, isLoading, status, prefetchDelivery } =
+    const { albumId, album, media, loadMore, prefetchDelivery } =
         useAlbumGallery();
     const { deleteMedia } = useMediaUpload();
     const role = useQuery(api.albumMembers.getMembership, { albumId });
@@ -21,18 +21,30 @@ export default function AlbumMediaViewerScreen() {
     /** Bumped after a delete so the pager remounts on the neighbor. */
     const [viewerKey, setViewerKey] = useState(0);
 
-    const initialIndex = useMemo(() => {
-        const index = media.findIndex((item) => item._id === currentMediaId);
-        return index >= 0 ? index : 0;
-    }, [media, currentMediaId]);
+    const listIndex = useMemo(
+        () => media.findIndex((item) => item._id === currentMediaId),
+        [media, currentMediaId],
+    );
+    const inList = listIndex >= 0;
+
+    // Deep links can point past the loaded pages. Fetch that one item directly instead
+    // of paging through the album; the swipeable list takes over once it shows up there.
+    const directMedia = useQuery(
+        api.media.getMediaById,
+        inList ? "skip" : { albumId, mediaId: currentMediaId },
+    );
+    const singleMedia = useMemo(() => (directMedia ? [directMedia] : null), [directMedia]);
 
     useEffect(() => {
-        if (media.length === 0) return;
-        const neighborIds = media
-            .slice(Math.max(0, initialIndex - 2), initialIndex + 3)
-            .map((m) => m._id);
-        void prefetchDelivery(neighborIds);
-    }, [media, initialIndex, prefetchDelivery]);
+        if (inList) {
+            const neighborIds = media
+                .slice(Math.max(0, listIndex - 2), listIndex + 3)
+                .map((m) => m._id);
+            void prefetchDelivery(neighborIds);
+        } else if (directMedia) {
+            void prefetchDelivery([directMedia._id]);
+        }
+    }, [media, inList, listIndex, directMedia, prefetchDelivery]);
 
     const handleIndexChange = useCallback(
         (index: number) => {
@@ -48,15 +60,9 @@ export default function AlbumMediaViewerScreen() {
         [media, currentMediaId, prefetchDelivery],
     );
 
-    const current = media.find((item) => item._id === currentMediaId);
+    const current = inList ? media[listIndex] : (directMedia ?? undefined);
     const mediaReady = !!current;
-    const notFound = !mediaReady && status === "Exhausted" && !isLoading;
-
-    // Deep links (or a pager left open while the list reloads) can point past the loaded
-    // pages: keep paging until the item turns up or the album is exhausted.
-    useEffect(() => {
-        if (!mediaReady && status === "CanLoadMore") loadMore();
-    }, [mediaReady, status, loadMore]);
+    const notFound = !inList && directMedia === null;
 
     // Mirrors the CONTEXT.md permission model: own media, or Host; Moderators may
     // moderate anything except the Host's content. The backend has the final say.
@@ -79,8 +85,9 @@ export default function AlbumMediaViewerScreen() {
                     // Move first: the doc is deleted before the action returns, so the realtime
                     // list drops the item mid-await. Land on the next item (else previous), or
                     // close the viewer if it was the only one.
+                    // A directly fetched item (not in the loaded pages) has no known neighbor.
                     const index = media.findIndex((item) => item._id === current._id);
-                    const neighbor = media[index + 1] ?? media[index - 1];
+                    const neighbor = index >= 0 ? (media[index + 1] ?? media[index - 1]) : undefined;
                     if (neighbor) {
                         router.setParams({ mediaId: neighbor._id });
                         setViewerKey((key) => key + 1);
@@ -152,15 +159,18 @@ export default function AlbumMediaViewerScreen() {
                 <View style={styles.center}>
                     <ActivityIndicator size="large" color="#fff" />
                 </View>
-            ) : (
+            ) : inList ? (
                 <GalleryViewer
-                    key={viewerKey}
+                    key={`list:${viewerKey}`}
                     media={media}
-                    initialIndex={initialIndex}
+                    initialIndex={listIndex}
                     onIndexChange={handleIndexChange}
                     onNearEnd={loadMore}
                 />
-            )}
+            ) : singleMedia ? (
+                // Indexes here are into `singleMedia`, not `media`: no index callbacks.
+                <GalleryViewer key={`single:${viewerKey}`} media={singleMedia} initialIndex={0} />
+            ) : null}
         </>
     );
 }

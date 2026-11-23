@@ -2,8 +2,13 @@ import { PendingUpload, useMediaStore } from "@/src/store/useMediaStore";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { Media } from "@shutterspace/backend/types/Media";
+import {
+  AlbumMediaRegistryContext,
+  type AlbumMediaPages,
+  type AlbumMediaRegistry,
+} from "@/src/lib/albumMediaRegistry";
 import { usePaginatedQuery } from "convex/react";
-import { useCallback, useMemo } from "react";
+import { useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 /** Matches the grid's columns × a few screens, so one page fills the viewport with headroom. */
@@ -32,6 +37,45 @@ export interface UseInfiniteMediaListResult {
 
 const EMPTY_MEDIA: Media[] = [];
 const EMPTY_UPLOADS: PendingUpload[] = [];
+const NOOP = () => {};
+const NOT_LOADED: AlbumMediaPages = { results: EMPTY_MEDIA, status: "LoadingFirstPage", loadMore: NOOP };
+
+/**
+ * The raw realtime subscription to one album's media pages (`media.paginateMedia`).
+ * Rendered by the registry's subscription hosts, or directly when there's no registry.
+ */
+export function usePaginatedAlbumMedia(albumId: Id<"albums"> | undefined): AlbumMediaPages {
+  return usePaginatedQuery(
+    api.media.paginateMedia,
+    albumId ? { albumId } : "skip",
+    { initialNumItems: MEDIA_PAGE_SIZE },
+  );
+}
+
+/**
+ * Holds `albumId` in the registry while mounted and reads its published pages. A warm
+ * album (opened within the retain window) returns its pages on the first render.
+ */
+function useRetainedAlbumMedia(
+  registry: AlbumMediaRegistry<AlbumMediaPages> | null,
+  albumId: Id<"albums"> | undefined,
+): AlbumMediaPages | undefined {
+  useEffect(() => {
+    if (!registry || !albumId) return;
+    return registry.acquire(albumId);
+  }, [registry, albumId]);
+
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      registry && albumId ? registry.subscribe(albumId, listener) : NOOP,
+    [registry, albumId],
+  );
+  const getSnapshot = useCallback(
+    () => (registry && albumId ? registry.getSnapshot(albumId) : undefined),
+    [registry, albumId],
+  );
+  return useSyncExternalStore(subscribe, getSnapshot);
+}
 
 /**
  * Rendering source for an album's media: a realtime paginated Convex subscription
@@ -39,14 +83,17 @@ const EMPTY_UPLOADS: PendingUpload[] = [];
  * a capture appears in the grid the moment it's saved and hands off seamlessly to the
  * real item when its `media` row lands (matched by `assetId`).
  *
+ * Inside `AlbumMediaRegistryProvider` the subscription is owned by the registry, so it
+ * survives this hook unmounting for a short window (see `albumMediaRegistry.ts`).
+ * Without a provider it subscribes directly.
+ *
  * Mutations (upload / retry / delete) live in `useMediaUpload`.
  */
 export function useInfiniteMediaList(albumId: Id<"albums"> | undefined): UseInfiniteMediaListResult {
-  const { results, status, loadMore: loadMorePage } = usePaginatedQuery(
-    api.media.paginateMedia,
-    albumId ? { albumId } : "skip",
-    { initialNumItems: MEDIA_PAGE_SIZE },
-  );
+  const registry = useContext(AlbumMediaRegistryContext);
+  const direct = usePaginatedAlbumMedia(registry ? undefined : albumId);
+  const retained = useRetainedAlbumMedia(registry, albumId);
+  const { results, status, loadMore: loadMorePage } = registry ? (retained ?? NOT_LOADED) : direct;
   const media = results ?? EMPTY_MEDIA;
 
   // Only this album's queue entries; `useShallow` keeps the array identity stable while

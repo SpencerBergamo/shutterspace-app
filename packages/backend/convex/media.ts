@@ -21,6 +21,7 @@ import {
 } from "./lib/mediaDelivery";
 import { selectMediaForDelivery } from "./lib/selectMediaForDelivery";
 import { liveMediaInAlbum } from "./lib/mediaPagination";
+import { getAlbumMediaById } from "./lib/mediaById";
 import {
     adjustStorageUsed,
     getBytesUsed,
@@ -52,6 +53,21 @@ export const paginateMedia = query({
             .withIndex('by_album_deleted', liveMediaInAlbum(albumId))
             .order('desc')
             .paginate(paginationOpts);
+    }
+})
+
+/**
+ * A single media item for viewer deep links, so the route can render it without
+ * paging through the album. Same authorization as `paginateMedia`; null when the
+ * item is missing, soft-deleted, or not in `albumId`.
+ */
+export const getMediaById = query({
+    args: {
+        albumId: v.id('albums'),
+        mediaId: v.id('media'),
+    },
+    handler: async (ctx, { albumId, mediaId }): Promise<Media | null> => {
+        return await getAlbumMediaById(ctx, albumId, mediaId);
     }
 })
 
