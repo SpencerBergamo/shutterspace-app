@@ -4,6 +4,7 @@ import {
     ensureDeliveryUrl,
     getDeliveryUrlSync,
     invalidateDeliveryEntry,
+    resolveMediaThumbnail,
     setDeliveryEntry,
 } from "./mediaDeliveryCache";
 
@@ -87,5 +88,43 @@ describe("mediaDeliveryCache", () => {
         }));
 
         expect(entry?.url).toBe("https://cdn/new.jpg");
+    });
+
+    describe("resolveMediaThumbnail", () => {
+        const albumId = "album1" as any;
+        const makeFetch = () =>
+            jest.fn(async (ids: string[]) =>
+                ids.map((mediaId) => ({
+                    mediaId: mediaId as any,
+                    url: `https://cdn/${mediaId}.jpg`,
+                    expiresAt: Date.now() + 60 * 60_000,
+                })),
+            );
+
+        it("sends one batch for a cold open of 60 tiles plus the album prefetch", async () => {
+            const fetchBatch = makeFetch();
+            const ids = Array.from({ length: 60 }, (_, i) => `m${i}` as any);
+
+            // Tiles (child effects) first, then the provider prefetch for the same ids.
+            const tiles = ids.map((id) => resolveMediaThumbnail(albumId, id, fetchBatch));
+            const prefetch = ids.map((id) => resolveMediaThumbnail(albumId, id, fetchBatch));
+            const results = await Promise.all([...tiles, ...prefetch]);
+
+            expect(fetchBatch).toHaveBeenCalledTimes(1);
+            expect(fetchBatch.mock.calls[0][0]).toHaveLength(60);
+            expect(results.every((r) => r?.url.startsWith("https://cdn/"))).toBe(true);
+            expect(getDeliveryUrlSync("m0", "media_thumbnail")).toBe("https://cdn/m0.jpg");
+
+            // Warm: no further calls.
+            await resolveMediaThumbnail(albumId, ids[0], fetchBatch);
+            expect(fetchBatch).toHaveBeenCalledTimes(1);
+        });
+
+        it("refetches when forced", async () => {
+            const fetchBatch = makeFetch();
+            await resolveMediaThumbnail(albumId, "m1" as any, fetchBatch);
+            await resolveMediaThumbnail(albumId, "m1" as any, fetchBatch, { force: true });
+            expect(fetchBatch).toHaveBeenCalledTimes(2);
+        });
     });
 });

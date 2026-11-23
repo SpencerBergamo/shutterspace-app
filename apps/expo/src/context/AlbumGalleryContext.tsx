@@ -5,10 +5,9 @@ import {
 } from "@/src/hooks/media/use-infinite-media-list";
 import { getAlbumSnapshot, rememberAlbum } from "@/src/lib/albumSnapshotCache";
 import {
-    applyDeliveryBatch,
     getDeliveryUrlSync,
     mediaThumbnailKey,
-    peekDeliveryEntry,
+    resolveMediaThumbnail,
 } from "@/src/lib/mediaDeliveryCache";
 import type { PendingUpload } from "@/src/store/useMediaStore";
 import { api } from "@shutterspace/backend/convex/_generated/api";
@@ -16,13 +15,13 @@ import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { Album } from "@shutterspace/backend/types/Album";
 import { Media } from "@shutterspace/backend/types/Media";
 import { useAction, useQuery } from "convex/react";
+import { Image } from "expo-image";
 import {
     createContext,
     useCallback,
     useContext,
     useEffect,
     useMemo,
-    useRef,
     type ReactNode,
 } from "react";
 
@@ -50,17 +49,6 @@ interface AlbumGalleryProviderProps {
     children: ReactNode;
 }
 
-const SAFETY_MARGIN_MS = 5 * 60 * 1000;
-
-function needsDeliveryRefresh(mediaId: Id<"media">): boolean {
-    const key = mediaThumbnailKey(mediaId);
-    const sync = getDeliveryUrlSync(key, "media_thumbnail");
-    if (!sync) return true;
-    const entry = peekDeliveryEntry(key, "media_thumbnail");
-    if (!entry) return true;
-    return entry.expiresAt - SAFETY_MARGIN_MS <= Date.now();
-}
-
 /**
  * Shared realtime album media subscription for grid + viewer.
  * Also batch-hydrates signed delivery URLs for each loaded page.
@@ -82,41 +70,37 @@ export function AlbumGalleryProvider({
     const album: Album | null | undefined =
         liveAlbum === undefined ? snapshot : liveAlbum;
 
-    const hydratedChunksRef = useRef<Set<string>>(new Set());
-
     const prefetchDelivery = useCallback(
         async (mediaIds?: Id<"media">[]) => {
             const ids =
                 mediaIds ??
                 media.filter((m) => m.status === "ready").map((m) => m._id);
+            if (ids.length === 0) return;
 
-            const toFetch = ids.filter(needsDeliveryRefresh);
-            if (toFetch.length === 0) return;
+            const fetchBatch = (batch: Id<"media">[]) =>
+                getMediaDeliveryUrls({ albumId, mediaIds: batch, videoThumbnail: "grid" });
 
-            const chunkSize = 60;
-            for (let i = 0; i < toFetch.length; i += chunkSize) {
-                const chunk = toFetch.slice(i, i + chunkSize);
-                const pageKey = chunk.map(String).sort().join(",");
-                if (hydratedChunksRef.current.has(pageKey)) continue;
-
-                try {
-                    const results = await getMediaDeliveryUrls({
-                        albumId,
-                        mediaIds: chunk,
-                    });
-                    applyDeliveryBatch(
-                        results.map((entry) => ({
-                            key: mediaThumbnailKey(entry.mediaId),
-                            purpose: "media_thumbnail" as const,
-                            url: entry.url,
-                            expiresAt: entry.expiresAt,
-                            imageCacheKey: String(entry.mediaId),
-                        })),
+            // Shares in-flight requests with tiles; fresh cache hits are no-ops,
+            // misses are coalesced into batched calls.
+            let firstError: unknown;
+            await Promise.all(
+                ids.map(async (mediaId) => {
+                    const previous = getDeliveryUrlSync(
+                        mediaThumbnailKey(mediaId),
+                        "media_thumbnail",
                     );
-                    hydratedChunksRef.current.add(pageKey);
-                } catch (e) {
-                    console.error("Failed to batch-sign media delivery URLs:", e);
-                }
+                    try {
+                        const entry = await resolveMediaThumbnail(albumId, mediaId, fetchBatch);
+                        if (entry && entry.url !== previous) {
+                            void Image.prefetch(entry.url).catch(() => undefined);
+                        }
+                    } catch (e) {
+                        firstError ??= e;
+                    }
+                }),
+            );
+            if (firstError) {
+                console.error("Failed to batch-sign media delivery URLs:", firstError);
             }
         },
         [albumId, media, getMediaDeliveryUrls],

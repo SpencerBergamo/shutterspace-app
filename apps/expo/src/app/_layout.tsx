@@ -10,6 +10,7 @@
 import { ASSETS } from "@/src/constants/assets";
 import { AppThemeProvider, useAppTheme } from "@/src/context/AppThemeContext";
 import { useUploadQueueRunner } from "@/src/hooks/media/use-upload-queue-runner";
+import { useUrlCacheCleanup } from "@/src/hooks/media/use-url-cache-cleanup";
 import useFirebaseAuth from "@/src/hooks/use-firebase-token";
 import { ActionSheetProvider } from "@expo/react-native-action-sheet";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
@@ -29,6 +30,8 @@ function AppLayout() {
     const { isLoading, isAuthenticated } = useConvexAuth();
     // Resumes interrupted media uploads (network drops, app restarts) while signed in.
     useUploadQueueRunner();
+    // Keeps the signed-URL SQLite table from growing forever.
+    useUrlCacheCleanup();
 
     useEffect(() => {
         if (!isLoading) {

@@ -1,5 +1,7 @@
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
+import { MEDIA_DELIVERY_BATCH_LIMIT } from "@shutterspace/backend/convex/lib/mediaDelivery";
 import { Image } from "expo-image";
+import { createBatchCoalescer, type FetchBatch } from "@/src/lib/batchCoalescer";
 import {
     getCached,
     removeCache,
@@ -117,23 +119,30 @@ export function applyDeliveryBatch(items: DeliveryBatchItem[]): void {
     }
 }
 
+export interface EnsureDeliveryOptions {
+    /** Skip memory + SQLite and always call the fetcher (e.g. after a load error). */
+    force?: boolean;
+}
+
 /**
  * Resolve a URL with: memory → SQLite → fetcher, deduping concurrent callers.
+ * The in-flight promise is registered synchronously, before any await.
  */
 export async function ensureDeliveryUrl(
     key: string,
     purpose: DeliveryPurpose,
     fetcher: () => Promise<DeliveryEntry | null>,
+    { force = false }: EnsureDeliveryOptions = {},
 ): Promise<DeliveryEntry | null> {
     const memKey = toMemoryKey(purpose, key);
     const cached = memoryCache.get(memKey);
-    if (cached && isFresh(cached)) return cached;
+    if (!force && cached && isFresh(cached)) return cached;
 
     const pending = inflight.get(memKey);
     if (pending) return pending;
 
     const task = (async (): Promise<DeliveryEntry | null> => {
-        const disk = await hydrateDeliveryEntryFromDisk(key, purpose);
+        const disk = force ? null : await hydrateDeliveryEntryFromDisk(key, purpose);
         if (disk && isFresh(disk)) return disk;
 
         const fresh = await fetcher();
@@ -165,8 +174,55 @@ export function albumCoverCacheKey(
     return `${albumId}:${coverIdentity}`;
 }
 
+/** Shape returned by `api.mediaDelivery.getMediaDeliveryUrls`. */
+export interface MediaDeliveryResult {
+    mediaId: Id<"media">;
+    url: string;
+    expiresAt: number;
+}
+
+/**
+ * Window for collecting gallery requests into one batch. Slightly longer than a
+ * tick so tiles whose SQLite lookups miss at slightly different times still land
+ * in the same batch.
+ */
+export const MEDIA_DELIVERY_BATCH_WINDOW_MS = 20;
+
+const mediaDeliveryCoalescer = createBatchCoalescer<Id<"media">, MediaDeliveryResult>({
+    getId: (entry) => entry.mediaId,
+    maxBatchSize: MEDIA_DELIVERY_BATCH_LIMIT,
+    windowMs: MEDIA_DELIVERY_BATCH_WINDOW_MS,
+});
+
+/**
+ * Resolve a gallery thumbnail URL. All callers (tiles, viewer, album prefetch)
+ * share one in-flight request per media id, and misses from the same window are
+ * sent as a single batch per album.
+ */
+export function resolveMediaThumbnail(
+    albumId: Id<"albums">,
+    mediaId: Id<"media">,
+    fetchBatch: FetchBatch<Id<"media">, MediaDeliveryResult>,
+    options?: EnsureDeliveryOptions,
+): Promise<DeliveryEntry | null> {
+    return ensureDeliveryUrl(
+        mediaThumbnailKey(mediaId),
+        "media_thumbnail",
+        async () => {
+            const entry = await mediaDeliveryCoalescer.request(
+                String(albumId),
+                mediaId,
+                fetchBatch,
+            );
+            return entry ? { url: entry.url, expiresAt: entry.expiresAt } : null;
+        },
+        options,
+    );
+}
+
 /** Test helper. */
 export function __resetDeliveryCacheForTests(): void {
     memoryCache.clear();
     inflight.clear();
+    mediaDeliveryCoalescer.reset();
 }

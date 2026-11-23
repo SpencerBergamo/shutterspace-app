@@ -36,9 +36,15 @@ export const getMediaDeliveryUrls = action({
     args: {
         albumId: v.id("albums"),
         mediaIds: v.array(v.id("media")),
+        /**
+         * Video thumbnail size. Omitted = full size, which is what older app
+         * builds expect (they reuse it as the viewer poster). New builds send
+         * "grid" for a height-limited still.
+         */
+        videoThumbnail: v.optional(v.union(v.literal("grid"), v.literal("full"))),
     },
     returns: v.array(mediaDeliveryEntryValidator),
-    handler: async (ctx, { albumId, mediaIds }): Promise<MediaDeliveryEntry[]> => {
+    handler: async (ctx, { albumId, mediaIds, videoThumbnail }): Promise<MediaDeliveryEntry[]> => {
         if (mediaIds.length === 0) return [];
         if (mediaIds.length > MEDIA_DELIVERY_BATCH_LIMIT) {
             throw new ConvexError(
@@ -77,7 +83,7 @@ export const getMediaDeliveryUrls = action({
 
                 const { url, expiresAt } = await signStreamDeliveryUrl(
                     item.objectId,
-                    "thumbnail",
+                    videoThumbnail === "grid" ? "thumbnail" : "poster",
                 );
                 return {
                     mediaId: item.mediaId,

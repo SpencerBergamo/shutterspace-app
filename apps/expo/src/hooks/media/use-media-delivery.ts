@@ -8,9 +8,8 @@ import {
     invalidateDeliveryEntry,
     mediaThumbnailKey,
     peekDeliveryEntry,
-    setDeliveryEntry,
+    resolveMediaThumbnail,
     videoPlaybackKey,
-    type DeliveryEntry,
 } from "@/src/lib/mediaDeliveryCache";
 
 interface UseMediaDeliveryProps {
@@ -25,16 +24,15 @@ interface UseMediaDeliveryResult {
     requestVideo: () => Promise<string | undefined>;
 }
 
-const DEFAULT_TTL_MS = 55 * 60 * 1000;
-
 /**
  * Resolve a signed gallery thumbnail / video playback URL with warm cache.
- * Prefer batch hydration from AlbumGalleryProvider; this hook fills gaps.
+ * Thumbnail misses are coalesced with every other tile (and the album
+ * prefetch) into one batched `getMediaDeliveryUrls` call per window.
  */
 export default function useMediaDelivery({
     media,
 }: UseMediaDeliveryProps): UseMediaDeliveryResult {
-    const getVideoPlaybackURL = useAction(api.cloudflare.getVideoPlaybackURL);
+    const getVideoPlayback = useAction(api.cloudflare.getVideoPlayback);
     const getMediaDeliveryUrls = useAction(api.mediaDelivery.getMediaDeliveryUrls);
 
     const mediaId = media?._id;
@@ -76,18 +74,8 @@ export default function useMediaDelivery({
         let cancelled = false;
 
         (async () => {
-            const entry = await ensureDeliveryUrl(
-                cacheKey,
-                "media_thumbnail",
-                async (): Promise<DeliveryEntry | null> => {
-                    const results = await getMediaDeliveryUrls({
-                        albumId,
-                        mediaIds: [mediaId],
-                    });
-                    const first = results[0];
-                    if (!first) return null;
-                    return { url: first.url, expiresAt: first.expiresAt };
-                },
+            const entry = await resolveMediaThumbnail(albumId, mediaId, (mediaIds) =>
+                getMediaDeliveryUrls({ albumId, mediaIds, videoThumbnail: "grid" }),
             );
 
             if (cancelled || generation !== generationRef.current) return;
@@ -118,17 +106,13 @@ export default function useMediaDelivery({
         setRequesting(true);
 
         try {
-            const results = await getMediaDeliveryUrls({
+            const entry = await resolveMediaThumbnail(
                 albumId,
-                mediaIds: [mediaId],
-            });
-            const first = results[0];
-            if (!first) {
-                setThumbnail(null);
-                return;
-            }
-            setDeliveryEntry(cacheKey, "media_thumbnail", first.url, first.expiresAt);
-            setThumbnail(first.url);
+                mediaId,
+                (mediaIds) => getMediaDeliveryUrls({ albumId, mediaIds, videoThumbnail: "grid" }),
+                { force: true },
+            );
+            setThumbnail(entry?.url ?? null);
         } catch (e) {
             console.error("Error refreshing media delivery URL:", e);
             setThumbnail(null);
@@ -148,17 +132,14 @@ export default function useMediaDelivery({
                 key,
                 "video_playback",
                 async () => {
-                    const url = await getVideoPlaybackURL({
+                    const playback = await getVideoPlayback({
                         albumId: media.albumId,
                         videoUID: media.identifier.type === "video"
                             ? media.identifier.videoUid
                             : "",
                     });
-                    if (!url) return null;
-                    return {
-                        url,
-                        expiresAt: Date.now() + DEFAULT_TTL_MS,
-                    };
+                    if (!playback?.url) return null;
+                    return { url: playback.url, expiresAt: playback.expiresAt };
                 },
             );
             return entry?.url;
@@ -168,7 +149,7 @@ export default function useMediaDelivery({
         } finally {
             setRequestingVideo(false);
         }
-    }, [media, getVideoPlaybackURL]);
+    }, [media, getVideoPlayback]);
 
     // Keep displayed URL if we already have a stale entry while refreshing.
     const displayThumbnail =

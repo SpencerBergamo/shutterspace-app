@@ -15,7 +15,21 @@ const API_TOKEN = process.env.CLOUDFLARE_API_TOKEN;
 const UPLOAD_BASE_URL = `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}`;
 const DELIVERY_BASE_URL = `https://customer-${process.env.CLOUDFLARE_CUSTOMER_CODE}.cloudflarestream.com`;
 
-export type StreamDeliveryKind = "thumbnail" | "playback";
+/**
+ * - `thumbnail`: grid-sized still (height-limited)
+ * - `poster`: full-resolution still (viewer / album cover)
+ * - `playback`: HLS manifest
+ */
+export type StreamDeliveryKind = "thumbnail" | "poster" | "playback";
+
+/** Grid tile thumbnail height. Docs: https://developers.cloudflare.com/stream/viewing-videos/displaying-thumbnails/ */
+export const STREAM_GRID_THUMBNAIL_HEIGHT = 360;
+
+const STREAM_DELIVERY_PATHS: Record<StreamDeliveryKind, string> = {
+    thumbnail: `thumbnails/thumbnail.jpg?height=${STREAM_GRID_THUMBNAIL_HEIGHT}`,
+    poster: "thumbnails/thumbnail.jpg",
+    playback: "manifest/video.m3u8",
+};
 
 /** Mint a signed Stream delivery URL. Pure CPU; safe to call in a batch. */
 export async function signStreamDeliveryUrl(
@@ -24,9 +38,7 @@ export async function signStreamDeliveryUrl(
 ): Promise<{ url: string; expiresAt: number }> {
     const token = await constructSig(videoUID);
     const expiresAt = Date.now() + MEDIA_DELIVERY_URL_TTL_SECONDS * 1000;
-    const path = kind === "thumbnail"
-        ? "thumbnails/thumbnail.jpg"
-        : "manifest/video.m3u8";
+    const path = STREAM_DELIVERY_PATHS[kind];
 
     return {
         url: `${DELIVERY_BASE_URL}/${token}/${path}`,
@@ -93,7 +105,7 @@ export const getVideoThumbnailURL = action({
     handler: async (ctx, { albumId, videoUID }): Promise<string> => {
         await assertCanViewVideo(ctx, albumId, videoUID);
 
-        const { url } = await signStreamDeliveryUrl(videoUID, "thumbnail");
+        const { url } = await signStreamDeliveryUrl(videoUID, "poster");
         return url;
     }
 });
@@ -112,11 +124,29 @@ export const getVideoPlaybackURL = action({
     }
 });
 
+/**
+ * Same as `getVideoPlaybackURL`, but also returns the signature expiry so the
+ * client can cache accurately. `getVideoPlaybackURL` stays as-is for older app
+ * builds that expect a plain string.
+ */
+export const getVideoPlayback = action({
+    args: {
+        albumId: v.id('albums'),
+        videoUID: v.string(),
+    },
+    returns: v.object({ url: v.string(), expiresAt: v.number() }),
+    handler: async (ctx, { albumId, videoUID }): Promise<{ url: string; expiresAt: number }> => {
+        await assertCanViewVideo(ctx, albumId, videoUID);
+
+        return await signStreamDeliveryUrl(videoUID, "playback");
+    }
+});
+
 export const getPublicThumbnail = internalAction({
     args: { videoUID: v.string() },
     returns: v.string(),
     handler: async (_ctx, { videoUID }): Promise<string> => {
-        const { url } = await signStreamDeliveryUrl(videoUID, "thumbnail");
+        const { url } = await signStreamDeliveryUrl(videoUID, "poster");
         return url;
     }
 })
