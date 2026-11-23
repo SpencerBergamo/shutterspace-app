@@ -93,6 +93,9 @@ export function useInfiniteMediaList(albumId: Id<"albums"> | undefined): UseInfi
   const registry = useContext(AlbumMediaRegistryContext);
   const direct = usePaginatedAlbumMedia(registry ? undefined : albumId);
   const retained = useRetainedAlbumMedia(registry, albumId);
+  // A retained subscription that threw reports it here, so the error surfaces in the
+  // album screen (as it did with a direct subscription), not in the app-wide provider.
+  if (registry && retained?.error !== undefined) throw retained.error;
   const { results, status, loadMore: loadMorePage } = registry ? (retained ?? NOT_LOADED) : direct;
   const media = results ?? EMPTY_MEDIA;
 

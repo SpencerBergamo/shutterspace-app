@@ -13,6 +13,8 @@ interface Entry<T> {
     refCount: number;
     snapshot: T | undefined;
     timer: ReturnType<typeof setTimeout> | undefined;
+    /** Set by `fail`; a failed entry is evicted once idle instead of being retained. */
+    failed: boolean;
 }
 
 /**
@@ -45,7 +47,7 @@ export class AlbumMediaRegistry<T> {
         if (entry) {
             this.entries.delete(key);
         } else {
-            entry = { refCount: 0, snapshot: undefined, timer: undefined };
+            entry = { refCount: 0, snapshot: undefined, timer: undefined, failed: false };
         }
         this.entries.set(key, entry);
         entry.refCount += 1;
@@ -100,11 +102,35 @@ export class AlbumMediaRegistry<T> {
         };
     }
 
+    /**
+     * Called by a subscription host whose query threw (e.g. the album was deleted or
+     * access was removed). An idle album is evicted at once, which unmounts its host. An
+     * album in use keeps `failed` as its snapshot so the screen can surface the error;
+     * it is evicted as soon as that screen releases it.
+     */
+    fail(key: string, failed: T): void {
+        const entry = this.entries.get(key);
+        if (!entry) return;
+        entry.failed = true;
+        if (entry.refCount === 0) {
+            this.evict(key);
+            this.keysChanged();
+            return;
+        }
+        this.publish(key, failed);
+    }
+
     private release(key: string, entry: Entry<T>): void {
         // The entry may have been evicted and recreated since; only touch the live one.
         if (this.entries.get(key) !== entry) return;
         entry.refCount = Math.max(0, entry.refCount - 1);
         if (entry.refCount > 0) return;
+        if (entry.failed) {
+            // Never keep a failed subscription warm.
+            this.evict(key);
+            this.keysChanged();
+            return;
+        }
         entry.timer = setTimeout(() => {
             entry.timer = undefined;
             if (this.entries.get(key) === entry && entry.refCount === 0) {
@@ -159,6 +185,8 @@ export interface AlbumMediaPages {
     results: Media[];
     status: MediaListStatus;
     loadMore: (numItems: number) => void;
+    /** Set when the subscription threw; the album screen rethrows it during render. */
+    error?: unknown;
 }
 
 /**

@@ -103,4 +103,36 @@ describe("AlbumMediaRegistry", () => {
         registry.acquire("a");
         expect(registry.getKeys()).toBe(keys);
     });
+    it("evicts an idle album immediately when its subscription fails", () => {
+        const registry = make();
+        const release = registry.acquire("a");
+        registry.publish("a", "pages-a");
+        release();
+        expect(registry.getKeys()).toEqual(["a"]);
+
+        registry.fail("a", "failed-a");
+        expect(registry.getKeys()).toEqual([]);
+        expect(registry.getSnapshot("a")).toBeUndefined();
+    });
+
+    it("surfaces a failure to an album in use, then evicts it on release without retaining", () => {
+        const registry = make();
+        const onA = jest.fn();
+        registry.subscribe("a", onA);
+        const release = registry.acquire("a");
+        registry.publish("a", "pages-a");
+        onA.mockClear();
+
+        registry.fail("a", "failed-a");
+        expect(registry.getSnapshot("a")).toBe("failed-a");
+        expect(onA).toHaveBeenCalled();
+        expect(registry.getKeys()).toEqual(["a"]);
+
+        release();
+        expect(registry.getKeys()).toEqual([]);
+
+        // Reopening starts a fresh entry (new host), not the failed one.
+        registry.acquire("a");
+        expect(registry.getSnapshot("a")).toBeUndefined();
+    });
 });

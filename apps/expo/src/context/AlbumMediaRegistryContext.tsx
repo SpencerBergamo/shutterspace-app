@@ -6,6 +6,7 @@ import {
 } from "@/src/lib/albumMediaRegistry";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import {
+    Component,
     useCallback,
     useLayoutEffect,
     useState,
@@ -31,11 +32,16 @@ export function AlbumMediaRegistryProvider({ children }: { children: ReactNode }
         <AlbumMediaRegistryContext.Provider value={registry}>
             {children}
             {albumIds.map((albumId) => (
-                <AlbumMediaSubscription
+                <AlbumMediaSubscriptionBoundary
                     key={albumId}
-                    albumId={albumId as Id<"albums">}
+                    albumId={albumId}
                     registry={registry}
-                />
+                >
+                    <AlbumMediaSubscription
+                        albumId={albumId as Id<"albums">}
+                        registry={registry}
+                    />
+                </AlbumMediaSubscriptionBoundary>
             ))}
         </AlbumMediaRegistryContext.Provider>
     );
@@ -56,4 +62,36 @@ function AlbumMediaSubscription({
     }, [registry, albumId, results, status, loadMore]);
 
     return null;
+}
+
+const NOOP_LOAD_MORE = () => {};
+
+/**
+ * Contains a failed album subscription (deleted album, revoked access, …). Convex hooks
+ * throw query errors during render; without this, one bad album would take down every
+ * screen under the provider. The host stays unmounted until the registry evicts the key
+ * (a later reopen gets a fresh boundary via the `key`).
+ */
+class AlbumMediaSubscriptionBoundary extends Component<
+    { albumId: string; registry: AlbumMediaRegistry<AlbumMediaPages>; children: ReactNode },
+    { failed: boolean }
+> {
+    state = { failed: false };
+
+    static getDerivedStateFromError(): { failed: boolean } {
+        return { failed: true };
+    }
+
+    componentDidCatch(error: unknown): void {
+        this.props.registry.fail(this.props.albumId, {
+            results: [],
+            status: "LoadingFirstPage",
+            loadMore: NOOP_LOAD_MORE,
+            error,
+        });
+    }
+
+    render(): ReactNode {
+        return this.state.failed ? null : this.props.children;
+    }
 }
