@@ -4,6 +4,7 @@ import { Media } from "../types/Media";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { getCurrentProfile, getMembershipRole } from "./lib/auth";
 import { parseExifToEpoch } from "./lib/dates";
 import { albumAllowsUploads, albumIsVisible } from "./lib/albumLifecycle";
 import {
@@ -31,7 +32,7 @@ export const paginateMedia = query({
         paginationOpts: paginationOptsValidator,
     },
     handler: async (ctx, { albumId, paginationOpts }): Promise<PaginationResult<Media>> => {
-        const membership = await ctx.runQuery(api.albumMembers.queryMembership, { albumId });
+        const membership = await getMembershipRole(ctx, albumId);
         if (!membership || membership === 'not-a-member') throw new ConvexError('You are not a member of this album');
 
         const album = await ctx.db.get(albumId);
@@ -91,7 +92,7 @@ export const getMediaForAlbum = query({
     args: {
         albumId: v.id("albums"),
     }, handler: async (ctx, args) => {
-        const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId: args.albumId });
+        const membership = await getMembershipRole(ctx, args.albumId);
         if (!membership || membership === 'not-a-member') throw new Error('You are not a member of this album');
 
         return await ctx.db.query('media')
@@ -145,7 +146,7 @@ export const createMedia = mutation({
         })),
     },
     handler: async (ctx, args) => {
-        const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId: args.albumId });
+        const membership = await getMembershipRole(ctx, args.albumId);
         if (!membership || membership === 'not-a-member') throw new Error('You are not a member of this album');
 
         const album = await ctx.db.get(args.albumId);
@@ -154,7 +155,7 @@ export const createMedia = mutation({
             throw new Error('Album is archived and no longer accepts uploads');
         }
 
-        const profile = await ctx.runQuery(api.profile.getProfile);
+        const profile = await getCurrentProfile(ctx);
         if (!profile) throw new Error("User Profile Not Found");
 
         // Idempotent per (assetId, album, uploader): the client upload queue may retry a

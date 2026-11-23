@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { Invitation } from "../types/Invites";
-import { api } from "./_generated/api";
+import { getCurrentProfile, getMembershipRole } from "./lib/auth";
 import { Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { albumAllowsEdits, albumIsVisible } from "./lib/albumLifecycle";
@@ -8,7 +8,7 @@ import { albumAllowsEdits, albumIsVisible } from "./lib/albumLifecycle";
 export const getInviteCode = query({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }): Promise<string | undefined> => {
-        const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId });
+        const membership = await getMembershipRole(ctx, albumId);
         if (!membership) throw new Error('Not a member of this album');
 
         const invite = await ctx.db.query('inviteCodes')
@@ -57,7 +57,7 @@ export const acceptInvite = mutation({
             .first();
         if (!invite) throw new Error('Invalid invite code');
 
-        const profile = await ctx.runQuery(api.profile.getProfile);
+        const profile = await getCurrentProfile(ctx);
         if (!profile) throw new Error('Profile not found');
 
         const album = await ctx.db.get(invite.albumId);

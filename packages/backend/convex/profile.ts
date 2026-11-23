@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { Profile, PublicProfile } from "../types/Profile";
-import { api } from "./_generated/api";
+import { getCurrentProfile } from "./lib/auth";
 import { internalQuery, mutation, query } from "./_generated/server";
 import { DEFAULT_STORAGE_LIMIT_BYTES } from "./lib/storage";
 
@@ -108,7 +108,7 @@ export const updateProfile = mutation({
         avatarKey: v.optional(v.string()),
         nickname: v.optional(v.string())
     }, handler: async (ctx, { avatarKey, nickname }) => {
-        const profile = await ctx.runQuery(api.profile.getProfile);
+        const profile = await getCurrentProfile(ctx);
         if (!profile) return;
 
         await ctx.db.patch(profile._id, {
@@ -156,7 +156,7 @@ export const getUserByShareCode = query({
 
 export const deleteProfile = mutation({
     args: {}, handler: async (ctx) => {
-        const profile = await ctx.runQuery(api.profile.getProfile);
+        const profile = await getCurrentProfile(ctx);
         if (!profile) throw new Error('Profile not found');
 
         await ctx.db.delete(profile._id);

@@ -14,6 +14,7 @@ import {
     rescheduleArchiveJob,
     statusAfterRestore,
 } from "./lib/albumLifecycle";
+import { getCurrentProfile, getMembershipRole } from "./lib/auth";
 import {
     albumCoverValidator,
     coverFromMedia,
@@ -123,7 +124,7 @@ async function getAccessibleAlbumsForProfile(
 export const queryAlbum = query({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }) => {
-        const membership = await ctx.runQuery(api.albumMembers.queryMembership, { albumId });
+        const membership = await getMembershipRole(ctx, albumId);
         if (!membership || membership === 'not-a-member') return null;
 
         const album = await ctx.db.get(albumId);
@@ -140,7 +141,7 @@ export const queryUserAlbums = query({
     },
     returns: albumPaginationResultValidator,
     handler: async (ctx, { paginationOpts }) => {
-        const profile = await ctx.runQuery(api.profile.getProfile);
+        const profile = await getCurrentProfile(ctx);
         if (!profile) throw new ConvexError('No User Found');
 
         const allAlbums = await getAccessibleAlbumsForProfile(ctx, profile._id);
@@ -164,7 +165,7 @@ export const createNewAlbum = mutation({
         openInvites: v.boolean(),
         members: v.optional(v.array(v.id('profiles'))),
     }, handler: async (ctx, { title, description, openInvites, members }): Promise<Id<'albums'>> => {
-        const profile = await ctx.runQuery(api.profile.getProfile);
+        const profile = await getCurrentProfile(ctx);
         if (!profile) throw new ConvexError('No User Found');
 
         const albumId = await ctx.db.insert('albums', {
@@ -219,7 +220,7 @@ export const getUserAlbums = query({
     args: {},
     returns: v.array(albumDocValidator),
     handler: async (ctx): Promise<Album[]> => {
-        const profile = await ctx.runQuery(api.profile.getProfile);
+        const profile = await getCurrentProfile(ctx);
         if (!profile) throw new ConvexError('User not found');
 
         return await getAccessibleAlbumsForProfile(ctx, profile._id);
@@ -294,10 +295,10 @@ export const updateAlbum = mutation({
         expiresAt: v.optional(v.number()),
     },
     handler: async (ctx, args) => {
-        const profile = await ctx.runQuery(api.profile.getUserProfile);
+        const profile = await getCurrentProfile(ctx);
         if (!profile) throw new ConvexError('No User Found');
 
-        const role = await ctx.runQuery(api.albumMembers.queryMembership, { albumId: args.albumId });
+        const role = await getMembershipRole(ctx, args.albumId);
         if (role !== 'host' && role !== 'moderator') throw new ConvexError('Not Authorized');
 
         const album = await ctx.db.get(args.albumId);
@@ -340,7 +341,7 @@ export const updateAlbum = mutation({
 export const deleteAlbum = mutation({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }) => {
-        const role = await ctx.runQuery(api.albumMembers.queryMembership, { albumId });
+        const role = await getMembershipRole(ctx, albumId);
         if (role !== 'host') throw new ConvexError('Only the host can delete this album');
 
         const album = await ctx.db.get(albumId);
@@ -377,7 +378,7 @@ export const deleteAlbum = mutation({
 export const restoreAlbum = mutation({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }) => {
-        const role = await ctx.runQuery(api.albumMembers.queryMembership, { albumId });
+        const role = await getMembershipRole(ctx, albumId);
         if (role !== 'host') throw new ConvexError('Only the host can restore this album');
 
         const album = await ctx.db.get(albumId);
@@ -755,7 +756,7 @@ export const insertCoverGalleryMedia = internalMutation({
         size: v.optional(v.number()),
     },
     handler: async (ctx, { albumId, imageId, width, height, size }): Promise<Id<'media'>> => {
-        const profile = await ctx.runQuery(api.profile.getProfile);
+        const profile = await getCurrentProfile(ctx);
         if (!profile) throw new Error('User Profile Not Found');
 
         const mediaId: Id<'media'> = await ctx.db.insert('media', {
