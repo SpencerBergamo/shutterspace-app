@@ -86,12 +86,19 @@ export function setDeliveryEntry(
     });
 }
 
+/**
+ * Drop a cached URL from memory immediately and from SQLite asynchronously.
+ * Await the result before re-fetching so a disk read can't return the stale row.
+ */
 export function invalidateDeliveryEntry(
     key: string,
     purpose: DeliveryPurpose,
-): void {
+): Promise<void> {
     memoryCache.delete(toMemoryKey(purpose, key));
-    void removeCache(key, purpose as CachePurpose).catch(() => undefined);
+    return removeCache(key, purpose as CachePurpose).then(
+        () => undefined,
+        () => undefined,
+    );
 }
 
 export async function hydrateDeliveryEntryFromDisk(

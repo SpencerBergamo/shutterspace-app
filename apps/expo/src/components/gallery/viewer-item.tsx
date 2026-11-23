@@ -288,7 +288,7 @@ function ViewerVideo({
     const load = useCallback(
         async (refresh: boolean) => {
             const key = videoPlaybackKey(media._id);
-            if (refresh) invalidateDeliveryEntry(key, "video_playback");
+            if (refresh) await invalidateDeliveryEntry(key, "video_playback");
 
             const url = await requestVideo();
             if (!mountedRef.current) return;
