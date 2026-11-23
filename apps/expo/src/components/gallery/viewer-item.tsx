@@ -238,7 +238,7 @@ interface ViewerVideoProps {
     media: Media;
     thumbnail: string | undefined;
     /** expo-image cache key for the viewer-size still (distinct from the grid's). */
-    imageCacheKey: string;
+    imageCacheKey: string | undefined;
     isViewable: boolean;
     width: number;
     height: number;

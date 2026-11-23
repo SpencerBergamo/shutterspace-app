@@ -187,6 +187,15 @@ export const createMedia = mutation({
         if (args.identifier.type === 'image' && !isValidObjectId(args.identifier.imageId)) {
             throw new ConvexError('Invalid image id');
         }
+        if (args.identifier.type === 'image') {
+            // An R2 image id may back exactly one media row; otherwise a member could
+            // commit another row's image id and delete the victim's objects through it.
+            const imageId = args.identifier.imageId;
+            const claimed = await ctx.db.query('media')
+                .withIndex('by_imageId', q => q.eq('identifier.imageId', imageId))
+                .first();
+            if (claimed) throw new ConvexError('Image is already attached to other media');
+        }
         const thumbnail = args.thumbnail;
         if (thumbnail) {
             if (args.identifier.type !== 'image' || !isValidThumbnailId(args.identifier.imageId, thumbnail.thumbId)) {
