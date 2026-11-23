@@ -6,6 +6,7 @@ import {
 import { getAlbumSnapshot, rememberAlbum } from "@/src/lib/albumSnapshotCache";
 import {
     getDeliveryUrlSync,
+    mediaDeliveryArgs,
     mediaThumbnailKey,
     resolveMediaThumbnail,
 } from "@/src/lib/mediaDeliveryCache";
@@ -78,7 +79,7 @@ export function AlbumGalleryProvider({
             if (ids.length === 0) return;
 
             const fetchBatch = (batch: Id<"media">[]) =>
-                getMediaDeliveryUrls({ albumId, mediaIds: batch, videoThumbnail: "grid" });
+                getMediaDeliveryUrls({ albumId, mediaIds: batch, ...mediaDeliveryArgs("grid") });
 
             // Shares in-flight requests with tiles; fresh cache hits are no-ops,
             // misses are coalesced into batched calls.

@@ -42,6 +42,44 @@ export function galleryObjectKey(albumId: Id<"albums">, imageId: string): string
     return `album/${albumId}/${imageId}`;
 }
 
+const THUMBNAIL_SUFFIX = "-thumb.jpg";
+
+/**
+ * The grid thumbnail's object id, derived from its original's id
+ * (`<uuid>.heic` → `<uuid>-thumb.jpg`). Deriving it (rather than accepting any id)
+ * means a media row can only ever point at its own thumbnail, never at another
+ * object in the album that deleting the row would then remove.
+ */
+export function thumbnailObjectId(imageId: string): string {
+    const dot = imageId.lastIndexOf(".");
+    const stem = dot === -1 ? imageId : imageId.slice(0, dot);
+    return `${stem}${THUMBNAIL_SUFFIX}`;
+}
+
+export function isThumbnailObjectId(id: string): boolean {
+    return id.endsWith(THUMBNAIL_SUFFIX);
+}
+
+/** True when `thumbId` is a well-formed thumbnail id for the original `imageId`. */
+export function isValidThumbnailId(imageId: string, thumbId: string): boolean {
+    return (
+        isValidObjectId(imageId) &&
+        !isThumbnailObjectId(imageId) &&
+        isValidObjectId(thumbId) &&
+        thumbId === thumbnailObjectId(imageId)
+    );
+}
+
+/** Every R2 object a gallery image row owns (original, plus thumbnail when present). */
+export function galleryObjectKeysForMedia(
+    media: Pick<Doc<"media">, "albumId" | "identifier" | "thumbId">,
+): string[] {
+    if (media.identifier.type !== "image") return [];
+    const keys = [galleryObjectKey(media.albumId, media.identifier.imageId)];
+    if (media.thumbId) keys.push(galleryObjectKey(media.albumId, media.thumbId));
+    return keys;
+}
+
 export function isCustomCoverObject(
     cover: NonNullable<AlbumCover>,
 ): cover is Extract<NonNullable<AlbumCover>, { type: "image" }> {

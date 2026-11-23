@@ -8,6 +8,7 @@ import * as SQLite from "expo-sqlite";
 
 export type CachePurpose =
     | "media_thumbnail"
+    | "media_full"
     | "album_cover"
     | "video_playback";
 
@@ -146,6 +147,7 @@ export async function getCacheStats(): Promise<CacheStats> {
 
     const purposes: CachePurpose[] = [
         "media_thumbnail",
+        "media_full",
         "album_cover",
         "video_playback",
     ];

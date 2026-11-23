@@ -1,9 +1,11 @@
 import { Doc, Id } from "../_generated/dataModel";
+import { isValidThumbnailId } from "./albumCover";
 
 export type ResolvedMediaForDelivery = {
     mediaId: Id<"media">;
     kind: "image" | "video";
     objectId: string;
+    thumbObjectId?: string;
 };
 
 /**
@@ -25,10 +27,15 @@ export function selectMediaForDelivery(
         if (media.status !== "ready") continue;
 
         if (media.identifier.type === "image") {
+            const imageId = media.identifier.imageId;
             resolved.push({
                 mediaId: media._id,
                 kind: "image",
-                objectId: media.identifier.imageId,
+                objectId: imageId,
+                // Re-checked here so a malformed stored id is ignored rather than signed.
+                ...(media.thumbId && isValidThumbnailId(imageId, media.thumbId)
+                    ? { thumbObjectId: media.thumbId }
+                    : {}),
             });
         } else {
             resolved.push({

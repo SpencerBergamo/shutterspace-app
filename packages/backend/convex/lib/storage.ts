@@ -20,6 +20,13 @@ export function storageLimit(profile: Pick<Doc<"profiles">, "storageLimitBytes">
     return profile.storageLimitBytes ?? DEFAULT_STORAGE_LIMIT_BYTES;
 }
 
+/** Bytes a media row holds in storage: the original plus its grid thumbnail. */
+export function mediaStorageBytes(
+    media: Pick<Doc<"media">, "size" | "thumbSize">,
+): number {
+    return (media.size ?? 0) + (media.thumbSize ?? 0);
+}
+
 /** Apply a delta to a byte count, clamped at zero. */
 export function applyStorageDelta(current: number, deltaBytes: number): number {
     return Math.max(0, current + deltaBytes);

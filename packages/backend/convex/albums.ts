@@ -19,10 +19,11 @@ import {
     albumCoverValidator,
     coverFromMedia,
     CUSTOM_COVER_IMAGE_ID,
+    galleryObjectKeysForMedia,
     isCustomCoverObject,
     patchCoverFromLatestReady,
 } from "./lib/albumCover";
-import { adjustStorageUsed } from "./lib/storage";
+import { adjustStorageUsed, mediaStorageBytes } from "./lib/storage";
 
 const dateRangeArgs = v.object({
     start: v.number(),
@@ -593,7 +594,7 @@ export const purgeAlbumDocs = internalMutation({
             for (const l of likes) await ctx.db.delete(l._id);
 
             // ADR-0004: purge frees the owner's storage too.
-            await adjustStorageUsed(ctx, m.createdBy, -(m.size ?? 0));
+            await adjustStorageUsed(ctx, m.createdBy, -mediaStorageBytes(m));
             await ctx.db.delete(m._id);
         }
 
@@ -630,9 +631,9 @@ export const purgeAlbum = internalAction({
         const media = await ctx.runQuery(internal.media.listMediaForAlbum, { albumId });
         for (const m of media) {
             if (m.identifier.type === 'image') {
-                await ctx.runAction(internal.r2.deleteObject, {
-                    objectKey: `album/${albumId}/${m.identifier.imageId}`,
-                });
+                for (const objectKey of galleryObjectKeysForMedia(m)) {
+                    await ctx.runAction(internal.r2.deleteObject, { objectKey });
+                }
             } else if (m.identifier.type === 'video') {
                 await ctx.runAction(internal.cloudflare.deleteVideo, {
                     videoUID: m.identifier.videoUid,

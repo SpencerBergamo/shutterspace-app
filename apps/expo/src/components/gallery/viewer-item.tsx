@@ -38,8 +38,8 @@ export function ViewerItem({
     height,
     onZoomChange,
 }: ViewerItemProps) {
-    const { thumbnail, requesting, requestingVideo, requestVideo, handleImageError } =
-        useMediaDelivery({ media });
+    const { thumbnail, imageCacheKey, requesting, requestingVideo, requestVideo, handleImageError } =
+        useMediaDelivery({ media, variant: "viewer" });
 
     const scale = useSharedValue(1);
     const savedScale = useSharedValue(1);
@@ -173,7 +173,7 @@ export function ViewerItem({
             <Animated.View style={[{ width, height, justifyContent: "center", alignItems: "center" }, animatedStyle]}>
                 {thumbnail ? (
                     <Image
-                        source={{ uri: thumbnail, cacheKey: media._id }}
+                        source={{ uri: thumbnail, cacheKey: imageCacheKey }}
                         style={{ width, height }}
                         contentFit="contain"
                         cachePolicy="memory-disk"
@@ -195,6 +195,7 @@ export function ViewerItem({
             <ViewerVideo
                 media={media}
                 thumbnail={thumbnail}
+                imageCacheKey={imageCacheKey}
                 isViewable={isViewable}
                 width={width}
                 height={height}
@@ -236,6 +237,8 @@ function isAuthPlaybackError(error: PlayerError | undefined): boolean {
 interface ViewerVideoProps {
     media: Media;
     thumbnail: string | undefined;
+    /** expo-image cache key for the viewer-size still (distinct from the grid's). */
+    imageCacheKey: string;
     isViewable: boolean;
     width: number;
     height: number;
@@ -253,6 +256,7 @@ interface ViewerVideoProps {
 function ViewerVideo({
     media,
     thumbnail,
+    imageCacheKey,
     isViewable,
     width,
     height,
@@ -373,7 +377,7 @@ function ViewerVideo({
                 <View style={styles.posterOverlay} pointerEvents="none">
                     {thumbnail ? (
                         <Image
-                            source={{ uri: thumbnail, cacheKey: media._id }}
+                            source={{ uri: thumbnail, cacheKey: imageCacheKey }}
                             style={{ width, height }}
                             contentFit="contain"
                             cachePolicy="memory-disk"

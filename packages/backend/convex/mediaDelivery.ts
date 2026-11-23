@@ -7,8 +7,10 @@ import { Id } from "./_generated/dataModel";
 import { action } from "./_generated/server";
 import { signStreamDeliveryUrl } from "./cloudflare";
 import {
+    imageDeliveryVariantValidator,
     MEDIA_DELIVERY_BATCH_LIMIT,
     mediaDeliveryEntryValidator,
+    selectImageObjectId,
 } from "./lib/mediaDelivery";
 import { signGalleryImageUrl } from "./r2";
 
@@ -42,9 +44,15 @@ export const getMediaDeliveryUrls = action({
          * "grid" for a height-limited still.
          */
         videoThumbnail: v.optional(v.union(v.literal("grid"), v.literal("full"))),
+        /**
+         * Image size. Omitted = the original, which is what older app builds
+         * expect. New builds send "thumb" for grid tiles (falls back to the
+         * original for rows without a thumbnail) and "full" for the viewer.
+         */
+        imageVariant: v.optional(imageDeliveryVariantValidator),
     },
     returns: v.array(mediaDeliveryEntryValidator),
-    handler: async (ctx, { albumId, mediaIds, videoThumbnail }): Promise<MediaDeliveryEntry[]> => {
+    handler: async (ctx, { albumId, mediaIds, videoThumbnail, imageVariant }): Promise<MediaDeliveryEntry[]> => {
         if (mediaIds.length === 0) return [];
         if (mediaIds.length > MEDIA_DELIVERY_BATCH_LIMIT) {
             throw new ConvexError(
@@ -61,6 +69,7 @@ export const getMediaDeliveryUrls = action({
             mediaId: Id<"media">;
             kind: "image" | "video";
             objectId: string;
+            thumbObjectId?: string;
         }> = await ctx.runQuery(internal.media.resolveMediaForDelivery, {
             albumId,
             mediaIds,
@@ -71,7 +80,7 @@ export const getMediaDeliveryUrls = action({
                 if (item.kind === "image") {
                     const { url, expiresAt } = await signGalleryImageUrl(
                         albumId,
-                        item.objectId,
+                        selectImageObjectId(item, imageVariant),
                     );
                     return {
                         mediaId: item.mediaId,

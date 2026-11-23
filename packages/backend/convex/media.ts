@@ -9,8 +9,9 @@ import { parseExifToEpoch } from "./lib/dates";
 import { albumAllowsUploads, albumIsVisible } from "./lib/albumLifecycle";
 import {
     coverFromMedia,
-    galleryObjectKey,
+    galleryObjectKeysForMedia,
     isValidObjectId,
+    isValidThumbnailId,
     isCustomCoverObject,
     patchCoverFromLatestReady,
 } from "./lib/albumCover";
@@ -23,9 +24,11 @@ import { liveMediaInAlbum } from "./lib/mediaPagination";
 import {
     adjustStorageUsed,
     getBytesUsed,
+    mediaStorageBytes,
     storageLimit,
     wouldExceedQuota,
 } from "./lib/storage";
+import { assertValidSize, MAX_THUMBNAIL_BYTES } from "./lib/uploadPolicy";
 
 
 // --------------------
@@ -125,6 +128,15 @@ export const createMedia = mutation({
         ),
         setThumbnail: v.optional(v.boolean()),
         /**
+         * Images only: the grid thumbnail already PUT to R2 via
+         * `r2.prepareThumbnailUpload`. Omitted by older clients and when the
+         * client couldn't make one; delivery then falls back to the original.
+         */
+        thumbnail: v.optional(v.object({
+            thumbId: v.string(),
+            size: v.number(),
+        })),
+        /**
          * @deprecated Ignored. The server decides: images are `ready` (the R2 PUT already
          * succeeded), videos are `pending` until the Stream webhook. Kept optional so older
          * clients that still send it don't fail validation.
@@ -175,6 +187,13 @@ export const createMedia = mutation({
         if (args.identifier.type === 'image' && !isValidObjectId(args.identifier.imageId)) {
             throw new ConvexError('Invalid image id');
         }
+        const thumbnail = args.thumbnail;
+        if (thumbnail) {
+            if (args.identifier.type !== 'image' || !isValidThumbnailId(args.identifier.imageId, thumbnail.thumbId)) {
+                throw new ConvexError('Invalid thumbnail id');
+            }
+            assertValidSize(thumbnail.size, MAX_THUMBNAIL_BYTES);
+        }
         if (args.identifier.type === 'video') {
             // A Stream uid may back exactly one media row; otherwise a member could attach
             // another album's video to their album (and play or delete it from there).
@@ -193,6 +212,7 @@ export const createMedia = mutation({
             filename: args.filename,
             identifier: args.identifier,
             size: args.size,
+            ...(thumbnail ? { thumbId: thumbnail.thumbId, thumbSize: thumbnail.size } : {}),
             dateTaken: parseExifToEpoch(args.dateTaken),
             location: args.location,
             status,
@@ -200,8 +220,8 @@ export const createMedia = mutation({
             isDeleted: false,
         });
 
-        // ADR-0004: increment global storage usage on commit.
-        await adjustStorageUsed(ctx, profile._id, args.size ?? 0);
+        // ADR-0004: increment global storage usage on commit (original + thumbnail).
+        await adjustStorageUsed(ctx, profile._id, (args.size ?? 0) + (thumbnail?.size ?? 0));
 
         const pin = !!args.setThumbnail;
         if (pin || (album.isDynamicThumbnail && status === 'ready')) {
@@ -257,7 +277,10 @@ export const deleteMedia = action({
         await ctx.runMutation(internal.media.deleteMediaDoc, { mediaId });
 
         if (media.identifier.type === 'image') {
-            await ctx.runAction(internal.r2.deleteObject, { objectKey: galleryObjectKey(media.albumId, media.identifier.imageId) });
+            // Original, then the grid thumbnail when the row has one.
+            for (const objectKey of galleryObjectKeysForMedia(media)) {
+                await ctx.runAction(internal.r2.deleteObject, { objectKey });
+            }
         } else if (media.identifier.type === 'video') {
             await ctx.runAction(internal.cloudflare.deleteVideo, { videoUID: media.identifier.videoUid });
         }
@@ -284,6 +307,18 @@ export const getMediaWithHost = internalQuery({
         if (!album) throw new ConvexError("Album not found");
         return { media, hostId: album.hostId };
     }
+})
+
+/** Whether an R2 image id already backs a media row (gates thumbnail uploads). */
+export const isImageIdCommitted = internalQuery({
+    args: { imageId: v.string() },
+    returns: v.boolean(),
+    handler: async (ctx, { imageId }) => {
+        const media = await ctx.db.query('media')
+            .withIndex('by_imageId', q => q.eq('identifier.imageId', imageId))
+            .first();
+        return media !== null;
+    },
 })
 
 /** Which album (if any) owns a Stream video; used to scope signed video URLs. */
@@ -338,8 +373,8 @@ export const deleteMediaDoc = internalMutation({
 
         const album = await ctx.db.get(media.albumId);
 
-        // ADR-0004: decrement global storage usage on hard delete.
-        await adjustStorageUsed(ctx, media.createdBy, -(media.size ?? 0));
+        // ADR-0004: decrement global storage usage on hard delete (original + thumbnail).
+        await adjustStorageUsed(ctx, media.createdBy, -mediaStorageBytes(media));
 
         // Clear any comments/likes referencing this media.
         const comments = await ctx.db.query('comments')

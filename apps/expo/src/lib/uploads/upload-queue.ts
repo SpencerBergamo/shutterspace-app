@@ -6,12 +6,14 @@ import { ConvexError } from "convex/values";
 import { File, UploadType } from "expo-file-system";
 import { addNetworkStateListener, getNetworkStateAsync, type NetworkState } from "expo-network";
 import { AppState } from "react-native";
-import type { MediaIdentifier, UploadAsset, UploadTarget } from "./types";
+import { generateThumbnail } from "./thumbnail";
+import type { MediaIdentifier, ThumbnailState, UploadAsset, UploadTarget } from "./types";
 
 /**
  * Persistent, resumable upload queue for album media.
  *
- * Images → Cloudflare R2 via a presigned PUT (`r2.prepareImageUpload`).
+ * Images → Cloudflare R2 via a presigned PUT (`r2.prepareImageUpload`), then a ~400px
+ * JPEG grid thumbnail next to it (`r2.prepareThumbnailUpload`; best effort).
  * Videos → Cloudflare Stream via a direct creator upload (`cloudflare.prepareVideoUpload`).
  * Then the `media` row is committed with `media.createMedia` (idempotent per `assetId`).
  *
@@ -31,6 +33,11 @@ const R2_TARGET_TTL_MS = 55 * 60_000;
 /** Stream direct-upload URLs expire after 30 min by default; refresh with margin. */
 const STREAM_TARGET_TTL_MS = 25 * 60_000;
 const SIMULATED_UPLOAD_MS = 1_200;
+/**
+ * Failed attempts of the thumbnail step before the media commits without one. Lower
+ * than `MAX_ATTEMPTS` so a broken thumbnail never costs the user the original.
+ */
+const THUMBNAIL_MAX_ATTEMPTS = 3;
 /** `error` on jobs parked because the device is offline (UIs key off this). */
 export const OFFLINE_REASON = "Waiting for connection";
 
@@ -173,6 +180,7 @@ export function dismissFailedUploads(assetIds?: string[]) {
     if (job.status !== "error") continue;
     if (assetIds && !assetIds.includes(job.assetId)) continue;
     if (job.deleteFileOnSuccess && !job.simulated) deleteLocalFile(job.uri);
+    if (job.thumbnail?.uri) deleteLocalFile(job.thumbnail.uri);
     store().removePendingMedia(job.assetId);
   }
 }
@@ -301,7 +309,16 @@ async function runStages(assetId: string, convex: ConvexReactClient) {
 
   if (job.stage === "upload") {
     const identifier = await transferFile(job.asset!, job.target!);
-    patch(assetId, { identifier, stage: "commit", target: undefined });
+    patch(assetId, {
+      identifier,
+      stage: identifier.type === "image" ? "thumbnail" : "commit",
+      target: undefined,
+    });
+    job = getJob(assetId)!;
+  }
+
+  if (job.stage === "thumbnail") {
+    await runThumbnailStage(assetId, convex);
     job = getJob(assetId)!;
   }
 
@@ -393,6 +410,92 @@ async function transferFile(asset: UploadAsset, target: UploadTarget): Promise<M
   };
 }
 
+/**
+ * Thumbnail step with its own small budget. Transient failures rethrow (normal job
+ * backoff, resumed at this stage); permanent ones, or running out of attempts, skip
+ * the thumbnail and move on to the commit. The original is already in R2, so a
+ * missing thumbnail only means the grid falls back to the original for this item.
+ */
+async function runThumbnailStage(assetId: string, convex: ConvexReactClient) {
+  try {
+    const uploaded = await uploadThumbnail(assetId, convex);
+    const job = getJob(assetId)!;
+    patch(assetId, {
+      thumbnail: uploaded ? { uploaded, attempts: job.thumbnail?.attempts } : { ...job.thumbnail, skipped: true },
+      stage: "commit",
+    });
+  } catch (error) {
+    const job = getJob(assetId);
+    if (!job) throw error;
+    const attempts = (job.thumbnail?.attempts ?? 0) + 1;
+    if (isPermanent(error) || attempts >= THUMBNAIL_MAX_ATTEMPTS) {
+      console.warn(`[upload-queue] ${assetId} committing without a thumbnail: ${describeUploadError(error)}`);
+      if (job.thumbnail?.uri) deleteLocalFile(job.thumbnail.uri);
+      patch(assetId, { thumbnail: { skipped: true, attempts }, stage: "commit" });
+      return;
+    }
+    patch(assetId, { thumbnail: { ...job.thumbnail, attempts } });
+    throw error;
+  }
+}
+
+/**
+ * Generates (or reuses) the local thumbnail, signs (or reuses) its PUT URL, uploads it.
+ * Each piece is checkpointed, so a retry redoes only what's missing. The R2 key is
+ * derived from the original's id, so re-uploading after a lost response overwrites
+ * the same object. Returns what `createMedia` needs, or `undefined` if already skipped.
+ */
+async function uploadThumbnail(
+  assetId: string,
+  convex: ConvexReactClient,
+): Promise<{ thumbId: string; size: number } | undefined> {
+  const job = getJob(assetId)!;
+  const asset = job.asset!;
+  const identifier = job.identifier;
+  if (identifier?.type !== "image") throw new PermanentUploadError("Missing image identifier.");
+
+  let thumb: ThumbnailState = job.thumbnail ?? {};
+  if (thumb.uploaded) return thumb.uploaded;
+  if (thumb.skipped) return undefined;
+  const save = (next: ThumbnailState) => {
+    thumb = next;
+    patch(assetId, { thumbnail: next });
+  };
+
+  // The cache dir can be purged between attempts (or across an app restart).
+  if (!thumb.uri || !thumb.size || !new File(thumb.uri).exists) {
+    const generated = await generateThumbnail(asset.uri, asset.width, asset.height);
+    // New bytes: any earlier signed URL was for a different Content-Length.
+    save({ attempts: thumb.attempts, uri: generated.uri, size: generated.size });
+  }
+
+  if (!thumb.target || thumb.target.expiresAt <= Date.now()) {
+    const { uploadUrl, thumbId, contentType } = await convex.action(api.r2.prepareThumbnailUpload, {
+      albumId: job.albumId,
+      imageId: identifier.imageId,
+      incomingSize: thumb.size!,
+    });
+    save({ ...thumb, target: { url: uploadUrl, thumbId, contentType, expiresAt: Date.now() + R2_TARGET_TTL_MS } });
+  }
+
+  const target = thumb.target!;
+  const { status } = await new File(thumb.uri!).upload(target.url, {
+    httpMethod: "PUT",
+    uploadType: UploadType.BINARY_CONTENT,
+    headers: { "Content-Type": target.contentType },
+    sessionType: "background",
+  });
+  if (status < 200 || status >= 300) {
+    // 4xx other than 408/429: the signature was refused; sign a fresh one next attempt.
+    // (A plain Error, not TargetRejectedError: that would restart the whole job.)
+    if (!(status === 408 || status === 429 || status >= 500)) save({ ...thumb, target: undefined });
+    throw new Error(`Thumbnail upload failed with HTTP ${status}`);
+  }
+
+  deleteLocalFile(thumb.uri!);
+  return { thumbId: target.thumbId, size: thumb.size! };
+}
+
 async function commitMedia(job: PendingUpload, convex: ConvexReactClient) {
   const asset = job.asset!;
   const identifier = job.identifier!;
@@ -403,6 +506,8 @@ async function commitMedia(job: PendingUpload, convex: ConvexReactClient) {
     assetId: asset.assetId,
     filename: asset.filename,
     identifier,
+    // Grid thumbnail, when the thumbnail step produced one (see `runThumbnailStage`).
+    thumbnail: job.thumbnail?.uploaded,
     setThumbnail: false,
     // No `status`: the server decides (images ready, videos pending until the Stream webhook).
     size: asset.size,

@@ -1,5 +1,6 @@
 import {
   invalidateDeliveryEntry,
+  mediaFullKey,
   mediaThumbnailKey,
   videoPlaybackKey,
 } from "@/src/lib/mediaDeliveryCache";
@@ -71,6 +72,7 @@ export function useMediaUpload() {
       await deleteMediaAction({ albumId: media.albumId, mediaId: media._id });
       // Signed URLs for a deleted object are dead weight in the cache.
       invalidateDeliveryEntry(mediaThumbnailKey(media._id), "media_thumbnail");
+      invalidateDeliveryEntry(mediaFullKey(media._id), "media_full");
       invalidateDeliveryEntry(videoPlaybackKey(media._id), "video_playback");
     },
     [deleteMediaAction],

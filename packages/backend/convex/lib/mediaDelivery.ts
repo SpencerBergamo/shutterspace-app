@@ -22,4 +22,27 @@ export const resolvedMediaForDeliveryValidator = v.object({
     mediaId: v.id("media"),
     kind: v.union(v.literal("image"), v.literal("video")),
     objectId: v.string(),
+    /** Image rows only: the grid thumbnail's object id, when one was uploaded. */
+    thumbObjectId: v.optional(v.string()),
 });
+
+/**
+ * Which image object `getMediaDeliveryUrls` signs:
+ * - "thumb": the ~400px grid thumbnail, or the original when the row has none (legacy)
+ * - "full":  the original (also what an omitted argument means, for older app builds)
+ */
+export type ImageDeliveryVariant = "thumb" | "full";
+
+export const imageDeliveryVariantValidator = v.union(
+    v.literal("thumb"),
+    v.literal("full"),
+);
+
+/** R2 object id to sign for an image, given the requested variant. Pure. */
+export function selectImageObjectId(
+    item: { objectId: string; thumbObjectId?: string },
+    variant: ImageDeliveryVariant | undefined,
+): string {
+    if (variant === "thumb" && item.thumbObjectId) return item.thumbObjectId;
+    return item.objectId;
+}

@@ -19,6 +19,15 @@ export const IMAGE_TYPES: Record<string, string> = {
 export const MAX_IMAGE_BYTES = 10_000_000;
 export const MAX_VIDEO_BYTES = 200_000_000; // also Stream's basic direct-upload ceiling
 
+/**
+ * Grid thumbnails: the client renders ~400px JPEGs at quality 0.7 (usually 20–80 KB).
+ * The cap leaves room for detailed images without letting the thumbnail slot hold a
+ * second full-size original.
+ */
+export const MAX_THUMBNAIL_BYTES = 1_000_000;
+/** Thumbnails are always JPEG; it's the only type the thumbnail upload URL is signed for. */
+export const THUMBNAIL_CONTENT_TYPE = "image/jpeg";
+
 /** Normalizes and validates an image extension + content type pair. Throws on anything else. */
 export function assertAllowedImage(extension: string, contentType: string): { extension: string; contentType: string } {
     const ext = extension.toLowerCase().replace(/^\./, "");

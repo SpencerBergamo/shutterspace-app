@@ -4,6 +4,9 @@ import {
     ensureDeliveryUrl,
     getDeliveryUrlSync,
     invalidateDeliveryEntry,
+    mediaDeliveryArgs,
+    mediaImageCacheKey,
+    resolveMediaFull,
     resolveMediaThumbnail,
     setDeliveryEntry,
 } from "./mediaDeliveryCache";
@@ -125,6 +128,63 @@ describe("mediaDeliveryCache", () => {
             await resolveMediaThumbnail(albumId, "m1" as any, fetchBatch);
             await resolveMediaThumbnail(albumId, "m1" as any, fetchBatch, { force: true });
             expect(fetchBatch).toHaveBeenCalledTimes(2);
+        });
+    });
+
+    describe("viewer (full) vs grid (thumb)", () => {
+        const albumId = "album1" as any;
+        const makeFetch = (tag: string) =>
+            jest.fn(async (ids: string[]) =>
+                ids.map((mediaId) => ({
+                    mediaId: mediaId as any,
+                    url: `https://cdn/${mediaId}-${tag}.jpg`,
+                    expiresAt: Date.now() + 60 * 60_000,
+                })),
+            );
+
+        it("keeps a separate cache entry: a cached grid URL never satisfies the viewer", async () => {
+            const gridFetch = makeFetch("thumb");
+            const fullFetch = makeFetch("full");
+
+            expect((await resolveMediaThumbnail(albumId, "m1" as any, gridFetch))?.url).toBe("https://cdn/m1-thumb.jpg");
+            expect((await resolveMediaFull(albumId, "m1" as any, fullFetch))?.url).toBe("https://cdn/m1-full.jpg");
+            expect(fullFetch).toHaveBeenCalledTimes(1);
+
+            expect(getDeliveryUrlSync("m1", "media_thumbnail")).toBe("https://cdn/m1-thumb.jpg");
+            expect(getDeliveryUrlSync("m1", "media_full")).toBe("https://cdn/m1-full.jpg");
+
+            // Both warm now.
+            await resolveMediaThumbnail(albumId, "m1" as any, gridFetch);
+            await resolveMediaFull(albumId, "m1" as any, fullFetch);
+            expect(gridFetch).toHaveBeenCalledTimes(1);
+            expect(fullFetch).toHaveBeenCalledTimes(1);
+        });
+
+        it("batches viewer and grid requests separately within the same window", async () => {
+            const gridFetch = makeFetch("thumb");
+            const fullFetch = makeFetch("full");
+            await Promise.all([
+                resolveMediaThumbnail(albumId, "m1" as any, gridFetch),
+                resolveMediaThumbnail(albumId, "m2" as any, gridFetch),
+                resolveMediaFull(albumId, "m1" as any, fullFetch),
+                resolveMediaFull(albumId, "m3" as any, fullFetch),
+            ]);
+            expect(gridFetch).toHaveBeenCalledTimes(1);
+            expect(gridFetch.mock.calls[0][0]).toEqual(["m1", "m2"]);
+            expect(fullFetch).toHaveBeenCalledTimes(1);
+            expect(fullFetch.mock.calls[0][0]).toEqual(["m1", "m3"]);
+        });
+
+        it("uses distinct expo-image cache keys per rendition", () => {
+            expect(mediaImageCacheKey("m1", "grid")).toBe("m1:thumb");
+            expect(mediaImageCacheKey("m1", "viewer")).toBe("m1:full");
+            // Not the bare id: older builds cached 360px video stills under it.
+            expect(mediaImageCacheKey("m1", "viewer")).not.toBe("m1");
+        });
+
+        it("asks the backend for the matching sizes", () => {
+            expect(mediaDeliveryArgs("grid")).toEqual({ videoThumbnail: "grid", imageVariant: "thumb" });
+            expect(mediaDeliveryArgs("viewer")).toEqual({ videoThumbnail: "full", imageVariant: "full" });
         });
     });
 });

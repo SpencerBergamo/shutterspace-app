@@ -18,10 +18,18 @@ import {
     CUSTOM_COVER_IMAGE_ID,
     coverObjectKey,
     galleryObjectKey,
+    isThumbnailObjectId,
+    thumbnailObjectId,
 } from "./lib/albumCover";
 import { MEDIA_DELIVERY_URL_TTL_SECONDS } from "./lib/mediaDelivery";
 import { isValidObjectId } from "./lib/albumCover";
-import { assertAllowedImage, assertValidSize, MAX_IMAGE_BYTES } from "./lib/uploadPolicy";
+import {
+    assertAllowedImage,
+    assertValidSize,
+    MAX_IMAGE_BYTES,
+    MAX_THUMBNAIL_BYTES,
+    THUMBNAIL_CONTENT_TYPE,
+} from "./lib/uploadPolicy";
 
 const s3 = new S3Client({
     region: 'auto',
@@ -78,6 +86,49 @@ export const prepareImageUpload = action({
 
         // The client must PUT with exactly this Content-Type (it's part of the signature).
         return { uploadUrl, imageId, contentType };
+    }
+})
+
+/**
+ * Signed PUT for an image's grid thumbnail (`<uuid>-thumb.jpg` next to the original).
+ * Same gates as the original: membership, album accepting uploads, JPEG only, exact
+ * size under the thumbnail cap and within quota. The key is derived from `imageId`,
+ * so retries are idempotent (same key, overwritten), and an id that's already
+ * committed to a media row is refused: thumbnails are only written before commit,
+ * so no member can replace another member's committed thumbnail.
+ */
+export const prepareThumbnailUpload = action({
+    args: {
+        albumId: v.id('albums'),
+        /** The original's id, as returned by `prepareImageUpload`. */
+        imageId: v.string(),
+        /** Exact byte size of the JPEG thumbnail; signed into the URL. */
+        incomingSize: v.number(),
+    },
+    handler: async (ctx, { albumId, imageId, incomingSize }): Promise<{ uploadUrl: string, thumbId: string, contentType: string }> => {
+        if (!isValidObjectId(imageId) || isThumbnailObjectId(imageId)) {
+            throw new ConvexError("Invalid image id");
+        }
+        assertValidSize(incomingSize, MAX_THUMBNAIL_BYTES);
+
+        const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId });
+        if (!membership || membership === 'not-a-member') throw new Error("Not a member of this album");
+
+        await ctx.runQuery(internal.albums.assertAlbumAcceptsUploads, { albumId });
+        await ctx.runQuery(internal.media.assertStorageWithinQuota, { incomingSize });
+        if (await ctx.runQuery(internal.media.isImageIdCommitted, { imageId })) {
+            throw new ConvexError("Image already committed");
+        }
+
+        const thumbId = thumbnailObjectId(imageId);
+        const uploadUrl = await getSignedUrl(s3, new PutObjectCommand({
+            Bucket: "uploads",
+            Key: galleryObjectKey(albumId, thumbId),
+            ContentType: THUMBNAIL_CONTENT_TYPE,
+            ContentLength: incomingSize,
+        }), { expiresIn: MEDIA_DELIVERY_URL_TTL_SECONDS });
+
+        return { uploadUrl, thumbId, contentType: THUMBNAIL_CONTENT_TYPE };
     }
 })
 

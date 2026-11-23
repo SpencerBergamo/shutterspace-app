@@ -27,7 +27,7 @@ function GalleryTileComponent({ media, albumId }: GalleryTileProps) {
     const isVideo = media.identifier.type === "video";
     const duration = media.identifier.type === "video" ? media.identifier.duration : null;
 
-    const { requesting, thumbnail: uri, handleImageError } = useMediaDelivery({
+    const { requesting, thumbnail: uri, imageCacheKey, handleImageError } = useMediaDelivery({
         media: isReady && !isError ? media : undefined,
     });
 
@@ -51,7 +51,7 @@ function GalleryTileComponent({ media, albumId }: GalleryTileProps) {
         <View testID="gallery-tile" style={styles.container}>
             {uri ? (
                 <Image
-                    source={{ uri, cacheKey: media._id }}
+                    source={{ uri, cacheKey: imageCacheKey }}
                     transition={transition}
                     style={styles.image}
                     contentFit="cover"

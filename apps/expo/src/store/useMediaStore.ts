@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type {
     MediaIdentifier,
+    ThumbnailState,
     UploadAsset,
     UploadStage,
     UploadTarget,
@@ -38,6 +39,8 @@ export type PendingUpload = {
     stage?: UploadStage;
     target?: UploadTarget;
     identifier?: MediaIdentifier;
+    /** Grid-thumbnail step (images); see `ThumbnailState`. */
+    thumbnail?: ThumbnailState;
     /** Epoch ms before which the queue won't retry this job. */
     nextAttemptAt?: number;
     completedAt?: number;

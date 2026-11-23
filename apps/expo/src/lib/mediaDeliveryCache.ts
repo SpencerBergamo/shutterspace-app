@@ -23,7 +23,10 @@ import {
  */
 
 export type DeliveryPurpose =
+    /** Grid tile: image thumbnail (original for legacy rows) / 360px video still. */
     | "media_thumbnail"
+    /** Full-screen viewer: original image / full-size video poster. */
+    | "media_full"
     | "album_cover"
     | "video_playback";
 
@@ -170,6 +173,39 @@ export function mediaThumbnailKey(mediaId: Id<"media"> | string): string {
     return String(mediaId);
 }
 
+export function mediaFullKey(mediaId: Id<"media"> | string): string {
+    return String(mediaId);
+}
+
+/**
+ * Which rendition of a media item is being shown:
+ * - "grid":   tile-sized (image thumbnail, small video still)
+ * - "viewer": full resolution (original image, full-size video poster)
+ */
+export type MediaDeliveryVariant = "grid" | "viewer";
+
+/**
+ * expo-image cache key per rendition, so the viewer never paints a cached grid
+ * thumbnail as if it were the full-resolution image (and vice versa). Neither is
+ * the bare media id: older builds cached grid-sized video stills under it.
+ */
+export function mediaImageCacheKey(
+    mediaId: Id<"media"> | string,
+    variant: MediaDeliveryVariant,
+): string {
+    return `${mediaId}:${variant === "grid" ? "thumb" : "full"}`;
+}
+
+/** `getMediaDeliveryUrls` size arguments for each rendition. */
+export function mediaDeliveryArgs(variant: MediaDeliveryVariant): {
+    videoThumbnail: "grid" | "full";
+    imageVariant: "thumb" | "full";
+} {
+    return variant === "grid"
+        ? { videoThumbnail: "grid", imageVariant: "thumb" }
+        : { videoThumbnail: "full", imageVariant: "full" };
+}
+
 export function videoPlaybackKey(mediaId: Id<"media"> | string): string {
     return String(mediaId);
 }
@@ -195,11 +231,16 @@ export interface MediaDeliveryResult {
  */
 export const MEDIA_DELIVERY_BATCH_WINDOW_MS = 20;
 
-const mediaDeliveryCoalescer = createBatchCoalescer<Id<"media">, MediaDeliveryResult>({
-    getId: (entry) => entry.mediaId,
-    maxBatchSize: MEDIA_DELIVERY_BATCH_LIMIT,
-    windowMs: MEDIA_DELIVERY_BATCH_WINDOW_MS,
-});
+const createMediaDeliveryCoalescer = () =>
+    createBatchCoalescer<Id<"media">, MediaDeliveryResult>({
+        getId: (entry) => entry.mediaId,
+        maxBatchSize: MEDIA_DELIVERY_BATCH_LIMIT,
+        windowMs: MEDIA_DELIVERY_BATCH_WINDOW_MS,
+    });
+
+/** Grid and viewer requests sign different objects, so they batch separately. */
+const mediaDeliveryCoalescer = createMediaDeliveryCoalescer();
+const mediaFullCoalescer = createMediaDeliveryCoalescer();
 
 /**
  * Resolve a gallery thumbnail URL. All callers (tiles, viewer, album prefetch)
@@ -227,9 +268,43 @@ export function resolveMediaThumbnail(
     );
 }
 
+/**
+ * Resolve the full-resolution URL for the viewer (original image, full-size video
+ * poster). Same coalescing as `resolveMediaThumbnail`, but its own cache entry and
+ * batch, so it never reuses a grid-sized URL.
+ */
+export function resolveMediaFull(
+    albumId: Id<"albums">,
+    mediaId: Id<"media">,
+    fetchBatch: FetchBatch<Id<"media">, MediaDeliveryResult>,
+    options?: EnsureDeliveryOptions,
+): Promise<DeliveryEntry | null> {
+    return ensureDeliveryUrl(
+        mediaFullKey(mediaId),
+        "media_full",
+        async () => {
+            const entry = await mediaFullCoalescer.request(
+                String(albumId),
+                mediaId,
+                fetchBatch,
+            );
+            return entry ? { url: entry.url, expiresAt: entry.expiresAt } : null;
+        },
+        options,
+    );
+}
+
+/** Purpose, cache key and resolver for one rendition of a media item. */
+export function mediaDeliveryTarget(mediaId: Id<"media">, variant: MediaDeliveryVariant) {
+    return variant === "grid"
+        ? { purpose: "media_thumbnail" as const, key: mediaThumbnailKey(mediaId), resolve: resolveMediaThumbnail }
+        : { purpose: "media_full" as const, key: mediaFullKey(mediaId), resolve: resolveMediaFull };
+}
+
 /** Test helper. */
 export function __resetDeliveryCacheForTests(): void {
     memoryCache.clear();
     inflight.clear();
     mediaDeliveryCoalescer.reset();
+    mediaFullCoalescer.reset();
 }

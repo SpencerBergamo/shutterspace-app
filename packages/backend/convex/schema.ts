@@ -178,6 +178,11 @@ export default defineSchema({
             }),
         ),
         size: v.optional(v.number()),
+        // Grid thumbnail for images (~400px JPEG in R2 next to the original, see
+        // `thumbnailObjectId`). Absent on videos and on images uploaded before
+        // thumbnails existed; delivery then falls back to the original.
+        thumbId: v.optional(v.string()),
+        thumbSize: v.optional(v.number()),
         // Transitional: legacy EXIF/ISO string OR epoch ms.
         dateTaken: v.optional(v.union(v.string(), v.number())),
         location: v.optional(v.object({
@@ -198,6 +203,7 @@ export default defineSchema({
     }).index("by_albumId", ["albumId"])
         .index("by_profileId", ["createdBy"])
         .index("by_videoUid", ["identifier.videoUid"])
+        .index("by_imageId", ["identifier.imageId"])
         // Idempotency key for client upload retries (see media.createMedia).
         .index("by_assetId", ["assetId"])
         // Gallery pagination over non-deleted rows (`_creationTime` is implicit).

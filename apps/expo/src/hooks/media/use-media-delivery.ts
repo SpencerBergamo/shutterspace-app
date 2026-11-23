@@ -6,41 +6,54 @@ import {
     ensureDeliveryUrl,
     getDeliveryUrlSync,
     invalidateDeliveryEntry,
-    mediaThumbnailKey,
+    mediaDeliveryArgs,
+    mediaDeliveryTarget,
+    mediaImageCacheKey,
     peekDeliveryEntry,
-    resolveMediaThumbnail,
     videoPlaybackKey,
+    type MediaDeliveryVariant,
 } from "@/src/lib/mediaDeliveryCache";
 
 interface UseMediaDeliveryProps {
     media: Media | undefined;
+    /**
+     * "grid" (default): tile-sized thumbnail / video still.
+     * "viewer": original image / full-size video poster, cached separately.
+     */
+    variant?: MediaDeliveryVariant;
 }
 
 interface UseMediaDeliveryResult {
     requesting: boolean;
+    /** Signed URL of the requested rendition (the name predates the viewer variant). */
     thumbnail: string | undefined | null;
+    /** expo-image `cacheKey` for that rendition; distinct per variant. */
+    imageCacheKey: string | undefined;
     handleImageError: () => Promise<void>;
     requestingVideo: boolean;
     requestVideo: () => Promise<string | undefined>;
 }
 
 /**
- * Resolve a signed gallery thumbnail / video playback URL with warm cache.
- * Thumbnail misses are coalesced with every other tile (and the album
- * prefetch) into one batched `getMediaDeliveryUrls` call per window.
+ * Resolve a signed gallery image / video playback URL with warm cache.
+ * Misses are coalesced with every other caller of the same variant (tiles and
+ * the album prefetch, or viewer pages) into one batched `getMediaDeliveryUrls`
+ * call per window.
  */
 export default function useMediaDelivery({
     media,
+    variant = "grid",
 }: UseMediaDeliveryProps): UseMediaDeliveryResult {
     const getVideoPlayback = useAction(api.cloudflare.getVideoPlayback);
     const getMediaDeliveryUrls = useAction(api.mediaDelivery.getMediaDeliveryUrls);
 
     const mediaId = media?._id;
     const albumId = media?.albumId;
-    const cacheKey = mediaId ? mediaThumbnailKey(mediaId) : undefined;
-    const syncUrl = cacheKey
-        ? getDeliveryUrlSync(cacheKey, "media_thumbnail")
-        : undefined;
+    const target = mediaId ? mediaDeliveryTarget(mediaId, variant) : undefined;
+    const cacheKey = target?.key;
+    const purpose = target?.purpose ?? "media_thumbnail";
+    const resolve = target?.resolve;
+    const syncUrl = cacheKey ? getDeliveryUrlSync(cacheKey, purpose) : undefined;
 
     const [thumbnail, setThumbnail] = useState<string | undefined | null>(syncUrl);
     const [requesting, setRequesting] = useState(syncUrl === undefined && !!media);
@@ -51,7 +64,7 @@ export default function useMediaDelivery({
         generationRef.current += 1;
         const generation = generationRef.current;
 
-        if (!media || !mediaId || !albumId || !cacheKey) {
+        if (!media || !mediaId || !albumId || !cacheKey || !resolve) {
             setThumbnail(undefined);
             setRequesting(false);
             return;
@@ -63,7 +76,7 @@ export default function useMediaDelivery({
             return;
         }
 
-        const existing = getDeliveryUrlSync(cacheKey, "media_thumbnail");
+        const existing = getDeliveryUrlSync(cacheKey, purpose);
         if (existing) {
             setThumbnail(existing);
             setRequesting(false);
@@ -74,8 +87,8 @@ export default function useMediaDelivery({
         let cancelled = false;
 
         (async () => {
-            const entry = await resolveMediaThumbnail(albumId, mediaId, (mediaIds) =>
-                getMediaDeliveryUrls({ albumId, mediaIds, videoThumbnail: "grid" }),
+            const entry = await resolve(albumId, mediaId, (mediaIds) =>
+                getMediaDeliveryUrls({ albumId, mediaIds, ...mediaDeliveryArgs(variant) }),
             );
 
             if (cancelled || generation !== generationRef.current) return;
@@ -97,19 +110,19 @@ export default function useMediaDelivery({
         return () => {
             cancelled = true;
         };
-    }, [media, mediaId, albumId, cacheKey, getMediaDeliveryUrls]);
+    }, [media, mediaId, albumId, cacheKey, purpose, resolve, variant, getMediaDeliveryUrls]);
 
     const handleImageError = useCallback(async () => {
-        if (!media || !mediaId || !albumId || !cacheKey) return;
+        if (!media || !mediaId || !albumId || !cacheKey || !resolve) return;
 
-        invalidateDeliveryEntry(cacheKey, "media_thumbnail");
+        invalidateDeliveryEntry(cacheKey, purpose);
         setRequesting(true);
 
         try {
-            const entry = await resolveMediaThumbnail(
+            const entry = await resolve(
                 albumId,
                 mediaId,
-                (mediaIds) => getMediaDeliveryUrls({ albumId, mediaIds, videoThumbnail: "grid" }),
+                (mediaIds) => getMediaDeliveryUrls({ albumId, mediaIds, ...mediaDeliveryArgs(variant) }),
                 { force: true },
             );
             setThumbnail(entry?.url ?? null);
@@ -119,7 +132,7 @@ export default function useMediaDelivery({
         } finally {
             setRequesting(false);
         }
-    }, [media, mediaId, albumId, cacheKey, getMediaDeliveryUrls]);
+    }, [media, mediaId, albumId, cacheKey, purpose, resolve, variant, getMediaDeliveryUrls]);
 
     const requestVideo = useCallback(async (): Promise<string | undefined> => {
         if (!media || media.identifier.type !== "video") return undefined;
@@ -154,11 +167,12 @@ export default function useMediaDelivery({
     // Keep displayed URL if we already have a stale entry while refreshing.
     const displayThumbnail =
         thumbnail ??
-        (cacheKey ? peekDeliveryEntry(cacheKey, "media_thumbnail")?.url : undefined);
+        (cacheKey ? peekDeliveryEntry(cacheKey, purpose)?.url : undefined);
 
     return {
         requesting,
         thumbnail: displayThumbnail === undefined ? thumbnail : displayThumbnail,
+        imageCacheKey: mediaId ? mediaImageCacheKey(mediaId, variant) : undefined,
         handleImageError,
         requestingVideo,
         requestVideo,
