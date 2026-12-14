@@ -4,6 +4,9 @@ import { MutationCtx } from "../_generated/server";
 import { AlbumCover } from "./albumCover";
 import { coverSourceChanged, currentPublicCoverRevision } from "./publicCover";
 
+/** Delay before copying a changed cover, so bursts of cover changes collapse into one copy. */
+export const PUBLIC_COVER_PUBLISH_DELAY_MS = 5_000;
+
 /**
  * Issue #13: call after a mutation has patched `album.cover`, passing the cover it
  * had before. When the source changed, bumps the revision, clears the stale public
@@ -29,6 +32,9 @@ export async function syncPublicCover(
         await ctx.scheduler.runAfter(0, internal.r2.deletePublicCoverObject, { albumId, objectKey: staleKey });
     }
     if (album.cover) {
-        await ctx.scheduler.runAfter(0, internal.r2.publishAlbumCover, { albumId, revision });
+        // Debounced: a burst of commits (e.g. a batch upload to a dynamic-cover album)
+        // bumps the revision each time, so every copy but the last finds itself
+        // superseded in getPublicCoverJob and skips without touching R2.
+        await ctx.scheduler.runAfter(PUBLIC_COVER_PUBLISH_DELAY_MS, internal.r2.publishAlbumCover, { albumId, revision });
     }
 }
