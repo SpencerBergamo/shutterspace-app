@@ -1,26 +1,55 @@
 import {
   Bell,
   Camera,
+  Check,
   CheckCircle,
+  ChevronLeft,
+  ChevronRight,
   Eye,
   EyeOff,
+  FileText,
+  HelpCircle,
   Home,
   Images,
+  Inbox,
+  ListFilter,
+  Download,
+  Ellipsis,
+  Lock,
+  LockOpen,
   LayoutGrid,
   LogOut,
+  Pause,
   Pencil,
+  Play,
   Plus,
   Search,
   Settings,
+  Share2,
+  Shield,
+  SquarePen,
+  Star,
+  SwitchCamera,
   Trash2,
   User,
   Users,
+  X,
   XCircle,
+  Zap,
+  ZapOff,
   type LucideIcon,
 } from "lucide-react-native";
 import type { SFSymbol } from "sf-symbols-typescript";
 
 export type PlatformIconName =
+  | "flash"
+  | "flashOff"
+  | "flipCamera"
+  | "lock"
+  | "lockOpen"
+  | "play"
+  | "pause"
+  | "save"
   | "profile"
   | "friends"
   | "eye"
@@ -37,7 +66,20 @@ export type PlatformIconName =
   | "gallery"
   | "notifications"
   | "camera"
-  | "grid2x2";
+  | "grid2x2"
+  | "chevronRight"
+  | "chevronLeft"
+  | "share"
+  | "star"
+  | "help"
+  | "document"
+  | "shield"
+  | "inbox"
+  | "close"
+  | "more"
+  | "filter"
+  | "checkmark"
+  | "compose";
 
 
 export interface PlatformIconProps {
@@ -47,8 +89,16 @@ export interface PlatformIconProps {
 }
 
 export const iosIconMap: Record<PlatformIconName, SFSymbol> = {
+  flash: "bolt",
+  flashOff: "bolt.slash",
+  flipCamera: "arrow.triangle.2.circlepath",
+  lock: "lock.fill",
+  lockOpen: "lock.open",
+  play: "play.fill",
+  pause: "pause.fill",
+  save: "square.and.arrow.down",
   profile: "person.circle",
-  friends: "person.2.circle",
+  friends: "person.2",
   eye: "eye.circle",
   eyeOff: "eye.slash.circle",
   home: "house.circle",
@@ -57,16 +107,37 @@ export const iosIconMap: Record<PlatformIconName, SFSymbol> = {
   logout: "rectangle.portrait.and.arrow.right",
   add: "plus",
   edit: "pencil.circle",
-  delete: "trash.circle",
+  delete: "trash",
   cancel: "xmark.circle",
   confirm: "checkmark.circle",
   gallery: "photo.on.rectangle",
   notifications: "bell",
   camera: "camera",
   grid2x2: "square.grid.2x2",
+  chevronRight: "chevron.right",
+  chevronLeft: "chevron.left",
+  share: "square.and.arrow.up",
+  star: "star",
+  help: "bubble.left",
+  document: "doc.text",
+  shield: "shield",
+  inbox: "tray",
+  close: "xmark",
+  more: "ellipsis",
+  filter: "line.3.horizontal.decrease",
+  checkmark: "checkmark",
+  compose: "square.and.pencil",
 };
 
 export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
+  flash: Zap,
+  flashOff: ZapOff,
+  flipCamera: SwitchCamera,
+  lock: Lock,
+  lockOpen: LockOpen,
+  play: Play,
+  pause: Pause,
+  save: Download,
   profile: User,
   friends: Users,
   eye: Eye,
@@ -84,4 +155,17 @@ export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
   notifications: Bell,
   camera: Camera,
   grid2x2: LayoutGrid,
+  chevronRight: ChevronRight,
+  chevronLeft: ChevronLeft,
+  share: Share2,
+  star: Star,
+  help: HelpCircle,
+  document: FileText,
+  shield: Shield,
+  inbox: Inbox,
+  close: X,
+  more: Ellipsis,
+  filter: ListFilter,
+  checkmark: Check,
+  compose: SquarePen,
 };

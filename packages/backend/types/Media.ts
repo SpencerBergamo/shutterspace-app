@@ -27,14 +27,19 @@ export type Media = {
     filename: string;
     identifier: MediaIdentifier;
     size?: number;
-    // ADR-0002: epoch ms (set at upload from EXIF). No ISO strings in the DB.
-    dateTaken?: number;
+    /** Grid thumbnail object id (images uploaded since #11); absent on videos and legacy rows. */
+    thumbId?: string;
+    thumbSize?: number;
+    // ADR-0002: epoch ms preferred; string allowed during dual-write window.
+    dateTaken?: number | string;
     location?: {
         lat: number;
         lng: number;
         name?: string;
         address?: string;
     },
+    /** @deprecated Soft-delete flag; filtered until dropLegacyAlbumLifecycleFields. */
+    isDeleted?: boolean;
     status: MediaStatus;
 }
 

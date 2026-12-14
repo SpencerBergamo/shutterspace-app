@@ -7,7 +7,8 @@ module.exports = defineConfig([
   expoConfig,
   eslintPluginPrettierRecommended,
   {
+    // `expoConfig` above already applies Expo's rules; a string `extends: ["expo"]`
+    // (legacy eslintrc syntax) crashes flat config with `Plugin "" not found`.
     ignores: ['dist/*'],
-    extends: ["expo"],
   },
 ]);

@@ -1,5 +1,5 @@
 import { Id } from "../convex/_generated/dataModel";
-import { MediaIdentifier } from "./Media";
+import { AlbumCover } from "./Album";
 
 export type InviteRole = 'member' | 'moderator';
 
@@ -19,7 +19,9 @@ export interface Invitation {
     avatarKey?: string;
     title: string;
     description?: string;
-    cover?: MediaIdentifier;
+    cover?: AlbumCover;
+    /** Issue #13: key in the public covers bucket, when the cover has been copied. */
+    publicCoverKey?: string;
     role: InviteRole;
     created: number;
     message?: string;

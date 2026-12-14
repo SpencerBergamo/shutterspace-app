@@ -2,10 +2,35 @@ import { paginationOptsValidator, PaginationResult } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { Media } from "../types/Media";
 import { api, internal } from "./_generated/api";
+import { Id } from "./_generated/dataModel";
 import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { getCurrentProfile, getMembershipRole } from "./lib/auth";
 import { parseExifToEpoch } from "./lib/dates";
 import { albumAllowsUploads, albumIsVisible } from "./lib/albumLifecycle";
-import { adjustStorageUsed, wouldExceedQuota } from "./lib/storage";
+import {
+    coverFromMedia,
+    galleryObjectKeysForMedia,
+    isValidObjectId,
+    isValidThumbnailId,
+    isCustomCoverObject,
+    patchCoverFromLatestReady,
+} from "./lib/albumCover";
+import {
+    MEDIA_DELIVERY_BATCH_LIMIT,
+    resolvedMediaForDeliveryValidator,
+} from "./lib/mediaDelivery";
+import { selectMediaForDelivery } from "./lib/selectMediaForDelivery";
+import { liveMediaInAlbum } from "./lib/mediaPagination";
+import { getAlbumMediaById } from "./lib/mediaById";
+import {
+    adjustStorageUsed,
+    getBytesUsed,
+    mediaStorageBytes,
+    storageLimit,
+    wouldExceedQuota,
+} from "./lib/storage";
+import { assertValidSize, MAX_THUMBNAIL_BYTES } from "./lib/uploadPolicy";
+import { syncPublicCover } from "./lib/publicCoverSync";
 
 
 // --------------------
@@ -18,22 +43,67 @@ export const paginateMedia = query({
         paginationOpts: paginationOptsValidator,
     },
     handler: async (ctx, { albumId, paginationOpts }): Promise<PaginationResult<Media>> => {
-        const membership = await ctx.runQuery(api.albumMembers.queryMembership, { albumId });
+        const membership = await getMembershipRole(ctx, albumId);
         if (!membership || membership === 'not-a-member') throw new ConvexError('You are not a member of this album');
 
         const album = await ctx.db.get(albumId);
         if (!album || !albumIsVisible(album)) throw new ConvexError('Album not found');
 
-        const media = await ctx.db.query('media')
-            .withIndex('by_albumId', q => q.eq('albumId', albumId))
+        // Index range excludes soft-deleted rows, so pages are always full.
+        return await ctx.db.query('media')
+            .withIndex('by_album_deleted', liveMediaInAlbum(albumId))
             .order('desc')
             .paginate(paginationOpts);
-
-        // ADR-0002: media deletion is an immediate hard delete — there is no
-        // per-media soft-delete flag to filter on.
-        return media;
     }
 })
+
+/**
+ * A single media item for viewer deep links, so the route can render it without
+ * paging through the album. Same authorization as `paginateMedia`; null when the
+ * item is missing, soft-deleted, or not in `albumId`.
+ */
+export const getMediaById = query({
+    args: {
+        albumId: v.id('albums'),
+        mediaId: v.id('media'),
+    },
+    handler: async (ctx, { albumId, mediaId }): Promise<Media | null> => {
+        return await getAlbumMediaById(ctx, albumId, mediaId);
+    }
+})
+
+/**
+ * Resolve media docs for batch signing. Verifies every ID belongs to `albumId`
+ * (throws on cross-album IDs). Skips missing, soft-deleted, and non-ready rows.
+ */
+export const resolveMediaForDelivery = internalQuery({
+    args: {
+        albumId: v.id("albums"),
+        mediaIds: v.array(v.id("media")),
+    },
+    returns: v.array(resolvedMediaForDeliveryValidator),
+    handler: async (ctx, { albumId, mediaIds }) => {
+        if (mediaIds.length > MEDIA_DELIVERY_BATCH_LIMIT) {
+            throw new ConvexError(
+                `Too many media IDs (max ${MEDIA_DELIVERY_BATCH_LIMIT})`,
+            );
+        }
+
+        const album = await ctx.db.get(albumId);
+        if (!album || !albumIsVisible(album)) {
+            throw new ConvexError("Album not found");
+        }
+
+        try {
+            const rows = await Promise.all(mediaIds.map((mediaId) => ctx.db.get(mediaId)));
+            return selectMediaForDelivery(albumId, rows);
+        } catch (e) {
+            throw new ConvexError(
+                e instanceof Error ? e.message : "Failed to resolve media for delivery",
+            );
+        }
+    },
+});
 
 // --------------------
 // OLD
@@ -43,7 +113,7 @@ export const getMediaForAlbum = query({
     args: {
         albumId: v.id("albums"),
     }, handler: async (ctx, args) => {
-        const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId: args.albumId });
+        const membership = await getMembershipRole(ctx, args.albumId);
         if (!membership || membership === 'not-a-member') throw new Error('You are not a member of this album');
 
         return await ctx.db.query('media')
@@ -52,16 +122,6 @@ export const getMediaForAlbum = query({
             .collect();
     }
 });
-
-export const getLastMedia = query({
-    args: { albumId: v.id('albums') },
-    handler: async (ctx, { albumId }): Promise<Media | null> => {
-        return await ctx.db.query('media')
-            .withIndex('by_albumId', q => q.eq('albumId', albumId))
-            .order('desc')
-            .first();
-    }
-})
 
 export const createMedia = mutation({
     args: {
@@ -84,11 +144,25 @@ export const createMedia = mutation({
             }),
         ),
         setThumbnail: v.optional(v.boolean()),
-        status: v.union(
+        /**
+         * Images only: the grid thumbnail already PUT to R2 via
+         * `r2.prepareThumbnailUpload`. Omitted by older clients and when the
+         * client couldn't make one; delivery then falls back to the original.
+         */
+        thumbnail: v.optional(v.object({
+            thumbId: v.string(),
+            size: v.number(),
+        })),
+        /**
+         * @deprecated Ignored. The server decides: images are `ready` (the R2 PUT already
+         * succeeded), videos are `pending` until the Stream webhook. Kept optional so older
+         * clients that still send it don't fail validation.
+         */
+        status: v.optional(v.union(
             v.literal('pending'),
             v.literal('ready'),
             v.literal('error'),
-        ),
+        )),
 
         size: v.optional(v.number()),
         // Accepts the EXIF DateTimeOriginal string from the client; normalized to
@@ -102,7 +176,7 @@ export const createMedia = mutation({
         })),
     },
     handler: async (ctx, args) => {
-        const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId: args.albumId });
+        const membership = await getMembershipRole(ctx, args.albumId);
         if (!membership || membership === 'not-a-member') throw new Error('You are not a member of this album');
 
         const album = await ctx.db.get(args.albumId);
@@ -111,8 +185,51 @@ export const createMedia = mutation({
             throw new Error('Album is archived and no longer accepts uploads');
         }
 
-        const profile = await ctx.runQuery(api.profile.getProfile);
+        const profile = await getCurrentProfile(ctx);
         if (!profile) throw new Error("User Profile Not Found");
+
+        // Idempotent per (assetId, album, uploader): the client upload queue may retry a
+        // commit whose acknowledgement was lost to a network drop. Don't insert a duplicate
+        // row or double-count storage.
+        const existing = await ctx.db
+            .query("media")
+            .withIndex("by_assetId", q => q.eq("assetId", args.assetId))
+            .filter(q => q.and(
+                q.eq(q.field("albumId"), args.albumId),
+                q.eq(q.field("createdBy"), profile._id),
+            ))
+            .first();
+        if (existing) return;
+
+        if (args.identifier.type === 'image' && !isValidObjectId(args.identifier.imageId)) {
+            throw new ConvexError('Invalid image id');
+        }
+        if (args.identifier.type === 'image') {
+            // An R2 image id may back exactly one media row; otherwise a member could
+            // commit another row's image id and delete the victim's objects through it.
+            const imageId = args.identifier.imageId;
+            const claimed = await ctx.db.query('media')
+                .withIndex('by_imageId', q => q.eq('identifier.imageId', imageId))
+                .first();
+            if (claimed) throw new ConvexError('Image is already attached to other media');
+        }
+        const thumbnail = args.thumbnail;
+        if (thumbnail) {
+            if (args.identifier.type !== 'image' || !isValidThumbnailId(args.identifier.imageId, thumbnail.thumbId)) {
+                throw new ConvexError('Invalid thumbnail id');
+            }
+            assertValidSize(thumbnail.size, MAX_THUMBNAIL_BYTES);
+        }
+        if (args.identifier.type === 'video') {
+            // A Stream uid may back exactly one media row; otherwise a member could attach
+            // another album's video to their album (and play or delete it from there).
+            const videoUid = args.identifier.videoUid;
+            const claimed = await ctx.db.query('media')
+                .withIndex('by_videoUid', q => q.eq('identifier.videoUid', videoUid))
+                .first();
+            if (claimed) throw new ConvexError('Video is already attached to other media');
+        }
+        const status = args.identifier.type === 'image' ? 'ready' as const : 'pending' as const;
 
         const mediaId = await ctx.db.insert("media", {
             albumId: args.albumId,
@@ -121,18 +238,39 @@ export const createMedia = mutation({
             filename: args.filename,
             identifier: args.identifier,
             size: args.size,
+            ...(thumbnail ? { thumbId: thumbnail.thumbId, thumbSize: thumbnail.size } : {}),
             dateTaken: parseExifToEpoch(args.dateTaken),
             location: args.location,
-            status: args.status,
+            status,
+            // Dual-write for older clients filtering `isDeleted`.
+            isDeleted: false,
         });
 
-        // ADR-0004: increment global storage usage on commit.
-        await adjustStorageUsed(ctx, profile._id, args.size ?? 0);
+        // ADR-0004: increment global storage usage on commit (original + thumbnail).
+        await adjustStorageUsed(ctx, profile._id, (args.size ?? 0) + (thumbnail?.size ?? 0));
 
-        if (args.setThumbnail) {
-            await ctx.db.patch(args.albumId, {
-                thumbnail: mediaId,
-            })
+        const pin = !!args.setThumbnail;
+        if (pin || (album.isDynamicThumbnail && status === 'ready')) {
+            // Pending videos wait for the Stream webhook before becoming cover.
+            if (status === 'ready') {
+                const media = await ctx.db.get(mediaId);
+                if (media) {
+                    await ctx.db.patch(args.albumId, {
+                        cover: coverFromMedia(media),
+                        // Dual-write for older clients still reading `thumbnail`.
+                        thumbnail: mediaId,
+                        ...(pin ? { isDynamicThumbnail: false } : {}),
+                        updatedAt: Date.now(),
+                    });
+                    await syncPublicCover(ctx, args.albumId, album.cover);
+                }
+            } else if (pin) {
+                // Pin requested but not ready yet — flip mode; cover set when ready.
+                await ctx.db.patch(args.albumId, {
+                    isDynamicThumbnail: false,
+                    updatedAt: Date.now(),
+                });
+            }
         }
     },
 })
@@ -148,15 +286,28 @@ export const deleteMedia = action({
         const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId });
         if (!membership || membership === 'not-a-member') throw new Error('You are not a member of this album');
 
-        const media = await ctx.runQuery(internal.media.getMedia, { mediaId });
+        const { media, hostId } = await ctx.runQuery(internal.media.getMediaWithHost, { mediaId });
 
-        const canDelete = membership === 'host' || membership === 'moderator' || media.createdBy === profile._id;
-        if (!canDelete) throw new Error("You don't have permission to delete this media");
+        // Authorization is scoped to `albumId`, so the media must actually live there.
+        // Without this, a host/moderator of one album could delete any album's media.
+        if (media.albumId !== albumId) throw new ConvexError("Media not found");
+
+        // CONTEXT.md permission model: own media, or Host; Moderators may moderate any
+        // non-Host content (including other moderators'), never the Host's.
+        const isOwn = media.createdBy === profile._id;
+        const canDelete =
+            isOwn ||
+            membership === 'host' ||
+            (membership === 'moderator' && media.createdBy !== hostId);
+        if (!canDelete) throw new ConvexError("You don't have permission to delete this media");
 
         await ctx.runMutation(internal.media.deleteMediaDoc, { mediaId });
 
         if (media.identifier.type === 'image') {
-            await ctx.runAction(internal.r2.deleteObject, { objectKey: `album/${albumId}/${media.identifier.imageId}` });
+            // Original, then the grid thumbnail when the row has one.
+            for (const objectKey of galleryObjectKeysForMedia(media)) {
+                await ctx.runAction(internal.r2.deleteObject, { objectKey });
+            }
         } else if (media.identifier.type === 'video') {
             await ctx.runAction(internal.cloudflare.deleteVideo, { videoUID: media.identifier.videoUid });
         }
@@ -171,6 +322,41 @@ export const getMedia = internalQuery({
         if (!media) throw new Error("Media not found");
 
         return media;
+    }
+})
+
+export const getMediaWithHost = internalQuery({
+    args: { mediaId: v.id('media') },
+    handler: async (ctx, { mediaId }) => {
+        const media = await ctx.db.get(mediaId);
+        if (!media) throw new ConvexError("Media not found");
+        const album = await ctx.db.get(media.albumId);
+        if (!album) throw new ConvexError("Album not found");
+        return { media, hostId: album.hostId };
+    }
+})
+
+/** Whether an R2 image id already backs a media row (gates thumbnail uploads). */
+export const isImageIdCommitted = internalQuery({
+    args: { imageId: v.string() },
+    returns: v.boolean(),
+    handler: async (ctx, { imageId }) => {
+        const media = await ctx.db.query('media')
+            .withIndex('by_imageId', q => q.eq('identifier.imageId', imageId))
+            .first();
+        return media !== null;
+    },
+})
+
+/** Which album (if any) owns a Stream video; used to scope signed video URLs. */
+export const getVideoOwner = internalQuery({
+    args: { videoUid: v.string() },
+    handler: async (ctx, { videoUid }): Promise<{ albumId: Id<'albums'>; status: string } | null> => {
+        const media = await ctx.db.query('media')
+            .withIndex('by_videoUid', q => q.eq('identifier.videoUid', videoUid))
+            .first();
+        if (!media || (media as { isDeleted?: boolean }).isDeleted) return null;
+        return { albumId: media.albumId, status: media.status };
     }
 })
 
@@ -198,7 +384,8 @@ export const assertStorageWithinQuota = internalQuery({
             .first();
         if (!profile) throw new Error('User Profile Not Found');
 
-        if (wouldExceedQuota(profile, incomingSize ?? 0)) {
+        const used = await getBytesUsed(ctx, profile);
+        if (wouldExceedQuota(used, storageLimit(profile), incomingSize ?? 0)) {
             throw new Error('Storage limit reached. Free up space or upgrade your plan.');
         }
     },
@@ -211,8 +398,10 @@ export const deleteMediaDoc = internalMutation({
         const media = await ctx.db.get(mediaId);
         if (!media) return;
 
-        // ADR-0004: decrement global storage usage on hard delete.
-        await adjustStorageUsed(ctx, media.createdBy, -(media.size ?? 0));
+        const album = await ctx.db.get(media.albumId);
+
+        // ADR-0004: decrement global storage usage on hard delete (original + thumbnail).
+        await adjustStorageUsed(ctx, media.createdBy, -mediaStorageBytes(media));
 
         // Clear any comments/likes referencing this media.
         const comments = await ctx.db.query('comments')
@@ -226,9 +415,49 @@ export const deleteMediaDoc = internalMutation({
         for (const l of likes) await ctx.db.delete(l._id);
 
         await ctx.db.delete(mediaId);
+
+        if (!album?.cover) return;
+
+        const cover = album.cover;
+        const coverRefsMedia =
+            cover.mediaId === mediaId ||
+            (cover.type === 'image' && media.identifier.type === 'image' && cover.imageId === media.identifier.imageId) ||
+            (cover.type === 'video' && media.identifier.type === 'video' && cover.videoUid === media.identifier.videoUid);
+
+        if (!coverRefsMedia) return;
+
+        if (isCustomCoverObject(cover)) {
+            // Keep cover.jpg display; only drop the gallery link.
+            // Leave legacy `thumbnail` as-is for older clients.
+            await ctx.db.patch(album._id, {
+                cover: {
+                    type: 'image' as const,
+                    imageId: cover.imageId,
+                    width: cover.width,
+                    height: cover.height,
+                    size: cover.size,
+                },
+                updatedAt: Date.now(),
+            });
+            return;
+        }
+
+        if (album.isDynamicThumbnail) {
+            await patchCoverFromLatestReady(ctx, album._id, mediaId);
+            await syncPublicCover(ctx, album._id, cover);
+            return;
+        }
+
+        // Pinned gallery media was deleted — clear broken pointer.
+        await ctx.db.patch(album._id, {
+            cover: undefined,
+            thumbnail: undefined,
+            updatedAt: Date.now(),
+        });
+        // Removes the public copy too.
+        await syncPublicCover(ctx, album._id, cover);
     }
 });
-
 export const updateMediaStatus = internalMutation({
     args: {
         mediaId: v.id('media'),
@@ -240,6 +469,20 @@ export const updateMediaStatus = internalMutation({
     },
     handler: async (ctx, { mediaId, status }) => {
         await ctx.db.patch(mediaId, { status });
+
+        if (status !== 'ready') return;
+        const media = await ctx.db.get(mediaId);
+        if (!media) return;
+        const album = await ctx.db.get(media.albumId);
+        if (!album) return;
+        if (album.isDynamicThumbnail || !album.cover) {
+            await ctx.db.patch(media.albumId, {
+                cover: coverFromMedia(media),
+                thumbnail: mediaId,
+                updatedAt: Date.now(),
+            });
+            await syncPublicCover(ctx, media.albumId, album.cover);
+        }
     },
 })
 
@@ -256,5 +499,17 @@ export const updateMediaVideoStatus = internalMutation({
         if (!media) throw new Error("Media not found");
 
         await ctx.db.patch(media._id, { status });
+
+        if (status !== 'ready') return;
+        const album = await ctx.db.get(media.albumId);
+        if (!album) return;
+        if (album.isDynamicThumbnail || !album.cover) {
+            await ctx.db.patch(media.albumId, {
+                cover: coverFromMedia({ ...media, status: 'ready' }),
+                thumbnail: media._id,
+                updatedAt: Date.now(),
+            });
+            await syncPublicCover(ctx, media.albumId, album.cover);
+        }
     },
 })
