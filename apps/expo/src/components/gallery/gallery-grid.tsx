@@ -19,6 +19,7 @@ interface GalleryGridProps {
     items: MediaListItem[];
     albumId: Id<"albums">;
     cover?: AlbumCover;
+    publicCoverKey?: string;
     onEndReached?: () => void;
     status: MediaListStatus;
     style?: StyleProp<ViewStyle>;
@@ -28,6 +29,7 @@ export function GalleryGrid({
     items,
     albumId,
     cover,
+    publicCoverKey,
     onEndReached,
     status,
     style,
@@ -57,8 +59,8 @@ export function GalleryGrid({
     }, [albumId]);
 
     const HeaderComponent = useCallback(() => (
-        <GalleryGridHeader albumId={albumId} cover={cover} />
-    ), [albumId, cover]);
+        <GalleryGridHeader albumId={albumId} cover={cover} publicCoverKey={publicCoverKey} />
+    ), [albumId, cover, publicCoverKey]);
 
     const EmptyComponent = useCallback(() => (
         <View style={{ flex: 1, marginTop: headerHeight }} />

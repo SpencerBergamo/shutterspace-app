@@ -1,7 +1,9 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import { internalMutation, MutationCtx } from "./_generated/server";
 import { coverFromMedia } from "./lib/albumCover";
+import { currentPublicCoverRevision, needsPublicCoverBackfill } from "./lib/publicCover";
 import { parseExifToEpoch } from "./lib/dates";
 import {
     DEFAULT_STORAGE_LIMIT_BYTES,
@@ -26,6 +28,7 @@ import {
  *   3. backfillProfileStorageAccounting  (optional: recomputes usage from media)
  *   3b. backfillStorageUsage             (copies profiles.storageUsedBytes → storageUsage)
  *   4. backfillAlbumCovers
+ *   4b. backfillPublicCovers             (issue #13; run after 4, re-runnable)
  *   … later, after rollout verification …
  *   5. dropLegacyHostAlbumMemberRows
  *   6. dropLegacyAlbumLifecycleFields
@@ -558,5 +561,60 @@ export const dropAlbumThumbnails = internalMutation({
         }
 
         return { albumsCleared };
+    },
+});
+
+// -----------------------------------------------------------------------------
+// Issue #13: public cover copies (`albums.publicCoverKey`)
+// -----------------------------------------------------------------------------
+
+const PUBLIC_COVER_BACKFILL_BATCH = 50;
+/** Spacing between batches so copy actions don't all start at once. */
+const PUBLIC_COVER_BACKFILL_BATCH_DELAY_MS = 2_000;
+
+/**
+ * Phase 1: schedule a public cover copy for every non-trashed album that has a
+ * cover but no `publicCoverKey`. Processes one page per run and schedules itself for
+ * the next page, so no single mutation reads the whole table.
+ *
+ * Safe to run more than once: it never bumps the cover revision, and
+ * `albums.finalizePublicCover` stores only the first copy per revision (later
+ * duplicates delete their own object). Albums whose copy already landed are skipped.
+ *
+ *   npx convex run migrations:backfillPublicCovers
+ */
+export const backfillPublicCovers = internalMutation({
+    args: {
+        cursor: v.optional(v.union(v.string(), v.null())),
+        batchSize: v.optional(v.number()),
+    },
+    returns: v.object({
+        scanned: v.number(),
+        scheduled: v.number(),
+        isDone: v.boolean(),
+    }),
+    handler: async (ctx, { cursor, batchSize }) => {
+        const numItems = Math.min(Math.max(1, Math.floor(batchSize ?? PUBLIC_COVER_BACKFILL_BATCH)), 200);
+        const page = await ctx.db.query("albums").paginate({ cursor: cursor ?? null, numItems });
+
+        let scheduled = 0;
+        for (const album of page.page) {
+            if (!needsPublicCoverBackfill(album)) continue;
+            await ctx.scheduler.runAfter(0, internal.r2.publishAlbumCover, {
+                albumId: album._id,
+                revision: currentPublicCoverRevision(album),
+            });
+            scheduled++;
+        }
+
+        if (!page.isDone) {
+            await ctx.scheduler.runAfter(
+                PUBLIC_COVER_BACKFILL_BATCH_DELAY_MS,
+                internal.migrations.backfillPublicCovers,
+                { cursor: page.continueCursor, batchSize: numItems },
+            );
+        }
+
+        return { scanned: page.page.length, scheduled, isDone: page.isDone };
     },
 });

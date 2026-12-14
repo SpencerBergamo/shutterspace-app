@@ -99,6 +99,7 @@ export default function AlbumDetailScreen() {
             <GalleryGrid
                 albumId={albumId}
                 cover={album.cover}
+                publicCoverKey={album.publicCoverKey}
                 items={items}
                 status={status}
                 onEndReached={loadMore}

@@ -20,6 +20,8 @@ export interface Invitation {
     title: string;
     description?: string;
     cover?: AlbumCover;
+    /** Issue #13: key in the public covers bucket, when the cover has been copied. */
+    publicCoverKey?: string;
     role: InviteRole;
     created: number;
     message?: string;

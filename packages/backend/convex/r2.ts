@@ -5,6 +5,7 @@ import {
     CopyObjectCommand,
     DeleteObjectCommand,
     GetObjectCommand,
+    ListObjectsV2Command,
     PutObjectCommand,
     S3Client,
 } from "@aws-sdk/client-s3";
@@ -22,6 +23,15 @@ import {
     thumbnailObjectId,
 } from "./lib/albumCover";
 import { MEDIA_DELIVERY_URL_TTL_SECONDS } from "./lib/mediaDelivery";
+import {
+    COVERS_BUCKET,
+    isValidPublicCoverKey,
+    PUBLIC_COVER_CACHE_CONTROL,
+    publicCoverObjectKey,
+    publicCoverPrefix,
+    type PublicCoverSource,
+} from "./lib/publicCover";
+import { signStreamDeliveryUrl } from "./cloudflare";
 import { isValidObjectId } from "./lib/albumCover";
 import {
     assertAllowedImage,
@@ -242,6 +252,10 @@ export const prepareAvatarUpload = action({
     }
 })
 
+/**
+ * @deprecated Only used by the deprecated `albums.getAlbumCoverUrl` (older builds and
+ * albums without a `publicCoverKey`). New clients load covers from the public bucket.
+ */
 export const getPublicObject = internalAction({
     args: { objectKey: v.string() },
     returns: v.string(),
@@ -260,5 +274,131 @@ export const deleteObject = internalAction({
             Bucket: "uploads",
             Key: objectKey,
         }))
+    },
+})
+
+// -----------------------------------------------------------------------------
+// Issue #13: public album covers (`covers` bucket, served at covers.shutterspace.app)
+// -----------------------------------------------------------------------------
+
+const JPEG_MAGIC = [0xff, 0xd8, 0xff];
+
+function isJpeg(bytes: Uint8Array): boolean {
+    return JPEG_MAGIC.every((b, i) => bytes[i] === b);
+}
+
+/** Write one cover object. Only ever called with an image content type we chose. */
+async function putPublicCover(key: string, body: Uint8Array, contentType: string): Promise<void> {
+    await s3.send(new PutObjectCommand({
+        Bucket: COVERS_BUCKET,
+        Key: key,
+        Body: body,
+        ContentType: contentType,
+        CacheControl: PUBLIC_COVER_CACHE_CONTROL,
+    }));
+}
+
+/** Copy the cover's bytes into the public bucket under `destKey`. */
+async function writePublicCover(source: PublicCoverSource, destKey: string): Promise<void> {
+    if (source.type === "stream") {
+        const { url } = await signStreamDeliveryUrl(source.videoUid, "poster");
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`Stream poster fetch failed: ${res.status}`);
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (bytes.byteLength === 0 || bytes.byteLength > MAX_IMAGE_BYTES) throw new Error("Stream poster has an invalid size");
+        // Never trust a remote Content-Type for a public object: Stream posters are JPEG.
+        if (!isJpeg(bytes)) throw new Error("Stream poster is not a JPEG");
+        await putPublicCover(destKey, bytes, "image/jpeg");
+        return;
+    }
+
+    try {
+        // Same-account cross-bucket server-side copy; no bytes pass through Convex.
+        await s3.send(new CopyObjectCommand({
+            Bucket: COVERS_BUCKET,
+            Key: destKey,
+            CopySource: `uploads/${source.sourceKey}`,
+            MetadataDirective: "REPLACE",
+            ContentType: source.contentType,
+            CacheControl: PUBLIC_COVER_CACHE_CONTROL,
+        }));
+        return;
+    } catch (e) {
+        console.warn("Cover CopyObject failed, falling back to GET+PUT", e);
+    }
+
+    const res = await s3.send(new GetObjectCommand({ Bucket: "uploads", Key: source.sourceKey }));
+    if (!res.Body) throw new Error("Cover source has no body");
+    const bytes = await res.Body.transformToByteArray();
+    if (bytes.byteLength === 0 || bytes.byteLength > MAX_IMAGE_BYTES) throw new Error("Cover source has an invalid size");
+    await putPublicCover(destKey, bytes, source.contentType);
+}
+
+async function deleteCoversObject(objectKey: string): Promise<void> {
+    await s3.send(new DeleteObjectCommand({ Bucket: COVERS_BUCKET, Key: objectKey }));
+}
+
+/**
+ * Scheduled by `syncPublicCover` (and the backfill) after a cover change. Copies the
+ * current cover into the public bucket under a fresh key, then stores the key only
+ * if the album's cover hasn't changed since (revision guard); otherwise deletes its
+ * own orphaned copy. Source and destination are derived server-side only.
+ */
+export const publishAlbumCover = internalAction({
+    args: { albumId: v.id('albums'), revision: v.number() },
+    handler: async (ctx, { albumId, revision }) => {
+        const job = await ctx.runQuery(internal.albums.getPublicCoverJob, { albumId, revision });
+        // Superseded, trashed, already published, or nothing publishable.
+        if (!job) return;
+
+        const extension = job.source.type === "stream" ? "jpg" : job.source.extension;
+        const objectKey = publicCoverObjectKey(albumId, uuidv4(), extension);
+
+        try {
+            await writePublicCover(job.source, objectKey);
+        } catch (e) {
+            // e.g. the source was deleted or replaced meanwhile. Clients keep the
+            // getAlbumCoverUrl fallback; the backfill can retry.
+            console.error(`Failed to publish cover for album ${albumId}`, e);
+            await deleteCoversObject(objectKey).catch(() => undefined);
+            return;
+        }
+
+        const applied = await ctx.runMutation(internal.albums.finalizePublicCover, { albumId, revision, objectKey });
+        if (!applied) await deleteCoversObject(objectKey);
+    },
+})
+
+/** Delete one public cover object. Only keys we mint for this album are accepted. */
+export const deletePublicCoverObject = internalAction({
+    args: { albumId: v.id('albums'), objectKey: v.string() },
+    handler: async (_ctx, { albumId, objectKey }) => {
+        if (!isValidPublicCoverKey(objectKey, albumId)) {
+            console.warn(`Refusing to delete non-cover key ${objectKey}`);
+            return;
+        }
+        await deleteCoversObject(objectKey);
+    },
+})
+
+/** Purge: delete every public cover object under the album's prefix (incl. orphans). */
+export const deleteAlbumPublicCovers = internalAction({
+    args: { albumId: v.id('albums') },
+    handler: async (_ctx, { albumId }) => {
+        const prefix = publicCoverPrefix(albumId);
+        let continuationToken: string | undefined;
+        do {
+            const page = await s3.send(new ListObjectsV2Command({
+                Bucket: COVERS_BUCKET,
+                Prefix: prefix,
+                ContinuationToken: continuationToken,
+            }));
+            for (const object of page.Contents ?? []) {
+                if (object.Key && isValidPublicCoverKey(object.Key, albumId)) {
+                    await deleteCoversObject(object.Key);
+                }
+            }
+            continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
+        } while (continuationToken);
     },
 })

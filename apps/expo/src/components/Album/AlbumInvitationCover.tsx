@@ -1,44 +1,25 @@
-import { api } from "@shutterspace/backend/convex/_generated/api";
+import useAlbumCover from "@/src/hooks/media/use-album-cover";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { AlbumCover } from "@shutterspace/backend/types/Album";
-import { useAction } from "convex/react";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 interface AlbumInvitationCoverProps {
     albumId: Id<'albums'>;
     cover?: AlbumCover;
+    /** `invitation.publicCoverKey`: loads from the public covers domain when set. */
+    publicCoverKey?: string;
 }
 
-export default function AlbumInvitationCover({ albumId, cover }: AlbumInvitationCoverProps) {
-    const getAlbumCoverUrl = useAction(api.albums.getAlbumCoverUrl);
-
-    const [uri, setUri] = useState<string | undefined | null>(undefined);
-
-    useEffect(() => {
-        (async () => {
-            try {
-                if (cover) {
-                    const url = await getAlbumCoverUrl({ albumId });
-                    setUri(url);
-                } else {
-                    setUri(null);
-                }
-            } catch (e) {
-                console.error("Failed to get album cover: ", e);
-                setUri(null);
-            }
-        })();
-    }, [albumId, cover, getAlbumCoverUrl]);
-
+export default function AlbumInvitationCover({ albumId, cover, publicCoverKey }: AlbumInvitationCoverProps) {
+    const { coverUrl, cacheKey } = useAlbumCover(albumId, { cover, publicCoverKey });
 
     return (
         <View style={StyleSheet.absoluteFill}>
-            {uri ? (
+            {coverUrl ? (
                 <Image
-                    source={{ uri: uri }}
+                    source={{ uri: coverUrl, cacheKey }}
                     style={styles.image}
                     contentFit="cover"
                     cachePolicy={'memory-disk'}

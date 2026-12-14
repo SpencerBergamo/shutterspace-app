@@ -41,6 +41,7 @@ export const openInvite = query({
             title: album.title,
             description: album.description,
             cover: album.cover,
+            publicCoverKey: album.publicCoverKey,
             role: invite.role,
             created: album._creationTime,
         }

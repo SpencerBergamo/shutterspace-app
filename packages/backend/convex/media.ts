@@ -30,6 +30,7 @@ import {
     wouldExceedQuota,
 } from "./lib/storage";
 import { assertValidSize, MAX_THUMBNAIL_BYTES } from "./lib/uploadPolicy";
+import { syncPublicCover } from "./lib/publicCoverSync";
 
 
 // --------------------
@@ -261,6 +262,7 @@ export const createMedia = mutation({
                         ...(pin ? { isDynamicThumbnail: false } : {}),
                         updatedAt: Date.now(),
                     });
+                    await syncPublicCover(ctx, args.albumId, album.cover);
                 }
             } else if (pin) {
                 // Pin requested but not ready yet — flip mode; cover set when ready.
@@ -442,6 +444,7 @@ export const deleteMediaDoc = internalMutation({
 
         if (album.isDynamicThumbnail) {
             await patchCoverFromLatestReady(ctx, album._id, mediaId);
+            await syncPublicCover(ctx, album._id, cover);
             return;
         }
 
@@ -451,6 +454,8 @@ export const deleteMediaDoc = internalMutation({
             thumbnail: undefined,
             updatedAt: Date.now(),
         });
+        // Removes the public copy too.
+        await syncPublicCover(ctx, album._id, cover);
     }
 });
 export const updateMediaStatus = internalMutation({
@@ -476,6 +481,7 @@ export const updateMediaStatus = internalMutation({
                 thumbnail: mediaId,
                 updatedAt: Date.now(),
             });
+            await syncPublicCover(ctx, media.albumId, album.cover);
         }
     },
 })
@@ -503,6 +509,7 @@ export const updateMediaVideoStatus = internalMutation({
                 thumbnail: media._id,
                 updatedAt: Date.now(),
             });
+            await syncPublicCover(ctx, media.albumId, album.cover);
         }
     },
 })

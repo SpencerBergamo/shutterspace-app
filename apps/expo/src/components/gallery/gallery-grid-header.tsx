@@ -8,10 +8,11 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 export interface GalleryGridHeaderProps {
    albumId: Id<"albums">;
    cover?: AlbumCover;
+   publicCoverKey?: string;
 }
 
-export function GalleryGridHeader({ albumId, cover }: GalleryGridHeaderProps) {
-   const { requesting, coverUrl, cacheKey } = useAlbumCover(albumId, { cover });
+export function GalleryGridHeader({ albumId, cover, publicCoverKey }: GalleryGridHeaderProps) {
+   const { requesting, coverUrl, cacheKey } = useAlbumCover(albumId, { cover, publicCoverKey });
 
    return (
       <View testID="gallery-grid-header" style={styles.cover}>

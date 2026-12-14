@@ -15,7 +15,10 @@ interface AlbumListCardProps {
 
 function AlbumListCard({ album, href }: AlbumListCardProps) {
     const { colors } = useAppTheme();
-    const { requesting, coverUrl, cacheKey } = useAlbumCover(album._id, { cover: album.cover });
+    const { requesting, coverUrl, cacheKey } = useAlbumCover(album._id, {
+        cover: album.cover,
+        publicCoverKey: album.publicCoverKey,
+    });
 
     useEffect(() => {
         rememberAlbum(album);

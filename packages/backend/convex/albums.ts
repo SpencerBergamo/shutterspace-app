@@ -24,6 +24,12 @@ import {
     patchCoverFromLatestReady,
 } from "./lib/albumCover";
 import { adjustStorageUsed, mediaStorageBytes } from "./lib/storage";
+import {
+    isValidPublicCoverKey,
+    selectPublicCoverSource,
+    shouldApplyPublicCover,
+} from "./lib/publicCover";
+import { syncPublicCover } from "./lib/publicCoverSync";
 
 const dateRangeArgs = v.object({
     start: v.number(),
@@ -47,6 +53,8 @@ const albumDocValidator = v.object({
     // Legacy — until dropAlbumThumbnails
     thumbnail: v.optional(v.id('media')),
     cover: v.optional(albumCoverValidator),
+    publicCoverKey: v.optional(v.string()),
+    publicCoverRevision: v.optional(v.number()),
     isDynamicThumbnail: v.boolean(),
     openInvites: v.boolean(),
     dateRange: v.optional(v.union(
@@ -408,6 +416,10 @@ export const restoreAlbum = mutation({
 });
 
 /**
+ * @deprecated Issue #13: clients build `${PUBLIC_COVERS_BASE_URL}/${album.publicCoverKey}`
+ * instead (lib/publicCover.ts). Kept for older app builds, and as the fallback for
+ * albums without a `publicCoverKey` (not yet backfilled, or a copy still in flight).
+ *
  * Mint a signed cover URL from the denormalized album.cover.
  * Covers are publicly readable (no membership / invite gate).
  * Trashed albums still return null / not found.
@@ -628,6 +640,17 @@ export const purgeAlbum = internalAction({
             await ctx.runAction(internal.r2.deleteCoverObject, { albumId });
         }
 
+        // Issue #13: the public cover copy, plus any orphan under the album's prefix.
+        if (album.publicCoverKey) {
+            await ctx.runAction(internal.r2.deletePublicCoverObject, { albumId, objectKey: album.publicCoverKey });
+        }
+        try {
+            await ctx.runAction(internal.r2.deleteAlbumPublicCovers, { albumId });
+        } catch (e) {
+            // Best-effort orphan sweep; never block the purge on it.
+            console.error(`Failed to sweep public covers for album ${albumId}`, e);
+        }
+
         const media = await ctx.runQuery(internal.media.listMediaForAlbum, { albumId });
         for (const m of media) {
             if (m.identifier.type === 'image') {
@@ -725,6 +748,8 @@ export const applyCustomCover = internalMutation({
             ...(mediaId ? { thumbnail: mediaId } : {}),
             updatedAt: Date.now(),
         });
+        // cover.jpg is overwritten in place, so every commit is a new source.
+        await syncPublicCover(ctx, albumId, prev, { force: true });
     },
 });
 
@@ -740,11 +765,13 @@ export const clearCustomCoverQuota = internalMutation({
 export const enableDynamicCover = internalMutation({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }) => {
+        const previousCover = (await ctx.db.get(albumId))?.cover;
         await ctx.db.patch(albumId, {
             isDynamicThumbnail: true,
             updatedAt: Date.now(),
         });
         await patchCoverFromLatestReady(ctx, albumId);
+        await syncPublicCover(ctx, albumId, previousCover);
     },
 });
 
@@ -810,6 +837,7 @@ export const setCoverFromMedia = internalMutation({
         if (!media || media.albumId !== albumId) throw new Error('Media not found');
         if (media.status !== 'ready') return;
 
+        const previousCover = (await ctx.db.get(albumId))?.cover;
         await ctx.db.patch(albumId, {
             cover: coverFromMedia(media),
             // Dual-write for older clients still reading `thumbnail`.
@@ -817,5 +845,43 @@ export const setCoverFromMedia = internalMutation({
             ...(pin ? { isDynamicThumbnail: false } : {}),
             updatedAt: Date.now(),
         });
+        await syncPublicCover(ctx, albumId, previousCover);
+    },
+});
+
+// --- Issue #13: public cover copies ---
+
+/**
+ * What `r2.publishAlbumCover` should copy for `revision`, or null when the job is
+ * stale (cover changed since), the album is trashed, a copy already won, or the
+ * cover has nothing publishable.
+ */
+export const getPublicCoverJob = internalQuery({
+    args: { albumId: v.id('albums'), revision: v.number() },
+    handler: async (ctx, { albumId, revision }) => {
+        const album = await ctx.db.get(albumId);
+        if (!album || !shouldApplyPublicCover(album, revision)) return null;
+
+        const cover = album.cover;
+        const media = cover?.type === 'image' && cover.mediaId ? await ctx.db.get(cover.mediaId) : null;
+        const source = selectPublicCoverSource(albumId, cover, media);
+        return source ? { source } : null;
+    },
+});
+
+/**
+ * Race guard: store the copied key only if the album still has the cover revision the
+ * copy was made for and no other copy already won. Returns false when the caller
+ * must delete its now-orphaned copy. Doesn't bump `updatedAt` (list order).
+ */
+export const finalizePublicCover = internalMutation({
+    args: { albumId: v.id('albums'), revision: v.number(), objectKey: v.string() },
+    returns: v.boolean(),
+    handler: async (ctx, { albumId, revision, objectKey }) => {
+        if (!isValidPublicCoverKey(objectKey, albumId)) return false;
+        const album = await ctx.db.get(albumId);
+        if (!album || !shouldApplyPublicCover(album, revision)) return false;
+        await ctx.db.patch(albumId, { publicCoverKey: objectKey });
+        return true;
     },
 });

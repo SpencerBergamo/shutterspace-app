@@ -77,6 +77,13 @@ export default defineSchema({
                 mediaId: v.optional(v.id('media')),
             }),
         )),
+        // Issue #13: key of the cover's copy in the public `covers` bucket
+        // (`covers/{albumId}/{uuid}.{ext}`). Unset while a copy is in flight and on
+        // albums not yet backfilled; clients then fall back to getAlbumCoverUrl.
+        publicCoverKey: v.optional(v.string()),
+        // Bumped on every cover change; a copy job only stores its key if the
+        // revision it was scheduled for is still current (race guard).
+        publicCoverRevision: v.optional(v.number()),
         isDynamicThumbnail: v.boolean(),
         openInvites: v.boolean(),
         // Transitional: legacy ISO-string range OR new epoch+timezone range.

@@ -34,6 +34,9 @@ export interface Album {
     /** @deprecated Legacy pin; dual-written alongside `cover` until dropAlbumThumbnails. */
     thumbnail?: Id<'media'>;
     cover?: AlbumCover;
+    /** Issue #13: key in the public covers bucket; unset until copied (then fall back). */
+    publicCoverKey?: string;
+    publicCoverRevision?: number;
     isDynamicThumbnail: boolean;
     openInvites: boolean;
     // ADR-0002: epoch ms + timezone (new) OR legacy ISO strings during dual-write.
