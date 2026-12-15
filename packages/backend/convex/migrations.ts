@@ -2,7 +2,8 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import { internalMutation, MutationCtx } from "./_generated/server";
-import { coverFromMedia } from "./lib/albumCover";
+import { coverFromMedia, getLatestReadyMedia, patchCoverFromLatestReady } from "./lib/albumCover";
+import { syncPublicCover } from "./lib/publicCoverSync";
 import { currentPublicCoverRevision, needsPublicCoverBackfill } from "./lib/publicCover";
 import { parseExifToEpoch } from "./lib/dates";
 import {
@@ -616,5 +617,29 @@ export const backfillPublicCovers = internalMutation({
         }
 
         return { scanned: page.page.length, scheduled, isDone: page.isDone };
+    },
+});
+
+/**
+ * One-off repair (Dec 2026). The first hourly `reconcilePendingVideos` run marked
+ * 35 long-stuck prod videos ready, and the old status mutation made each one the
+ * cover of its dynamic-cover album even when newer media existed. Puts those
+ * albums back on their newest ready media. Re-runnable; `dryRun` reports only.
+ */
+export const repairDynamicVideoCovers = internalMutation({
+    args: { dryRun: v.optional(v.boolean()) },
+    handler: async (ctx, { dryRun }) => {
+        const repaired: { albumId: Id<"albums">; from: Id<"media">; to: Id<"media"> | null }[] = [];
+        for (const album of await ctx.db.query("albums").collect()) {
+            const cover = album.cover;
+            if (!album.isDynamicThumbnail || cover?.type !== "video" || !cover.mediaId) continue;
+            const latest = await getLatestReadyMedia(ctx, album._id);
+            if (latest?._id === cover.mediaId) continue;
+            repaired.push({ albumId: album._id, from: cover.mediaId, to: latest?._id ?? null });
+            if (dryRun) continue;
+            await patchCoverFromLatestReady(ctx, album._id);
+            await syncPublicCover(ctx, album._id, cover);
+        }
+        return { dryRun: !!dryRun, count: repaired.length, repaired };
     },
 });
