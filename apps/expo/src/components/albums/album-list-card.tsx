@@ -15,6 +15,8 @@ interface AlbumListCardProps {
     href: string;
     /** Picks the date shown under the title: creation date when sorted by newest, else last activity. */
     sortBy?: AlbumSortOption;
+    /** Tablet sizing: rounder corners and larger type for bigger tiles. */
+    large?: boolean;
 }
 
 /** Caption under an album's title, matched to how the list is sorted. */
@@ -66,7 +68,7 @@ export function ArchivedBadge() {
     );
 }
 
-function AlbumListCard({ album, href, sortBy }: AlbumListCardProps) {
+function AlbumListCard({ album, href, sortBy, large = false }: AlbumListCardProps) {
     const { colors } = useAppTheme();
     const readOnly = isAlbumReadOnly(album);
 
@@ -87,7 +89,7 @@ function AlbumListCard({ album, href, sortBy }: AlbumListCardProps) {
                         <View
                             testID="album-tile-cover"
                             style={{
-                                borderRadius: 20,
+                                borderRadius: large ? 26 : 20,
                                 borderCurve: "continuous",
                                 overflow: "hidden",
                                 width: "100%",
@@ -108,10 +110,16 @@ function AlbumListCard({ album, href, sortBy }: AlbumListCardProps) {
                         </View>
 
                         <View style={styles.text}>
-                            <Text numberOfLines={1} style={[styles.title, { color: colors.text }]}>
+                            <Text
+                                numberOfLines={1}
+                                style={[styles.title, large && styles.titleLarge, { color: colors.text }]}
+                            >
                                 {album.title}
                             </Text>
-                            <Text numberOfLines={1} style={[styles.meta, { color: colors.caption }]}>
+                            <Text
+                                numberOfLines={1}
+                                style={[styles.meta, large && styles.metaLarge, { color: colors.caption }]}
+                            >
                                 {albumMetaText(album, sortBy)}
                             </Text>
                         </View>
@@ -151,6 +159,12 @@ const styles = StyleSheet.create({
     meta: {
         fontSize: 13,
         fontVariant: ["tabular-nums"],
+    },
+    titleLarge: {
+        fontSize: 18,
+    },
+    metaLarge: {
+        fontSize: 14,
     },
     badgeSlot: {
         position: "absolute",

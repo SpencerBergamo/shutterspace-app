@@ -1,28 +1,26 @@
+import { getAlbumGridItemSpacing, getAlbumGridMetrics, isWideLayout } from "@/src/lib/albumGridLayout";
 import type { AlbumSortOption } from "@/src/lib/albumSort";
 import type { AlbumLayout } from "@/src/store/useHomePreferences";
 import { FlashList } from "@shopify/flash-list";
 import { Album } from "@shutterspace/backend/types/Album";
-import { useCallback, type ComponentProps, type ReactElement } from "react";
-import { View, type StyleProp, type ViewStyle } from "react-native";
+import { useCallback, useEffect, useState, type ComponentProps, type ReactElement } from "react";
+import { useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
+import Animated from "react-native-reanimated";
 import AlbumListCard from "./album-list-card";
 import AlbumRow from "./album-row";
+import { tileEntering } from "./tile-entering";
 
-export const HORIZONTAL_PADDING = 16;
-export const COLUMN_GAP = 12;
-export const NUM_COLUMNS = 2;
-const ROW_GAP = 8;
+export {
+    COLUMN_GAP,
+    getAlbumGridItemSpacing,
+    getAlbumGridMetrics,
+    HORIZONTAL_PADDING,
+} from "@/src/lib/albumGridLayout";
 
-/** Half the column gap applied as padding on each side of the inter-column gap. */
-export function getAlbumGridItemSpacing(index: number) {
-    const column = index % NUM_COLUMNS;
-    const isFirstColumn = column === 0;
-    const isLastColumn = column === NUM_COLUMNS - 1;
-
-    return {
-        paddingLeft: isFirstColumn ? 0 : COLUMN_GAP / 2,
-        paddingRight: isLastColumn ? 0 : COLUMN_GAP / 2,
-    };
-}
+const ROW_GAP = 10;
+/** Only the first screenful animates in; anything further down is offscreen anyway. */
+const ANIMATED_ROWS = 6;
+const TRANSITION_MS = 900;
 
 type FlashListProps = ComponentProps<typeof FlashList<Album>>;
 
@@ -47,6 +45,13 @@ interface AlbumsListProps {
     keyboardDismissMode?: FlashListProps["keyboardDismissMode"];
 }
 
+/**
+ * Albums as a responsive grid or list. Column count follows the window width
+ * (2-up on phones, up to 6 on a large iPad; list rows flow into columns on
+ * tablets) and updates on rotation. Switching layout, sort or column count
+ * replays a short staggered entrance so tiles visibly regroup instead of
+ * snapping.
+ */
 export function AlbumsList({
     albums,
     onEndReached,
@@ -61,45 +66,65 @@ export function AlbumsList({
     onScroll,
     keyboardDismissMode,
 }: AlbumsListProps) {
+    const { width } = useWindowDimensions();
+    const { columns, horizontalPadding, columnGap } = getAlbumGridMetrics(width, layout);
+    const wide = isWideLayout(width);
     const isGrid = layout === "grid";
 
-    const renderItem = useCallback(({ item, index }: { item: Album; index: number }) => {
-        const href = `/(home)/album/${item._id}`;
+    // Animate only after an arrangement change, never on first load or while scrolling.
+    const arrangementKey = `${layout}-${columns}-${layoutKey ?? ""}`;
+    const [lastArrangement, setLastArrangement] = useState(arrangementKey);
+    const [animating, setAnimating] = useState(false);
+    if (arrangementKey !== lastArrangement) {
+        setLastArrangement(arrangementKey);
+        setAnimating(true);
+    }
+    useEffect(() => {
+        if (!animating) return;
+        const timer = setTimeout(() => setAnimating(false), TRANSITION_MS);
+        return () => clearTimeout(timer);
+    }, [animating, arrangementKey]);
 
-        if (!isGrid) {
+    const renderItem = useCallback(
+        ({ item, index }: { item: Album; index: number }) => {
+            const href = `/(home)/album/${item._id}`;
+            const row = Math.floor(index / columns);
+            const column = index % columns;
+            const entering = animating && row < ANIMATED_ROWS ? tileEntering(row + column, isGrid) : undefined;
+            const spacing = getAlbumGridItemSpacing(index, columns, columnGap);
+
             return (
-                <View style={{ paddingBottom: ROW_GAP }}>
-                    <AlbumRow album={item} href={href} sortBy={sortBy} />
+                <View
+                    testID={isGrid ? "album-grid-item" : "album-list-item"}
+                    style={{
+                        flex: 1,
+                        ...spacing,
+                        paddingBottom: isGrid ? columnGap + 8 : ROW_GAP,
+                    }}
+                >
+                    <Animated.View entering={entering}>
+                        {isGrid ? (
+                            <AlbumListCard album={item} href={href} sortBy={sortBy} large={wide} />
+                        ) : (
+                            <AlbumRow album={item} href={href} sortBy={sortBy} />
+                        )}
+                    </Animated.View>
                 </View>
             );
-        }
-
-        const { paddingLeft, paddingRight } = getAlbumGridItemSpacing(index);
-        return (
-            <View
-                testID="album-grid-item"
-                style={{
-                    flex: 1,
-                    paddingLeft,
-                    paddingRight,
-                    paddingBottom: COLUMN_GAP + 8,
-                }}
-            >
-                <AlbumListCard album={item} href={href} sortBy={sortBy} />
-            </View>
-        );
-    }, [isGrid, sortBy]);
+        },
+        [animating, columns, columnGap, isGrid, sortBy, wide],
+    );
 
     return (
         <FlashList
-            key={`${layout}-${layoutKey ?? ""}`}
+            key={arrangementKey}
             style={{ flex: 1, ...(style as ViewStyle) }}
             data={albums}
-            numColumns={isGrid ? NUM_COLUMNS : 1}
+            numColumns={columns}
             keyExtractor={(item) => item._id}
             contentInsetAdjustmentBehavior={topInset === undefined ? "automatic" : "never"}
             contentContainerStyle={{
-                paddingHorizontal: HORIZONTAL_PADDING,
+                paddingHorizontal: horizontalPadding,
                 paddingTop: topInset,
                 paddingBottom: bottomInset,
                 flexGrow: 1,
@@ -113,7 +138,7 @@ export function AlbumsList({
             scrollEventThrottle={16}
             keyboardDismissMode={keyboardDismissMode}
             keyboardShouldPersistTaps="handled"
-            extraData={`${layoutKey}-${sortBy}`}
+            extraData={`${arrangementKey}-${sortBy}-${animating}`}
         />
     );
 }

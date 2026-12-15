@@ -5,13 +5,14 @@ import { useAppTheme } from "@/src/context/AppThemeContext";
 import { MenuView, type MenuAction } from "@expo/ui/community/menu";
 import * as Haptics from "expo-haptics";
 import { useRef } from "react";
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassPanel } from "./glass-panel";
 
 export const DOCK_HEIGHT = 56;
+const DOCK_MAX_WIDTH = 560;
 
 /** Built on render: on Android `toolbarIcon` writes drawable files, which shouldn't happen at import. */
 function addMenuActions(): MenuAction[] {
@@ -57,12 +58,17 @@ export function QuickActionDock({
 }: QuickActionDockProps) {
     const { colors } = useAppTheme();
     const insets = useSafeAreaInsets();
+    const { width } = useWindowDimensions();
     const inputRef = useRef<TextInput>(null);
 
     return (
         <KeyboardStickyView
             offset={{ closed: 0, opened: insets.bottom + DOCK_MARGIN - 8 }}
-            style={[styles.container, { bottom: insets.bottom + DOCK_MARGIN }]}
+            style={[
+                styles.container,
+                // Centered and capped on tablets so the dock stays a compact, reachable cluster.
+                { bottom: insets.bottom + DOCK_MARGIN, width: Math.min(width - 32, DOCK_MAX_WIDTH) },
+            ]}
             pointerEvents="box-none"
         >
             <Animated.View layout={transition} style={styles.searchSlot}>
@@ -121,12 +127,7 @@ export function QuickActionDock({
 
             {searchActive ? (
                 <Animated.View key="close" entering={FadeIn.duration(150)} exiting={FadeOut.duration(100)}>
-                    <DockButton
-                        testID="dock-close-search"
-                        icon="close"
-                        label="Close search"
-                        onPress={onSearchEnd}
-                    />
+                    <DockButton testID="dock-close-search" icon="close" label="Close search" onPress={onSearchEnd} />
                 </Animated.View>
             ) : (
                 <Animated.View
@@ -151,13 +152,7 @@ export function QuickActionDock({
                             </GlassPanel>
                         </View>
                     </MenuView>
-                    <DockButton
-                        testID="dock-camera"
-                        icon="cameraFill"
-                        label="Open camera"
-                        onPress={onCamera}
-                        primary
-                    />
+                    <DockButton testID="dock-camera" icon="cameraFill" label="Open camera" onPress={onCamera} primary />
                 </Animated.View>
             )}
         </KeyboardStickyView>
@@ -185,7 +180,9 @@ function DockButton({
             accessibilityRole="button"
             accessibilityLabel={label}
             onPress={() => {
-                void Haptics.impactAsync(primary ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light);
+                void Haptics.impactAsync(
+                    primary ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light,
+                );
                 onPress();
             }}
             style={({ pressed }) => [pressed && styles.pressed]}
@@ -207,8 +204,7 @@ function DockButton({
 const styles = StyleSheet.create({
     container: {
         position: "absolute",
-        left: 16,
-        right: 16,
+        alignSelf: "center",
         flexDirection: "row",
         alignItems: "center",
         gap: 10,
@@ -246,11 +242,11 @@ const styles = StyleSheet.create({
         justifyContent: "center",
     },
     primaryCircle: {
-        shadowColor: "#09ADA9",
-        shadowOpacity: 0.45,
-        shadowRadius: 12,
-        shadowOffset: { width: 0, height: 4 },
-        elevation: 6,
+        // shadowColor: "#09ADA9",
+        // shadowOpacity: 0.45,
+        // shadowRadius: 12,
+        // shadowOffset: { width: 0, height: 4 },
+        // elevation: 6,
     },
     outlined: {
         borderWidth: StyleSheet.hairlineWidth,

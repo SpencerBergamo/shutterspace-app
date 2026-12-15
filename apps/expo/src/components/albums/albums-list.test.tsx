@@ -3,13 +3,12 @@ import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { Album } from "@shutterspace/backend/types/Album";
 import { render } from "@testing-library/react-native";
 import { Dimensions } from "react-native";
-import {
-    AlbumsList,
-    COLUMN_GAP,
-    getAlbumGridItemSpacing,
-    HORIZONTAL_PADDING,
-    NUM_COLUMNS,
-} from "./albums-list";
+import { AlbumsList, getAlbumGridItemSpacing, getAlbumGridMetrics } from "./albums-list";
+
+jest.mock("react-native-reanimated", () => {
+    const { View } = require("react-native");
+    return { __esModule: true, default: { View }, ReduceMotion: { System: "system" } };
+});
 
 jest.mock("expo-router", () => {
     const { View } = require("react-native");
@@ -135,60 +134,30 @@ describe("AlbumsList layout", () => {
     ];
 
     it.each([
-        { screenWidth: 390, label: "iPhone 14 width" },
-        { screenWidth: 428, label: "iPhone 14 Pro Max width" },
-        { screenWidth: 768, label: "tablet width" },
-    ])("uses 1:1 tiles with even spacing at $label ($screenWidth px)", async ({ screenWidth }) => {
-        const expectedTileWidth =
-            (screenWidth - HORIZONTAL_PADDING * 2 - COLUMN_GAP) / NUM_COLUMNS;
+        { screenWidth: 390, label: "iPhone 14 width", columns: 2 },
+        { screenWidth: 428, label: "iPhone 14 Pro Max width", columns: 2 },
+        { screenWidth: 768, label: "tablet portrait width", columns: 3 },
+        { screenWidth: 1180, label: "tablet landscape width", columns: 5 },
+    ])("uses 1:1 tiles with even spacing at $label ($screenWidth px)", async ({ screenWidth, columns }) => {
+        const { horizontalPadding, columnGap, columns: computed } = getAlbumGridMetrics(screenWidth, "grid");
+        expect(computed).toBe(columns);
 
         const { getAllByTestId, getByTestId } = await renderAlbumsList(albums, screenWidth);
 
-        const content = getByTestId("albums-list-content");
+        expect(getByTestId("albums-list-content")).toHaveStyle({ paddingHorizontal: horizontalPadding });
+
         const covers = getAllByTestId("album-tile-cover");
-        const gridItems = getAllByTestId("album-grid-item");
-
-        expect(content).toHaveStyle({
-            paddingHorizontal: HORIZONTAL_PADDING,
-        });
-
         expect(covers).toHaveLength(albums.length);
-
         for (const cover of covers) {
-            expect(cover).toHaveStyle({
-                width: "100%",
-                aspectRatio: 1,
-            });
+            expect(cover).toHaveStyle({ width: "100%", aspectRatio: 1 });
         }
 
-        for (const [index, gridItem] of gridItems.entries()) {
-            const { paddingLeft, paddingRight } = getAlbumGridItemSpacing(index);
-
-            expect(gridItem).toHaveStyle({
-                flex: 1,
-                paddingLeft,
-                paddingRight,
-            });
+        for (const [index, gridItem] of getAllByTestId("album-grid-item").entries()) {
+            expect(gridItem).toHaveStyle({ flex: 1, ...getAlbumGridItemSpacing(index, columns, columnGap) });
         }
 
-        const usedWidth =
-            HORIZONTAL_PADDING * 2 +
-            expectedTileWidth * NUM_COLUMNS +
-            COLUMN_GAP * (NUM_COLUMNS - 1);
-
-        expect(usedWidth).toBe(screenWidth);
-    });
-
-    it("distributes the column gap evenly between left and right tiles", () => {
-        expect(getAlbumGridItemSpacing(0)).toEqual({
-            paddingLeft: 0,
-            paddingRight: COLUMN_GAP / 2,
-        });
-
-        expect(getAlbumGridItemSpacing(1)).toEqual({
-            paddingLeft: COLUMN_GAP / 2,
-            paddingRight: 0,
-        });
+        const tileWidth = (screenWidth - horizontalPadding * 2 - columnGap * (columns - 1)) / columns;
+        expect(horizontalPadding * 2 + tileWidth * columns + columnGap * (columns - 1)).toBeCloseTo(screenWidth);
     });
 
     it("keeps equal cover styles across all rendered albums", async () => {
@@ -203,12 +172,9 @@ describe("AlbumsList layout", () => {
 
     it("preserves even spacing after the album order changes (sort)", async () => {
         const sortedByName = [...albums].sort((a, b) => a.title.localeCompare(b.title));
+        const { columnGap, horizontalPadding } = getAlbumGridMetrics(390, "grid");
 
-        const { getAllByTestId, getByTestId, rerender } = await renderAlbumsList(
-            albums,
-            390,
-            "updated",
-        );
+        const { getAllByTestId, getByTestId, rerender } = await renderAlbumsList(albums, 390, "updated");
 
         await rerender(
             <AppThemeProvider>
@@ -216,19 +182,35 @@ describe("AlbumsList layout", () => {
             </AppThemeProvider>,
         );
 
-        const content = getByTestId("albums-list-content");
-        const covers = getAllByTestId("album-tile-cover");
-        const gridItems = getAllByTestId("album-grid-item");
-
-        expect(content).toHaveStyle({ paddingHorizontal: HORIZONTAL_PADDING });
-        expect(covers).toHaveLength(albums.length);
-
-        for (const cover of covers) {
-            expect(cover).toHaveStyle({ width: "100%", aspectRatio: 1 });
+        expect(getByTestId("albums-list-content")).toHaveStyle({ paddingHorizontal: horizontalPadding });
+        expect(getAllByTestId("album-tile-cover")).toHaveLength(albums.length);
+        for (const [index, gridItem] of getAllByTestId("album-grid-item").entries()) {
+            expect(gridItem).toHaveStyle(getAlbumGridItemSpacing(index, 2, columnGap));
         }
+    });
 
-        for (const [index, gridItem] of gridItems.entries()) {
-            expect(gridItem).toHaveStyle(getAlbumGridItemSpacing(index));
+    it("flows list rows into columns on tablets but keeps one column on phones", async () => {
+        setScreenWidth(390);
+        const phone = await render(
+            <AppThemeProvider>
+                <AlbumsList albums={albums} layout="list" />
+            </AppThemeProvider>,
+        );
+        expect(phone.getAllByTestId("album-row")).toHaveLength(4);
+        for (const item of phone.getAllByTestId("album-list-item")) {
+            expect(item).toHaveStyle({ paddingLeft: 0, paddingRight: 0 });
         }
+        await phone.unmount();
+
+        setScreenWidth(1180);
+        const tablet = await render(
+            <AppThemeProvider>
+                <AlbumsList albums={albums} layout="list" />
+            </AppThemeProvider>,
+        );
+        const { columnGap } = getAlbumGridMetrics(1180, "list");
+        const [first, second] = tablet.getAllByTestId("album-list-item");
+        expect(first).toHaveStyle(getAlbumGridItemSpacing(0, 3, columnGap));
+        expect(second).toHaveStyle(getAlbumGridItemSpacing(1, 3, columnGap));
     });
 });

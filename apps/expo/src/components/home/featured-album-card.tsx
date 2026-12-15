@@ -6,7 +6,8 @@ import type { Album } from "@shutterspace/backend/types/Album";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { Link, router } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { isWideLayout } from "@/src/lib/albumGridLayout";
 import { GlassPanel } from "./glass-panel";
 
 interface FeaturedAlbumCardProps {
@@ -18,6 +19,9 @@ interface FeaturedAlbumCardProps {
  * shortcut to shoot straight into it.
  */
 export function FeaturedAlbumCard({ album }: FeaturedAlbumCardProps) {
+    const { width } = useWindowDimensions();
+    // Grows with the screen (a cinematic banner on tablets) but never dominates it.
+    const height = isWideLayout(width) ? Math.min(420, Math.round(width * 0.32)) : 240;
     const readOnly = isAlbumReadOnly(album);
     const href = `/(home)/album/${album._id}`;
 
@@ -33,7 +37,7 @@ export function FeaturedAlbumCard({ album }: FeaturedAlbumCardProps) {
                     testID="featured-album"
                     accessibilityRole="button"
                     accessibilityLabel={`Jump back in: ${album.title}, updated ${formatRelativeTime(album.updatedAt)}`}
-                    style={styles.card}
+                    style={[styles.card, { height }]}
                 >
                     {/* Link's asChild drops function styles, so press feedback lives on an inner view. */}
                     {({ pressed }) => (
