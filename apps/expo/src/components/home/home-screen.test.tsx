@@ -6,6 +6,15 @@ import type { Album } from "@shutterspace/backend/types/Album";
 import { fireEvent, render, screen, within } from "@testing-library/react-native";
 
 const mockPush = jest.fn();
+/** Picks the action sheet option at this index (Recent, A–Z, Newest, Cancel). */
+let mockSheetChoice = 0;
+const mockShowActionSheet = jest.fn(
+    (_options: { options: string[] }, callback: (index?: number) => void) => callback(mockSheetChoice),
+);
+
+jest.mock("@expo/react-native-action-sheet", () => ({
+    useActionSheet: () => ({ showActionSheetWithOptions: mockShowActionSheet }),
+}));
 let mockAlbums: Album[] | undefined = [];
 
 jest.mock("expo-router", () => {
@@ -141,6 +150,7 @@ function visibleTitles() {
 
 beforeEach(() => {
     mockPush.mockClear();
+    mockShowActionSheet.mockClear();
     useHomePreferences.setState({ sortBy: "updated", layout: "grid" });
     mockAlbums = [
         album("a", "Zion Hike", { updatedAt: Date.now() - 2 * HOUR, _creationTime: Date.now() - 10 * HOUR }),
@@ -172,15 +182,30 @@ describe("HomeScreen", () => {
         expect(mockPush).toHaveBeenCalledWith({ pathname: "/(home)/camera", params: { albumId: "c" } });
     });
 
-    it("re-sorts by name and by newest, and remembers the choice", async () => {
+    it("re-sorts from the sort menu and remembers the choice", async () => {
         await renderHome();
+        expect(screen.getByLabelText("Sort: Recently updated")).toBeTruthy();
 
-        await fireEvent.press(screen.getByTestId("sort-name"));
+        mockSheetChoice = 1;
+        await fireEvent.press(screen.getByTestId("sort-menu"));
+        expect(mockShowActionSheet.mock.calls[0][0].options).toEqual([
+            "✓  Recently updated",
+            "Name (A–Z)",
+            "Newest first",
+            "Cancel",
+        ]);
         expect(visibleTitles()).toEqual(["Archive Day", "Beach Weekend", "Wedding", "Zion Hike"]);
         expect(useHomePreferences.getState().sortBy).toBe("name");
+        expect(screen.getByLabelText("Sort: Name (A–Z)")).toBeTruthy();
 
-        await fireEvent.press(screen.getByTestId("sort-created"));
+        mockSheetChoice = 2;
+        await fireEvent.press(screen.getByTestId("sort-menu"));
         expect(visibleTitles()[0]).toBe("Zion Hike");
+
+        // Cancel leaves the order alone.
+        mockSheetChoice = 3;
+        await fireEvent.press(screen.getByTestId("sort-menu"));
+        expect(useHomePreferences.getState().sortBy).toBe("created");
     });
 
     it("switches between grid and list layouts", async () => {
