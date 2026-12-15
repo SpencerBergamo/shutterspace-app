@@ -1,0 +1,146 @@
+.album {
+  --c: var(--teal);
+  padding: 1.1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 1.5rem;
+  box-shadow:
+    0 1px 0 rgba(39, 25, 25, 0.04),
+    0 24px 48px -24px rgba(39, 25, 25, 0.22);
+  rotate: 1.5deg;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.25rem 0.25rem 1rem;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  line-height: 1.1;
+}
+
+.meta {
+  font-size: var(--step--1);
+  color: var(--ink-muted);
+}
+
+.roster {
+  display: flex;
+  list-style: none;
+  padding: 0;
+}
+
+.roster li {
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  margin-left: -0.45rem;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--c);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.teal {
+  --c: var(--teal);
+  --wash: var(--teal-wash);
+}
+
+.orange {
+  --c: var(--orange);
+  --wash: var(--orange-wash);
+}
+
+.magenta {
+  --c: var(--magenta);
+  --wash: var(--magenta-wash);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: clamp(4.5rem, 11vw, 6.5rem);
+  grid-auto-flow: dense;
+  gap: 0.4rem;
+  list-style: none;
+  padding: 0;
+}
+
+.tile {
+  position: relative;
+  border-radius: 0.6rem;
+  overflow: hidden;
+  background: var(--wash);
+  animation: land 520ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.tall {
+  grid-row: span 2;
+}
+
+/* Abstract "photos": a horizon and a light source, tinted per contributor */
+.lake {
+  background:
+    radial-gradient(circle at 70% 30%, #fff 0 9%, transparent 10%),
+    linear-gradient(to bottom, var(--wash) 0 55%, color-mix(in srgb, var(--c) 55%, #fff) 55% 100%);
+}
+
+.sun {
+  background:
+    radial-gradient(circle at 35% 62%, color-mix(in srgb, var(--c) 80%, #fff) 0 18%, transparent 19%),
+    linear-gradient(to bottom, var(--wash) 0 62%, color-mix(in srgb, var(--c) 30%, #fff) 62% 100%);
+}
+
+.hill {
+  background:
+    radial-gradient(ellipse 80% 60% at 30% 100%, color-mix(in srgb, var(--c) 65%, #fff) 0 70%, transparent 71%),
+    radial-gradient(ellipse 70% 50% at 90% 100%, color-mix(in srgb, var(--c) 40%, #fff) 0 70%, transparent 71%),
+    var(--wash);
+}
+
+.night {
+  background:
+    radial-gradient(circle at 75% 28%, var(--wash) 0 10%, transparent 11%),
+    linear-gradient(to bottom, color-mix(in srgb, var(--c) 70%, var(--ink)) 0 70%, color-mix(in srgb, var(--c) 45%, var(--ink)) 70% 100%);
+}
+
+.badge {
+  position: absolute;
+  right: 0.35rem;
+  bottom: 0.35rem;
+  display: grid;
+  place-items: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 50%;
+  background: var(--c);
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 600;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.caption {
+  padding: 0.9rem 0.25rem 0.1rem;
+  font-size: var(--step--1);
+  color: var(--ink-muted);
+}
+
+@keyframes land {
+  from {
+    opacity: 0;
+    transform: translateY(-0.9rem) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

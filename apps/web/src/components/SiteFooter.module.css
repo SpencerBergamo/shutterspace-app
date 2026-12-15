@@ -1,0 +1,73 @@
+.footer {
+  margin-top: auto;
+  padding-block: 4rem 2rem;
+  background: var(--ink);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 0.95rem;
+}
+
+.top {
+  display: grid;
+  gap: 2.5rem;
+  padding-bottom: 2.5rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  color: #fff;
+  text-decoration: none;
+}
+
+.mark {
+  width: 1.9rem;
+  height: auto;
+}
+
+.brand p {
+  max-width: 20rem;
+  margin-top: 0.75rem;
+}
+
+.column h2 {
+  margin-bottom: 0.85rem;
+  font-family: var(--font-body);
+  font-size: var(--step--1);
+  font-weight: 600;
+  color: #fff;
+}
+
+.column ul {
+  list-style: none;
+  padding: 0;
+}
+
+.column li + li {
+  margin-top: 0.5rem;
+}
+
+.column a {
+  text-decoration: none;
+}
+
+.column a:hover {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.bottom {
+  padding-top: 1.5rem;
+  font-size: var(--step--1);
+  color: rgba(255, 255, 255, 0.62);
+}
+
+@media (min-width: 720px) {
+  .top {
+    grid-template-columns: 2fr repeat(3, 1fr);
+  }
+}

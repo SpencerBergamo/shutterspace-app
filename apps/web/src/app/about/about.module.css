@@ -1,0 +1,39 @@
+.body {
+  display: grid;
+  gap: 3rem;
+  padding-bottom: clamp(4rem, 9vw, 6.5rem);
+}
+
+.body :global(.prose) > h2:first-child {
+  margin-top: 0;
+}
+
+.aside {
+  align-self: start;
+  padding: 1.75rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--orange);
+  border-radius: var(--radius);
+}
+
+.aside h2 {
+  font-size: var(--step-2);
+}
+
+.aside p {
+  margin-block: 0.5rem 1.25rem;
+  color: var(--ink-muted);
+}
+
+@media (min-width: 960px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    gap: 5rem;
+  }
+
+  .aside {
+    position: sticky;
+    top: calc(var(--header-height) + 2rem);
+  }
+}
