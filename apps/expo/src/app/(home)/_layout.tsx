@@ -7,6 +7,11 @@ import { DarkTheme, ThemeProvider } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { ActivityIndicator, View } from "react-native";
 
+// Deep links (e.g. /invite/{code}) open with the albums list underneath, so Back lands home.
+export const unstable_settings = {
+    initialRouteName: "index",
+};
+
 export default function HomeLayout() {
     const { colors } = useAppTheme();
     const profile = useQuery(api.profile.getUserProfile);
@@ -32,10 +37,30 @@ export default function HomeLayout() {
                     headerLargeTitleEnabled: true,
                     headerBackButtonDisplayMode: "minimal",
                 }}>
+                    {/* Home draws its own header and floating dock. */}
                     <Stack.Screen name="index" options={{
-                        headerTitle: "Albums",
-                        headerLargeTitleEnabled: true,
+                        headerShown: false,
+                        title: "Albums",
                     }} />
+                    <Stack.Screen
+                        name="add"
+                        options={{
+                            headerShown: false,
+                            presentation: "formSheet",
+                            sheetAllowedDetents: [0.6, 1],
+                            sheetGrabberVisible: true,
+                            sheetCornerRadius: 28,
+                            contentStyle: { backgroundColor: colors.background },
+                        }}
+                    />
+                    <Stack.Screen
+                        name="invite/[code]"
+                        options={{
+                            headerShown: false,
+                            presentation: "fullScreenModal",
+                            animation: "slide_from_bottom",
+                        }}
+                    />
                     <Stack.Screen
                         name="camera"
                         options={{

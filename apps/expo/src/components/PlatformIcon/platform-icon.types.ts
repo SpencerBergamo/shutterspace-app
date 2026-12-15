@@ -37,6 +37,13 @@ import {
   XCircle,
   Zap,
   ZapOff,
+  Archive,
+  ArrowUpDown,
+  ClipboardPaste,
+  ImagePlus,
+  Link,
+  List,
+  Ticket,
   type LucideIcon,
 } from "lucide-react-native";
 import type { SFSymbol } from "sf-symbols-typescript";
@@ -79,7 +86,16 @@ export type PlatformIconName =
   | "more"
   | "filter"
   | "checkmark"
-  | "compose";
+  | "compose"
+  | "list"
+  | "link"
+  | "paste"
+  | "ticket"
+  | "albumAdd"
+  | "magnifier"
+  | "cameraFill"
+  | "sort"
+  | "archive";
 
 
 export interface PlatformIconProps {
@@ -127,6 +143,15 @@ export const iosIconMap: Record<PlatformIconName, SFSymbol> = {
   filter: "line.3.horizontal.decrease",
   checkmark: "checkmark",
   compose: "square.and.pencil",
+  list: "list.bullet",
+  link: "link",
+  paste: "doc.on.clipboard",
+  ticket: "ticket",
+  albumAdd: "rectangle.stack.badge.plus",
+  magnifier: "magnifyingglass",
+  cameraFill: "camera.fill",
+  sort: "arrow.up.arrow.down",
+  archive: "archivebox",
 };
 
 export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
@@ -168,4 +193,13 @@ export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
   filter: ListFilter,
   checkmark: Check,
   compose: SquarePen,
+  list: List,
+  link: Link,
+  paste: ClipboardPaste,
+  ticket: Ticket,
+  albumAdd: ImagePlus,
+  magnifier: Search,
+  cameraFill: Camera,
+  sort: ArrowUpDown,
+  archive: Archive,
 };

@@ -1,12 +1,16 @@
+import type { AlbumSortOption } from "@/src/lib/albumSort";
+import type { AlbumLayout } from "@/src/store/useHomePreferences";
 import { FlashList } from "@shopify/flash-list";
 import { Album } from "@shutterspace/backend/types/Album";
-import { useCallback, type ReactElement } from "react";
+import { useCallback, type ComponentProps, type ReactElement } from "react";
 import { View, type StyleProp, type ViewStyle } from "react-native";
 import AlbumListCard from "./album-list-card";
+import AlbumRow from "./album-row";
 
 export const HORIZONTAL_PADDING = 16;
 export const COLUMN_GAP = 12;
 export const NUM_COLUMNS = 2;
+const ROW_GAP = 8;
 
 /** Half the column gap applied as padding on each side of the inter-column gap. */
 export function getAlbumGridItemSpacing(index: number) {
@@ -20,25 +24,57 @@ export function getAlbumGridItemSpacing(index: number) {
     };
 }
 
+type FlashListProps = ComponentProps<typeof FlashList<Album>>;
+
 interface AlbumsListProps {
     albums: Album[] | undefined;
     onEndReached?: () => void;
     ListEmptyComponent?: () => ReactElement;
+    ListHeaderComponent?: FlashListProps["ListHeaderComponent"];
     style?: StyleProp<ViewStyle>;
     /** Remount the list when this changes (e.g. sort) so FlashList recalculates column layout. */
     layoutKey?: string;
+    layout?: AlbumLayout;
+    sortBy?: AlbumSortOption;
+    /** Extra space under the last album, e.g. to clear a floating toolbar. */
+    bottomInset?: number;
+    /**
+     * Space above the first row for a screen without a native header. When set,
+     * iOS stops adding safe-area insets itself so both platforms match.
+     */
+    topInset?: number;
+    onScroll?: FlashListProps["onScroll"];
+    keyboardDismissMode?: FlashListProps["keyboardDismissMode"];
 }
 
 export function AlbumsList({
     albums,
     onEndReached,
     ListEmptyComponent,
+    ListHeaderComponent,
     style,
     layoutKey,
+    layout = "grid",
+    sortBy,
+    bottomInset = 32,
+    topInset,
+    onScroll,
+    keyboardDismissMode,
 }: AlbumsListProps) {
-    const renderItem = useCallback(({ item, index }: { item: Album; index: number }) => {
-        const { paddingLeft, paddingRight } = getAlbumGridItemSpacing(index);
+    const isGrid = layout === "grid";
 
+    const renderItem = useCallback(({ item, index }: { item: Album; index: number }) => {
+        const href = `/(home)/album/${item._id}`;
+
+        if (!isGrid) {
+            return (
+                <View style={{ paddingBottom: ROW_GAP }}>
+                    <AlbumRow album={item} href={href} sortBy={sortBy} />
+                </View>
+            );
+        }
+
+        const { paddingLeft, paddingRight } = getAlbumGridItemSpacing(index);
         return (
             <View
                 testID="album-grid-item"
@@ -46,35 +82,38 @@ export function AlbumsList({
                     flex: 1,
                     paddingLeft,
                     paddingRight,
-                    paddingBottom: COLUMN_GAP,
+                    paddingBottom: COLUMN_GAP + 8,
                 }}
             >
-                <AlbumListCard
-                    album={item}
-                    href={`/(home)/album/${item._id}`}
-                />
+                <AlbumListCard album={item} href={href} sortBy={sortBy} />
             </View>
         );
-    }, []);
+    }, [isGrid, sortBy]);
 
     return (
         <FlashList
-            key={layoutKey}
+            key={`${layout}-${layoutKey ?? ""}`}
             style={{ flex: 1, ...(style as ViewStyle) }}
             data={albums}
-            numColumns={NUM_COLUMNS}
+            numColumns={isGrid ? NUM_COLUMNS : 1}
             keyExtractor={(item) => item._id}
-            contentInsetAdjustmentBehavior="automatic"
+            contentInsetAdjustmentBehavior={topInset === undefined ? "automatic" : "never"}
             contentContainerStyle={{
                 paddingHorizontal: HORIZONTAL_PADDING,
-                paddingBottom: 32,
+                paddingTop: topInset,
+                paddingBottom: bottomInset,
                 flexGrow: 1,
             }}
             renderItem={renderItem}
+            ListHeaderComponent={ListHeaderComponent}
             ListEmptyComponent={ListEmptyComponent}
             onEndReached={onEndReached}
             onEndReachedThreshold={0.5}
-            extraData={layoutKey}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+            keyboardDismissMode={keyboardDismissMode}
+            keyboardShouldPersistTaps="handled"
+            extraData={`${layoutKey}-${sortBy}`}
         />
     );
 }

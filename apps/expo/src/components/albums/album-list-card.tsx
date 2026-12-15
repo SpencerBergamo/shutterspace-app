@@ -1,24 +1,72 @@
+import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import useAlbumCover from "@/src/hooks/media/use-album-cover";
+import { isAlbumReadOnly, type AlbumSortOption } from "@/src/lib/albumSort";
 import { rememberAlbum } from "@/src/lib/albumSnapshotCache";
-import { formatAlbumDate } from "@/src/utils/formatters";
+import { formatAlbumDate, formatRelativeTime } from "@/src/utils/formatters";
 import { Album } from "@shutterspace/backend/types/Album";
 import { Image } from "expo-image";
 import { Link } from "expo-router";
 import { memo, useEffect } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
 interface AlbumListCardProps {
     album: Album;
     href: string;
+    /** Picks the date shown under the title: creation date when sorted by newest, else last activity. */
+    sortBy?: AlbumSortOption;
 }
 
-function AlbumListCard({ album, href }: AlbumListCardProps) {
-    const { colors } = useAppTheme();
+/** Caption under an album's title, matched to how the list is sorted. */
+export function albumMetaText(album: Pick<Album, "_creationTime" | "updatedAt">, sortBy?: AlbumSortOption): string {
+    if (sortBy === "created") return `Created ${formatAlbumDate(album._creationTime)}`;
+    return `Updated ${formatRelativeTime(album.updatedAt)}`;
+}
+
+/** Cover image (or placeholder) for an album, filling its parent. */
+export function AlbumCoverImage({ album, iconSize = 40 }: { album: Album; iconSize?: number }) {
+    const { colors, isDark } = useAppTheme();
     const { requesting, coverUrl, cacheKey } = useAlbumCover(album._id, {
         cover: album.cover,
         publicCoverKey: album.publicCoverKey,
     });
+
+    if (coverUrl && cacheKey) {
+        return (
+            <Image
+                source={{ uri: coverUrl, cacheKey }}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={150}
+                accessibilityIgnoresInvertColors
+            />
+        );
+    }
+
+    return (
+        <View style={[StyleSheet.absoluteFill, styles.placeholder, { backgroundColor: isDark ? "#22282B" : "#E6ECEC" }]}>
+            {requesting ? (
+                <ActivityIndicator size="small" color={colors.caption} />
+            ) : (
+                <PlatformIcon name="gallery" size={iconSize} color={colors.caption} />
+            )}
+        </View>
+    );
+}
+
+export function ArchivedBadge() {
+    return (
+        <View style={styles.badge}>
+            <PlatformIcon name="archive" size={11} color="#FFFFFF" />
+            <Text style={styles.badgeText}>Archived</Text>
+        </View>
+    );
+}
+
+function AlbumListCard({ album, href, sortBy }: AlbumListCardProps) {
+    const { colors } = useAppTheme();
+    const readOnly = isAlbumReadOnly(album);
 
     useEffect(() => {
         rememberAlbum(album);
@@ -26,66 +74,92 @@ function AlbumListCard({ album, href }: AlbumListCardProps) {
 
     return (
         <Link href={href} asChild>
-            <Pressable style={{ width: "100%", gap: 8 }}>
+            <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${album.title}${readOnly ? ", archived" : ""}. ${albumMetaText(album, sortBy)}`}
+                style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+            >
                 <View
                     testID="album-tile-cover"
                     style={{
-                        borderRadius: 16,
+                        borderRadius: 20,
                         borderCurve: "continuous",
-                        backgroundColor: "#DEDEDE",
                         overflow: "hidden",
                         width: "100%",
                         aspectRatio: 1,
-                        justifyContent: "center",
-                        alignItems: "center",
+                        backgroundColor: colors.grey2,
                     }}
                 >
                     <Link.AppleZoom>
-                        {coverUrl && cacheKey ? (
-                            <Image
-                                source={{ uri: coverUrl, cacheKey }}
-                                style={{
-                                    width: "100%",
-                                    height: "100%",
-                                    backgroundColor: "#DEDEDE",
-                                }}
-                                contentFit="cover"
-                                cachePolicy="memory-disk"
-                                transition={0}
-                            />
-                        ) : requesting ? (
-                            <ActivityIndicator size="small" color="grey" />
-                        ) : (
-                            <Image
-                                source="sf:photo"
-                                style={{ width: 48, height: 48 }}
-                                tintColor="#777777"
-                            />
-                        )}
+                        <View style={StyleSheet.absoluteFill}>
+                            <AlbumCoverImage album={album} />
+                        </View>
                     </Link.AppleZoom>
+                    {readOnly ? (
+                        <View style={styles.badgeSlot}>
+                            <ArchivedBadge />
+                        </View>
+                    ) : null}
                 </View>
 
-                <Text
-                    selectable
-                    numberOfLines={2}
-                    style={{
-                        fontSize: 16,
-                        fontWeight: "600",
-                        color: colors.text,
-                    }}
-                >
-                    {album.title}
-                </Text>
-
-                <Text
-                    selectable
-                    style={{ fontSize: 12, color: colors.caption }}
-                >
-                    {formatAlbumDate(album._creationTime)}
-                </Text>
+                <View style={styles.text}>
+                    <Text numberOfLines={1} style={[styles.title, { color: colors.text }]}>
+                        {album.title}
+                    </Text>
+                    <Text numberOfLines={1} style={[styles.meta, { color: colors.caption }]}>
+                        {albumMetaText(album, sortBy)}
+                    </Text>
+                </View>
             </Pressable>
         </Link>
     );
 }
 
 export default memo(AlbumListCard);
+
+const styles = StyleSheet.create({
+    card: {
+        width: "100%",
+        gap: 8,
+    },
+    pressed: {
+        opacity: 0.8,
+        transform: [{ scale: 0.98 }],
+    },
+    placeholder: {
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    text: {
+        gap: 2,
+        paddingHorizontal: 2,
+    },
+    title: {
+        fontSize: 16,
+        fontWeight: "600",
+        letterSpacing: -0.2,
+    },
+    meta: {
+        fontSize: 13,
+        fontVariant: ["tabular-nums"],
+    },
+    badgeSlot: {
+        position: "absolute",
+        top: 10,
+        left: 10,
+    },
+    badge: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 999,
+        backgroundColor: "rgba(0,0,0,0.55)",
+    },
+    badgeText: {
+        color: "#FFFFFF",
+        fontSize: 11,
+        fontWeight: "600",
+    },
+});

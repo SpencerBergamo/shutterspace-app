@@ -11,6 +11,30 @@ export function formatAlbumDate(creationTime: number): string {
     return date.toLocaleDateString('en-US', options);
 }
 
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/**
+ * Compact "time ago" for album activity: "Just now", "5m ago", "3h ago",
+ * "Yesterday", "4d ago", then a calendar date once it's over a week old.
+ */
+export function formatRelativeTime(timestamp: number, now: number = Date.now()): string {
+    const elapsed = Math.max(0, now - timestamp);
+
+    if (elapsed < MINUTE) return "Just now";
+    if (elapsed < HOUR) return `${Math.floor(elapsed / MINUTE)}m ago`;
+    if (elapsed < DAY) return `${Math.floor(elapsed / HOUR)}h ago`;
+
+    const startOfToday = new Date(now);
+    startOfToday.setHours(0, 0, 0, 0);
+    const daysAgo = Math.ceil((startOfToday.getTime() - timestamp) / DAY);
+
+    if (daysAgo <= 1) return "Yesterday";
+    if (daysAgo < 7) return `${daysAgo}d ago`;
+    return formatAlbumDate(timestamp);
+}
+
 export function formatVideoDuration(ms: number): string {
     const seconds = Math.floor(ms / 1000);
     const mins = Math.floor(seconds / 60);

@@ -45,7 +45,7 @@ export default function Avatar({
 
     return (
         <TouchableOpacity onPress={handlePress} onLongPress={onLongPress} style={[styles.container, containerStyle]}>
-            {avatarUrl || !imageError ? (
+            {avatarUrl && !imageError ? (
                 <Image
                     key={avatarUrl}
                     source={{ uri: avatarUrl }}
@@ -57,7 +57,7 @@ export default function Avatar({
                     }}
                 />
             ) : (
-                <Text style={styles.initial}>{nickname.charAt(0)}</Text>
+                <Text style={[styles.initial, { color: colors.text }]}>{nickname.charAt(0).toUpperCase()}</Text>
             )}
         </TouchableOpacity>
     );
