@@ -1,0 +1,205 @@
+import { act, fireEvent, render } from "@testing-library/react-native";
+import { ViewerItem } from "./viewer-item";
+
+// ---- Mocks -----------------------------------------------------------------
+
+const mockRequestVideo = jest.fn<Promise<string | undefined>, []>();
+jest.mock("@/src/hooks/media/use-media-delivery", () => ({
+    __esModule: true,
+    default: () => ({
+        thumbnail: "https://cdn/poster.jpg",
+        imageCacheKey: "m1:full",
+        requesting: false,
+        requestingVideo: false,
+        requestVideo: mockRequestVideo,
+        handleImageError: jest.fn(),
+    }),
+}));
+
+const mockInvalidate = jest.fn(async () => undefined);
+let mockExpiresAt: number | undefined;
+jest.mock("@/src/lib/mediaDeliveryCache", () => ({
+    invalidateDeliveryEntry: (...args: unknown[]) => mockInvalidate(...(args as [])),
+    peekDeliveryEntry: () => (mockExpiresAt === undefined ? undefined : { url: "u", expiresAt: mockExpiresAt }),
+    videoPlaybackKey: (id: string) => `video:${id}`,
+}));
+
+const mockPlayer = {
+    loop: true,
+    play: jest.fn(),
+    pause: jest.fn(),
+    replaceAsync: jest.fn(async (_source: { uri: string }) => undefined),
+};
+jest.mock("expo-video", () => ({
+    useVideoPlayer: (_source: unknown, setup?: (p: typeof mockPlayer) => void) => {
+        setup?.(mockPlayer);
+        return mockPlayer;
+    },
+    VideoView: () => null,
+}));
+
+type StatusListener = (event: { status: string; error?: { message: string } }) => void;
+let mockStatusListener: StatusListener | undefined;
+jest.mock("expo", () => ({
+    useEventListener: (_player: unknown, event: string, listener: StatusListener) => {
+        if (event === "statusChange") mockStatusListener = listener;
+    },
+}));
+
+jest.mock("expo-image", () => ({ Image: () => null }));
+
+jest.mock("react-native-gesture-handler", () => {
+    const chain: Record<string, unknown> = new Proxy({}, { get: () => () => chain });
+    return {
+        Gesture: new Proxy({}, { get: () => () => chain }),
+        GestureDetector: ({ children }: { children: React.ReactNode }) => children,
+    };
+});
+
+jest.mock("react-native-reanimated", () => {
+    const { View } = jest.requireActual("react-native");
+    return {
+        __esModule: true,
+        default: { View },
+        useSharedValue: (initial: number) => {
+            let v = initial;
+            return { get: () => v, set: (n: number) => { v = n; }, value: initial };
+        },
+        useAnimatedStyle: () => ({}),
+        withTiming: (v: number) => v,
+        runOnJS: (fn: unknown) => fn,
+    };
+});
+
+// ---- Helpers ---------------------------------------------------------------
+
+const video = {
+    _id: "m1",
+    albumId: "a1",
+    identifier: { type: "video", videoUid: "uid1" },
+    status: "ready",
+} as never;
+
+function deferred<T>() {
+    let resolve!: (v: T) => void;
+    const promise = new Promise<T>((r) => (resolve = r));
+    return { promise, resolve };
+}
+
+async function flush() {
+    await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+    });
+}
+
+async function emitStatus(event: Parameters<StatusListener>[0]) {
+    await act(async () => mockStatusListener?.(event));
+}
+
+beforeEach(() => {
+    jest.clearAllMocks();
+    mockStatusListener = undefined;
+    mockExpiresAt = undefined;
+    mockRequestVideo.mockResolvedValue("https://stream/manifest/video.m3u8");
+    jest.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => (console.error as jest.Mock).mockRestore());
+
+// ---- Tests -----------------------------------------------------------------
+
+describe("ViewerItem video playback", () => {
+    it("loads nothing until the user taps play (no Stream minutes on scroll)", async () => {
+        await render(<ViewerItem media={video} isViewable width={300} height={600} />);
+        await flush();
+
+        expect(mockRequestVideo).not.toHaveBeenCalled();
+        expect(mockPlayer.replaceAsync).not.toHaveBeenCalled();
+        expect(mockPlayer.play).not.toHaveBeenCalled();
+    });
+
+    it("tap requests the signed HLS URL, loads it and plays", async () => {
+        const screen = await render(<ViewerItem media={video} isViewable width={300} height={600} />);
+
+        await fireEvent.press(screen.getByTestId("viewer-play"));
+        await flush();
+
+        expect(mockRequestVideo).toHaveBeenCalledTimes(1);
+        expect(mockPlayer.replaceAsync).toHaveBeenCalledWith({ uri: "https://stream/manifest/video.m3u8" });
+        expect(mockPlayer.play).toHaveBeenCalledTimes(1);
+    });
+
+    it("pauses when swiped away", async () => {
+        const screen = await render(<ViewerItem media={video} isViewable width={300} height={600} />);
+        await fireEvent.press(screen.getByTestId("viewer-play"));
+        await flush();
+        mockPlayer.pause.mockClear();
+
+        await screen.rerender(<ViewerItem media={video} isViewable={false} width={300} height={600} />);
+
+        expect(mockPlayer.pause).toHaveBeenCalled();
+    });
+
+    it("doesn't start playing if swiped away while the URL is still loading", async () => {
+        const pending = deferred<string | undefined>();
+        mockRequestVideo.mockReturnValueOnce(pending.promise);
+        const screen = await render(<ViewerItem media={video} isViewable width={300} height={600} />);
+
+        await fireEvent.press(screen.getByTestId("viewer-play"));
+        await screen.rerender(<ViewerItem media={video} isViewable={false} width={300} height={600} />);
+        pending.resolve("https://stream/manifest/video.m3u8");
+        await flush();
+
+        expect(mockPlayer.play).not.toHaveBeenCalled();
+    });
+
+    it("on an expired signature, drops the cached URL, fetches a new one and retries once", async () => {
+        mockRequestVideo
+            .mockResolvedValueOnce("https://stream/old.m3u8")
+            .mockResolvedValueOnce("https://stream/new.m3u8");
+        const screen = await render(<ViewerItem media={video} isViewable width={300} height={600} />);
+        await fireEvent.press(screen.getByTestId("viewer-play"));
+        await flush();
+
+        await emitStatus({ status: "error", error: { message: "Response code: 403" } });
+        await flush();
+
+        expect(mockInvalidate).toHaveBeenCalledWith("video:m1", "video_playback");
+        expect(mockRequestVideo).toHaveBeenCalledTimes(2);
+        expect(mockPlayer.replaceAsync).toHaveBeenLastCalledWith({ uri: "https://stream/new.m3u8" });
+        expect(mockPlayer.play).toHaveBeenCalledTimes(2);
+
+        // A second failure gives up and shows the play button again (no loop).
+        await emitStatus({ status: "error", error: { message: "Response code: 403" } });
+        await flush();
+        expect(mockRequestVideo).toHaveBeenCalledTimes(2);
+        expect(screen.getByTestId("viewer-play")).toBeTruthy();
+    });
+
+    it("retries when the cached URL has expired even if the error text isn't an auth error", async () => {
+        mockExpiresAt = Date.now() - 1000;
+        const screen = await render(<ViewerItem media={video} isViewable width={300} height={600} />);
+        await fireEvent.press(screen.getByTestId("viewer-play"));
+        await flush();
+
+        await emitStatus({ status: "error", error: { message: "The operation could not be completed" } });
+        await flush();
+
+        expect(mockRequestVideo).toHaveBeenCalledTimes(2);
+    });
+
+    it("doesn't retry other playback errors", async () => {
+        mockExpiresAt = Date.now() + 60 * 60_000;
+        const screen = await render(<ViewerItem media={video} isViewable width={300} height={600} />);
+        await fireEvent.press(screen.getByTestId("viewer-play"));
+        await flush();
+
+        await emitStatus({ status: "error", error: { message: "Decoder failed" } });
+        await flush();
+
+        expect(mockInvalidate).not.toHaveBeenCalled();
+        expect(mockRequestVideo).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId("viewer-play")).toBeTruthy();
+    });
+});

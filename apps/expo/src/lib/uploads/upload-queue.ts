@@ -464,7 +464,7 @@ async function uploadThumbnail(
 
   // The cache dir can be purged between attempts (or across an app restart).
   if (!thumb.uri || !thumb.size || !new File(thumb.uri).exists) {
-    const generated = await generateThumbnail(asset.uri, asset.width, asset.height);
+    const generated = await generateThumbnail(asset.uri);
     // New bytes: any earlier signed URL was for a different Content-Length.
     save({ attempts: thumb.attempts, uri: generated.uri, size: generated.size });
   }
