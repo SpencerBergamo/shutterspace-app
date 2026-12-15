@@ -1,54 +1,13 @@
 import { ConvexError, v } from "convex/values";
 import { MemberRole, Membership } from "../types/Album";
-import { api } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
-import { internalMutation, MutationCtx, mutation, query, QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
 import { albumAllowsEdits } from "./lib/albumLifecycle";
+import { deriveEffectiveRole, getMembershipRole, requireProfile } from "./lib/auth";
 
 
-// --------------------
-// ADR-0001 helpers
-// --------------------
-
-/**
- * Load the authenticated caller's profile directly from the DB. Avoids
- * `ctx.runQuery(api.profile...)` so helper modules don't create a circular
- * dependency on the generated `api` types.
- */
-export async function getCurrentProfile(ctx: QueryCtx | MutationCtx) {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) return null;
-
-    return await ctx.db.query('profiles')
-        .withIndex('by_firebase_uid', q => q.eq('firebaseUID', identity.user_id as string))
-        .first();
-}
-
-/**
- * Derive a profile's effective role in an album (ADR-0001).
- *
- * The Host is the single owner, stored only as `albums.hostId` (no `albumMembers`
- * row), so Host status is derived here. `pending` memberships do not grant access
- * and resolve to `not-a-member`. Returns the persisted role (`member`/`moderator`)
- * for active members.
- */
-export async function deriveEffectiveRole(
-    ctx: QueryCtx | MutationCtx,
-    albumId: Id<'albums'>,
-    profileId: Id<'profiles'>,
-): Promise<MemberRole> {
-    const album = await ctx.db.get(albumId);
-    if (!album) return 'not-a-member';
-    if (album.hostId === profileId) return 'host';
-
-    const membership = await ctx.db.query('albumMembers')
-        .withIndex('by_album_profileId', q => q.eq('albumId', albumId)
-            .eq('profileId', profileId))
-        .first();
-
-    if (!membership || membership.status !== 'active') return 'not-a-member';
-    return membership.role;
-}
+// ADR-0001 helpers now live in lib/auth.ts; re-exported for existing importers.
+export { deriveEffectiveRole, getCurrentProfile } from "./lib/auth";
 
 
 // --------------------
@@ -57,10 +16,7 @@ export async function deriveEffectiveRole(
 export const queryMembership = query({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }): Promise<MemberRole> => {
-        const profile = await ctx.runQuery(api.profile.getUserProfile);
-        if (!profile) throw new ConvexError("User Not Found");
-
-        return await deriveEffectiveRole(ctx, albumId, profile._id);
+        return await getMembershipRole(ctx, albumId);
     }
 });
 
@@ -82,7 +38,7 @@ export const addNewMember = mutation({
         const album = await ctx.db.get(albumId);
         if (!album) throw new ConvexError("Album not found");
 
-        const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId });
+        const membership = await getMembershipRole(ctx, albumId);
         if (!album.openInvites && membership !== 'host' && membership !== 'moderator') throw new ConvexError("Not authorized");
 
 
@@ -99,8 +55,7 @@ export const addMembers = mutation({
         if (!album) throw new ConvexError('Album not found');
         if (!albumAllowsEdits(album)) throw new ConvexError('Album is read-only');
 
-        const profile = await ctx.runQuery(api.profile.getUserProfile);
-        if (!profile) throw new ConvexError('No User Found');
+        const profile = await requireProfile(ctx, 'No User Found');
 
         // ADR-0001: Host is derived from hostId. Host/Moderator may always add;
         // ordinary members only when the album allows open invites.
@@ -140,17 +95,14 @@ export const getMembership = query({
     args: {
         albumId: v.id("albums"),
     }, handler: async (ctx, { albumId }): Promise<MemberRole> => {
-        const profile = await ctx.runQuery(api.profile.getUserProfile);
-        if (!profile) throw new ConvexError("User Not Found");
-
-        return await deriveEffectiveRole(ctx, albumId, profile._id);
+        return await getMembershipRole(ctx, albumId);
     }
 })
 
 export const getMemberships = query({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }): Promise<Membership[]> => {
-        const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId });
+        const membership = await getMembershipRole(ctx, albumId);
         if (!membership || membership === 'not-a-member') throw new Error('You are not a member of this album');
 
         return await ctx.db.query('albumMembers')

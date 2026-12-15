@@ -1,19 +1,35 @@
-import { paginationOptsValidator, PaginationResult } from "convex/server";
+import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { Album } from "../types/Album";
 import { api, internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
-import { action, internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { action, internalAction, internalMutation, internalQuery, mutation, query, QueryCtx } from "./_generated/server";
 import {
     albumAllowsEdits,
     albumAllowsUploads,
     albumIsVisible,
     defaultExpiresAt,
+    getEffectiveStatus,
     PURGE_DELAY_MS,
     rescheduleArchiveJob,
     statusAfterRestore,
 } from "./lib/albumLifecycle";
-import { adjustStorageUsed } from "./lib/storage";
+import { getCurrentProfile, getMembershipRole } from "./lib/auth";
+import {
+    albumCoverValidator,
+    coverFromMedia,
+    CUSTOM_COVER_IMAGE_ID,
+    galleryObjectKeysForMedia,
+    isCustomCoverObject,
+    patchCoverFromLatestReady,
+} from "./lib/albumCover";
+import { adjustStorageUsed, mediaStorageBytes } from "./lib/storage";
+import {
+    isValidPublicCoverKey,
+    selectPublicCoverSource,
+    shouldApplyPublicCover,
+} from "./lib/publicCover";
+import { syncPublicCover } from "./lib/publicCoverSync";
 
 const dateRangeArgs = v.object({
     start: v.number(),
@@ -28,6 +44,88 @@ const locationArgs = v.object({
     address: v.optional(v.string()),
 });
 
+const albumDocValidator = v.object({
+    _id: v.id('albums'),
+    _creationTime: v.number(),
+    hostId: v.id('profiles'),
+    title: v.string(),
+    description: v.optional(v.string()),
+    // Legacy — until dropAlbumThumbnails
+    thumbnail: v.optional(v.id('media')),
+    cover: v.optional(albumCoverValidator),
+    publicCoverKey: v.optional(v.string()),
+    publicCoverRevision: v.optional(v.number()),
+    isDynamicThumbnail: v.boolean(),
+    openInvites: v.boolean(),
+    dateRange: v.optional(v.union(
+        v.object({
+            start: v.string(),
+            end: v.optional(v.string()),
+        }),
+        v.object({
+            start: v.number(),
+            end: v.optional(v.number()),
+            timezone: v.string(),
+        }),
+    )),
+    startsAt: v.optional(v.number()),
+    location: v.optional(v.object({
+        lat: v.number(),
+        lng: v.number(),
+        name: v.optional(v.string()),
+        address: v.optional(v.string()),
+    })),
+    // Optional until backfillAlbumLifecycleAndTimes
+    status: v.optional(v.union(
+        v.literal('active'),
+        v.literal('archived'),
+        v.literal('trashed'),
+    )),
+    // Legacy — until dropLegacyAlbumLifecycleFields
+    isDeleted: v.optional(v.boolean()),
+    updatedAt: v.number(),
+    expiresAt: v.optional(v.number()),
+    scheduledArchiveId: v.optional(v.id('_scheduled_functions')),
+    deletionScheduledAt: v.optional(v.number()),
+    scheduledDeletionId: v.optional(v.id('_scheduled_functions')),
+});
+
+const albumPaginationResultValidator = v.object({
+    page: v.array(albumDocValidator),
+    isDone: v.boolean(),
+    continueCursor: v.string(),
+});
+
+async function getAccessibleAlbumsForProfile(
+    ctx: QueryCtx,
+    profileId: Id<'profiles'>,
+): Promise<Doc<'albums'>[]> {
+    const memberships = await ctx.db
+        .query('albumMembers')
+        .withIndex('by_profileId', q => q.eq('profileId', profileId))
+        .collect();
+
+    const memberAlbums = await Promise.all(
+        memberships
+            .filter(m => m.status === 'active')
+            .map(m => ctx.db.get(m.albumId)),
+    );
+
+    const hosted = await ctx.db
+        .query('albums')
+        .withIndex('by_hostId', q => q.eq('hostId', profileId))
+        .collect();
+
+    const byId = new Map<string, Doc<'albums'>>();
+    for (const album of [...hosted, ...memberAlbums]) {
+        if (album && albumIsVisible(album)) {
+            byId.set(album._id, album);
+        }
+    }
+
+    return [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
 
 // --------------------
 // Dec 23 2025 - March 2 2026
@@ -35,7 +133,7 @@ const locationArgs = v.object({
 export const queryAlbum = query({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }) => {
-        const membership = await ctx.runQuery(api.albumMembers.queryMembership, { albumId });
+        const membership = await getMembershipRole(ctx, albumId);
         if (!membership || membership === 'not-a-member') return null;
 
         const album = await ctx.db.get(albumId);
@@ -49,55 +147,34 @@ export const queryAlbum = query({
 export const queryUserAlbums = query({
     args: {
         paginationOpts: paginationOptsValidator,
-    }, handler: async (ctx, { paginationOpts }): Promise<PaginationResult<Album>> => {
-        const profile = await ctx.runQuery(api.profile.getProfile);
+    },
+    returns: albumPaginationResultValidator,
+    handler: async (ctx, { paginationOpts }) => {
+        const profile = await getCurrentProfile(ctx);
         if (!profile) throw new ConvexError('No User Found');
 
-        // Active memberships, paginated. The Host has no membership row (ADR-0001),
-        // so host-owned albums are unioned in separately below.
-        const memberships = await ctx.db.query('albumMembers')
-            .withIndex('by_profileId', q => q.eq('profileId', profile._id))
-            .order('desc')
-            .paginate(paginationOpts);
-
-        const memberAlbums = (await Promise.all(memberships.page
-            .filter(m => m.status === 'active')
-            .map(m => ctx.db.get(m.albumId))))
-            .filter((album): album is Album => album !== null && album.status !== 'trashed');
-
-        // Host albums are a small bounded set; inject them on the first page only.
-        let hostAlbums: Album[] = [];
-        if (paginationOpts.cursor === null) {
-            const hosted = await ctx.db.query('albums')
-                .withIndex('by_hostId', q => q.eq('hostId', profile._id))
-                .order('desc')
-                .collect();
-            hostAlbums = hosted.filter((album): album is Album => album.status !== 'trashed');
-        }
-
-        // Merge unique (host albums first), preserving the membership cursor.
-        const seen = new Set<string>();
-        const page: Album[] = [];
-        for (const album of [...hostAlbums, ...memberAlbums]) {
-            if (seen.has(album._id)) continue;
-            seen.add(album._id);
-            page.push(album);
-        }
+        const allAlbums = await getAccessibleAlbumsForProfile(ctx, profile._id);
+        const offset = paginationOpts.cursor ? parseInt(paginationOpts.cursor, 10) : 0;
+        const page = allAlbums.slice(offset, offset + paginationOpts.numItems);
+        const nextOffset = offset + paginationOpts.numItems;
+        const isDone = nextOffset >= allAlbums.length;
 
         return {
-            ...memberships,
             page,
-        }
-    }
+            isDone,
+            continueCursor: isDone ? '' : String(nextOffset),
+        };
+    },
 })
 
 export const createNewAlbum = mutation({
     args: {
         title: v.string(),
         description: v.optional(v.string()),
+        openInvites: v.boolean(),
         members: v.optional(v.array(v.id('profiles'))),
-    }, handler: async (ctx, { title, description, members }): Promise<Id<'albums'>> => {
-        const profile = await ctx.runQuery(api.profile.getProfile);
+    }, handler: async (ctx, { title, description, openInvites, members }): Promise<Id<'albums'>> => {
+        const profile = await getCurrentProfile(ctx);
         if (!profile) throw new ConvexError('No User Found');
 
         const albumId = await ctx.db.insert('albums', {
@@ -105,9 +182,11 @@ export const createNewAlbum = mutation({
             title,
             description,
             isDynamicThumbnail: true,
-            openInvites: true,
+            openInvites,
             updatedAt: Date.now(),
             status: 'active',
+            // Dual-write for older clients still reading `isDeleted`.
+            isDeleted: false,
         });
 
         // ADR-0001: the Host has NO albumMembers row — ownership lives solely in
@@ -147,34 +226,13 @@ export const createAlbumInviteCode = action({
 // OLD
 // --------------------
 export const getUserAlbums = query({
-    args: {}, handler: async (ctx): Promise<Album[]> => {
-        const profile = await ctx.runQuery(api.profile.getProfile);
+    args: {},
+    returns: v.array(albumDocValidator),
+    handler: async (ctx): Promise<Album[]> => {
+        const profile = await getCurrentProfile(ctx);
         if (!profile) throw new ConvexError('User not found');
 
-        // get active memberships the user has
-        const memberships = await ctx.db
-            .query('albumMembers')
-            .withIndex('by_profileId', q => q.eq('profileId', profile._id))
-            .collect();
-
-        const docs = await Promise.all(
-            memberships
-                .filter(m => m.status === 'active')
-                .map((m) => ctx.db.get(m.albumId))
-        );
-
-        // ADR-0001: include host-owned albums (the Host has no membership row).
-        const hosted = await ctx.db
-            .query('albums')
-            .withIndex('by_hostId', q => q.eq('hostId', profile._id))
-            .collect();
-
-        const byId = new Map<string, Doc<'albums'>>();
-        for (const album of [...hosted, ...docs]) {
-            if (album && album.status !== 'trashed') byId.set(album._id, album);
-        }
-
-        return [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+        return await getAccessibleAlbumsForProfile(ctx, profile._id);
     },
 });
 
@@ -246,10 +304,10 @@ export const updateAlbum = mutation({
         expiresAt: v.optional(v.number()),
     },
     handler: async (ctx, args) => {
-        const profile = await ctx.runQuery(api.profile.getUserProfile);
+        const profile = await getCurrentProfile(ctx);
         if (!profile) throw new ConvexError('No User Found');
 
-        const role = await ctx.runQuery(api.albumMembers.queryMembership, { albumId: args.albumId });
+        const role = await getMembershipRole(ctx, args.albumId);
         if (role !== 'host' && role !== 'moderator') throw new ConvexError('Not Authorized');
 
         const album = await ctx.db.get(args.albumId);
@@ -292,12 +350,12 @@ export const updateAlbum = mutation({
 export const deleteAlbum = mutation({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }) => {
-        const role = await ctx.runQuery(api.albumMembers.queryMembership, { albumId });
+        const role = await getMembershipRole(ctx, albumId);
         if (role !== 'host') throw new ConvexError('Only the host can delete this album');
 
         const album = await ctx.db.get(albumId);
         if (!album) throw new ConvexError('Album not found');
-        if (album.status === 'trashed') return;
+        if (getEffectiveStatus(album) === 'trashed') return;
 
         if (album.scheduledArchiveId) {
             await ctx.scheduler.cancel(album.scheduledArchiveId);
@@ -316,6 +374,7 @@ export const deleteAlbum = mutation({
 
         await ctx.db.patch(albumId, {
             status: 'trashed',
+            isDeleted: true,
             deletionScheduledAt,
             scheduledDeletionId,
             scheduledArchiveId: undefined,
@@ -328,12 +387,12 @@ export const deleteAlbum = mutation({
 export const restoreAlbum = mutation({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }) => {
-        const role = await ctx.runQuery(api.albumMembers.queryMembership, { albumId });
+        const role = await getMembershipRole(ctx, albumId);
         if (role !== 'host') throw new ConvexError('Only the host can restore this album');
 
         const album = await ctx.db.get(albumId);
         if (!album) throw new ConvexError('Album not found');
-        if (album.status !== 'trashed') throw new ConvexError('Album is not in trash');
+        if (getEffectiveStatus(album) !== 'trashed') throw new ConvexError('Album is not in trash');
 
         if (album.scheduledDeletionId) {
             await ctx.scheduler.cancel(album.scheduledDeletionId);
@@ -343,6 +402,7 @@ export const restoreAlbum = mutation({
         const now = Date.now();
         await ctx.db.patch(albumId, {
             status: restoredStatus,
+            isDeleted: false,
             deletionScheduledAt: undefined,
             scheduledDeletionId: undefined,
             updatedAt: now,
@@ -355,43 +415,128 @@ export const restoreAlbum = mutation({
     },
 });
 
-export const getAlbumCover = action({
+/**
+ * @deprecated Issue #13: clients build `${PUBLIC_COVERS_BASE_URL}/${album.publicCoverKey}`
+ * instead (lib/publicCover.ts). Kept for older app builds, and as the fallback for
+ * albums without a `publicCoverKey` (not yet backfilled, or a copy still in flight).
+ *
+ * Mint a signed cover URL from the denormalized album.cover.
+ * Covers are publicly readable (no membership / invite gate).
+ * Trashed albums still return null / not found.
+ */
+export const getAlbumCoverUrl = action({
     args: {
         albumId: v.id('albums'),
-        identifier: v.union(
-            v.object({
-                type: v.literal('image'),
-                imageId: v.string(),
-                width: v.number(),
-                height: v.number(),
-            }),
-            v.object({
-                type: v.literal('video'),
-                videoUid: v.string(),
-                duration: v.number(),
-                width: v.optional(v.number()),
-                height: v.optional(v.number()),
-            }),
-        ),
     },
-    handler: async (ctx, { albumId, identifier }): Promise<string> => {
-        const type = identifier.type;
+    returns: v.union(v.string(), v.null()),
+    handler: async (ctx, { albumId }): Promise<string | null> => {
+        const album = await ctx.runQuery(internal.albums.getAlbumById, { albumId });
+        if (!album.cover) return null;
 
-        if (type === 'image') {
-            const imageId = identifier.imageId;
-
+        if (album.cover.type === 'image') {
             return await ctx.runAction(internal.r2.getPublicObject, {
-                objectKey: `album/${albumId}/${imageId}`
-            })
-        } else if (type === 'video') {
-            return await ctx.runAction(internal.cloudflare.getPublicThumbnail, {
-                videoUID: identifier.videoUid
+                objectKey: `album/${albumId}/${album.cover.imageId}`,
             });
         }
 
-        throw new Error('Unsupported media type');
+        return await ctx.runAction(internal.cloudflare.getPublicThumbnail, {
+            videoUID: album.cover.videoUid,
+        });
     },
-})
+});
+
+/**
+ * After client PUTs to cover.jpg, patch album metadata.
+ * Optionally CopyObject into the gallery and create a media row.
+ */
+export const commitCover = action({
+    args: {
+        albumId: v.id('albums'),
+        width: v.number(),
+        height: v.number(),
+        size: v.optional(v.number()),
+        alsoAddToAlbum: v.optional(v.boolean()),
+    },
+    handler: async (ctx, { albumId, width, height, size, alsoAddToAlbum }) => {
+        const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId });
+        if (!membership || membership === 'not-a-member') throw new Error('Not a member of this album');
+
+        await ctx.runQuery(internal.albums.assertAlbumAcceptsEdits, { albumId });
+
+        let mediaId: Id<'media'> | undefined;
+        if (alsoAddToAlbum) {
+            const galleryImageId = await ctx.runAction(internal.r2.copyCoverToGallery, { albumId });
+            mediaId = await ctx.runMutation(internal.albums.insertCoverGalleryMedia, {
+                albumId,
+                imageId: galleryImageId,
+                width,
+                height,
+                size,
+            });
+        }
+
+        await ctx.runMutation(internal.albums.applyCustomCover, {
+            albumId,
+            width,
+            height,
+            size,
+            mediaId,
+        });
+    },
+});
+
+/** Re-enable dynamic covers from latest ready media; delete custom cover.jpg if present. */
+export const setDynamicCover = action({
+    args: { albumId: v.id('albums') },
+    handler: async (ctx, { albumId }) => {
+        const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId });
+        if (!membership || membership === 'not-a-member') throw new Error('Not a member of this album');
+        if (membership !== 'host' && membership !== 'moderator') {
+            throw new Error('Only the host or a moderator can change the cover mode');
+        }
+
+        await ctx.runQuery(internal.albums.assertAlbumAcceptsEdits, { albumId });
+
+        const album = await ctx.runQuery(internal.albums.getAlbumById, { albumId });
+        if (album.cover && isCustomCoverObject(album.cover)) {
+            await ctx.runMutation(internal.albums.clearCustomCoverQuota, { albumId });
+            await ctx.runAction(internal.r2.deleteCoverObject, { albumId });
+        }
+
+        await ctx.runMutation(internal.albums.enableDynamicCover, { albumId });
+    },
+});
+
+/** Promote an existing custom cover-only object into the gallery (no re-upload). */
+export const promoteCoverToMedia = action({
+    args: { albumId: v.id('albums') },
+    handler: async (ctx, { albumId }): Promise<Id<'media'>> => {
+        const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId });
+        if (!membership || membership === 'not-a-member') throw new Error('Not a member of this album');
+
+        await ctx.runQuery(internal.albums.assertAlbumAcceptsUploads, { albumId });
+
+        const album = await ctx.runQuery(internal.albums.getAlbumById, { albumId });
+        if (!album.cover || !isCustomCoverObject(album.cover)) {
+            throw new Error('Album does not have a custom cover to promote');
+        }
+        if (album.cover.mediaId) {
+            return album.cover.mediaId;
+        }
+
+        const galleryImageId: string = await ctx.runAction(internal.r2.copyCoverToGallery, { albumId });
+        const mediaId: Id<'media'> = await ctx.runMutation(internal.albums.insertCoverGalleryMedia, {
+            albumId,
+            imageId: galleryImageId,
+            width: album.cover.width,
+            height: album.cover.height,
+            size: album.cover.size,
+        });
+
+        await ctx.runMutation(internal.albums.linkCoverMediaId, { albumId, mediaId });
+        return mediaId;
+    },
+});
 
 // --- Internal ---
 export const createAlbumDoc = internalMutation({
@@ -410,6 +555,7 @@ export const createAlbumDoc = internalMutation({
             updatedAt: Date.now(),
             isDynamicThumbnail: true,
             status: 'active',
+            isDeleted: false,
         });
     },
 })
@@ -426,7 +572,7 @@ export const archiveAlbumAtExpiry = internalMutation({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }) => {
         const album = await ctx.db.get(albumId);
-        if (!album || album.status !== 'active') return;
+        if (!album || getEffectiveStatus(album) !== 'active') return;
         if (album.expiresAt !== undefined && Date.now() < album.expiresAt) return;
 
         await ctx.db.patch(albumId, {
@@ -442,7 +588,7 @@ export const purgeAlbumDocs = internalMutation({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }) => {
         const album = await ctx.db.get(albumId);
-        if (!album || album.status !== 'trashed') return;
+        if (!album || getEffectiveStatus(album) !== 'trashed') return;
 
         const media = await ctx.db.query('media')
             .withIndex('by_albumId', q => q.eq('albumId', albumId))
@@ -460,8 +606,13 @@ export const purgeAlbumDocs = internalMutation({
             for (const l of likes) await ctx.db.delete(l._id);
 
             // ADR-0004: purge frees the owner's storage too.
-            await adjustStorageUsed(ctx, m.createdBy, -(m.size ?? 0));
+            await adjustStorageUsed(ctx, m.createdBy, -mediaStorageBytes(m));
             await ctx.db.delete(m._id);
+        }
+
+        // Cover-only / custom cover.jpg bytes.
+        if (album.cover && isCustomCoverObject(album.cover)) {
+            await adjustStorageUsed(ctx, album.hostId, -(album.cover.size ?? 0));
         }
 
         const members = await ctx.db.query('albumMembers')
@@ -485,12 +636,27 @@ export const purgeAlbum = internalAction({
         const album = await ctx.runQuery(internal.albums.getTrashedAlbum, { albumId });
         if (!album) return;
 
+        if (album.cover && isCustomCoverObject(album.cover)) {
+            await ctx.runAction(internal.r2.deleteCoverObject, { albumId });
+        }
+
+        // Issue #13: the public cover copy, plus any orphan under the album's prefix.
+        if (album.publicCoverKey) {
+            await ctx.runAction(internal.r2.deletePublicCoverObject, { albumId, objectKey: album.publicCoverKey });
+        }
+        try {
+            await ctx.runAction(internal.r2.deleteAlbumPublicCovers, { albumId });
+        } catch (e) {
+            // Best-effort orphan sweep; never block the purge on it.
+            console.error(`Failed to sweep public covers for album ${albumId}`, e);
+        }
+
         const media = await ctx.runQuery(internal.media.listMediaForAlbum, { albumId });
         for (const m of media) {
             if (m.identifier.type === 'image') {
-                await ctx.runAction(internal.r2.deleteObject, {
-                    objectKey: `album/${albumId}/${m.identifier.imageId}`,
-                });
+                for (const objectKey of galleryObjectKeysForMedia(m)) {
+                    await ctx.runAction(internal.r2.deleteObject, { objectKey });
+                }
             } else if (m.identifier.type === 'video') {
                 await ctx.runAction(internal.cloudflare.deleteVideo, {
                     videoUID: m.identifier.videoUid,
@@ -506,7 +672,7 @@ export const getTrashedAlbum = internalQuery({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }) => {
         const album = await ctx.db.get(albumId);
-        if (!album || album.status !== 'trashed') return null;
+        if (!album || getEffectiveStatus(album) !== 'trashed') return null;
         return album;
     },
 });
@@ -524,21 +690,198 @@ export const assertAlbumAcceptsUploads = internalQuery({
     },
 });
 
+export const assertAlbumAcceptsEdits = internalQuery({
+    args: { albumId: v.id('albums') },
+    handler: async (ctx, { albumId }) => {
+        const album = await ctx.db.get(albumId);
+        if (!album || !albumIsVisible(album)) throw new Error('Album not found');
+        if (!albumAllowsEdits(album)) {
+            throw new Error('Album is read-only');
+        }
+        return album;
+    },
+});
+
 export const getAlbumById = internalQuery({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }) => {
         const album = await ctx.db.get(albumId);
-        if (!album || album.status === 'trashed') throw new Error('Album not found');
+        if (!album || getEffectiveStatus(album) === 'trashed') throw new Error('Album not found');
 
         return album;
     },
 });
 
-export const updateThumbnail = internalMutation({
+export const applyCustomCover = internalMutation({
     args: {
         albumId: v.id('albums'),
-        thumbnail: v.id('media'),
-    }, handler: async (ctx, { albumId, thumbnail }) => {
-        await ctx.db.patch(albumId, { thumbnail });
-    }
+        width: v.number(),
+        height: v.number(),
+        size: v.optional(v.number()),
+        mediaId: v.optional(v.id('media')),
+    },
+    handler: async (ctx, { albumId, width, height, size, mediaId }) => {
+        const album = await ctx.db.get(albumId);
+        if (!album) throw new Error('Album not found');
+
+        const prev = album.cover;
+        const prevCustom =
+            prev && isCustomCoverObject(prev) ? (prev.size ?? 0) : 0;
+        // Custom cover.jpg always occupies R2; bill it even when a gallery copy exists.
+        const nextCustom = size ?? 0;
+        const delta = nextCustom - prevCustom;
+        if (delta !== 0) {
+            await adjustStorageUsed(ctx, album.hostId, delta);
+        }
+
+        await ctx.db.patch(albumId, {
+            isDynamicThumbnail: false,
+            cover: {
+                type: 'image',
+                imageId: CUSTOM_COVER_IMAGE_ID,
+                width,
+                height,
+                size,
+                mediaId,
+            },
+            // Dual-write when the custom cover is also in the gallery.
+            ...(mediaId ? { thumbnail: mediaId } : {}),
+            updatedAt: Date.now(),
+        });
+        // cover.jpg is overwritten in place, so every commit is a new source.
+        await syncPublicCover(ctx, albumId, prev, { force: true });
+    },
+});
+
+export const clearCustomCoverQuota = internalMutation({
+    args: { albumId: v.id('albums') },
+    handler: async (ctx, { albumId }) => {
+        const album = await ctx.db.get(albumId);
+        if (!album?.cover || !isCustomCoverObject(album.cover)) return;
+        await adjustStorageUsed(ctx, album.hostId, -(album.cover.size ?? 0));
+    },
+});
+
+export const enableDynamicCover = internalMutation({
+    args: { albumId: v.id('albums') },
+    handler: async (ctx, { albumId }) => {
+        const previousCover = (await ctx.db.get(albumId))?.cover;
+        await ctx.db.patch(albumId, {
+            isDynamicThumbnail: true,
+            updatedAt: Date.now(),
+        });
+        await patchCoverFromLatestReady(ctx, albumId);
+        await syncPublicCover(ctx, albumId, previousCover);
+    },
+});
+
+export const insertCoverGalleryMedia = internalMutation({
+    args: {
+        albumId: v.id('albums'),
+        imageId: v.string(),
+        width: v.number(),
+        height: v.number(),
+        size: v.optional(v.number()),
+    },
+    handler: async (ctx, { albumId, imageId, width, height, size }): Promise<Id<'media'>> => {
+        const profile = await getCurrentProfile(ctx);
+        if (!profile) throw new Error('User Profile Not Found');
+
+        const mediaId: Id<'media'> = await ctx.db.insert('media', {
+            albumId,
+            createdBy: profile._id,
+            assetId: `cover-promote-${imageId}`,
+            filename: CUSTOM_COVER_IMAGE_ID,
+            identifier: {
+                type: 'image',
+                imageId,
+                width,
+                height,
+            },
+            size,
+            status: 'ready',
+            // Pagination key of media.by_album_deleted; undefined would sort after live rows.
+            isDeleted: false,
+        });
+
+        await adjustStorageUsed(ctx, profile._id, size ?? 0);
+
+        return mediaId;
+    },
+});
+
+export const linkCoverMediaId = internalMutation({
+    args: {
+        albumId: v.id('albums'),
+        mediaId: v.id('media'),
+    },
+    handler: async (ctx, { albumId, mediaId }) => {
+        const album = await ctx.db.get(albumId);
+        if (!album?.cover || album.cover.type !== 'image') throw new Error('No image cover');
+        await ctx.db.patch(albumId, {
+            cover: { ...album.cover, mediaId },
+            thumbnail: mediaId,
+            updatedAt: Date.now(),
+        });
+    },
+});
+
+export const setCoverFromMedia = internalMutation({
+    args: {
+        albumId: v.id('albums'),
+        mediaId: v.id('media'),
+        pin: v.boolean(),
+    },
+    handler: async (ctx, { albumId, mediaId, pin }) => {
+        const media = await ctx.db.get(mediaId);
+        if (!media || media.albumId !== albumId) throw new Error('Media not found');
+        if (media.status !== 'ready') return;
+
+        const previousCover = (await ctx.db.get(albumId))?.cover;
+        await ctx.db.patch(albumId, {
+            cover: coverFromMedia(media),
+            // Dual-write for older clients still reading `thumbnail`.
+            thumbnail: mediaId,
+            ...(pin ? { isDynamicThumbnail: false } : {}),
+            updatedAt: Date.now(),
+        });
+        await syncPublicCover(ctx, albumId, previousCover);
+    },
+});
+
+// --- Issue #13: public cover copies ---
+
+/**
+ * What `r2.publishAlbumCover` should copy for `revision`, or null when the job is
+ * stale (cover changed since), the album is trashed, a copy already won, or the
+ * cover has nothing publishable.
+ */
+export const getPublicCoverJob = internalQuery({
+    args: { albumId: v.id('albums'), revision: v.number() },
+    handler: async (ctx, { albumId, revision }) => {
+        const album = await ctx.db.get(albumId);
+        if (!album || !shouldApplyPublicCover(album, revision)) return null;
+
+        const cover = album.cover;
+        const media = cover?.type === 'image' && cover.mediaId ? await ctx.db.get(cover.mediaId) : null;
+        const source = selectPublicCoverSource(albumId, cover, media);
+        return source ? { source } : null;
+    },
+});
+
+/**
+ * Race guard: store the copied key only if the album still has the cover revision the
+ * copy was made for and no other copy already won. Returns false when the caller
+ * must delete its now-orphaned copy. Doesn't bump `updatedAt` (list order).
+ */
+export const finalizePublicCover = internalMutation({
+    args: { albumId: v.id('albums'), revision: v.number(), objectKey: v.string() },
+    returns: v.boolean(),
+    handler: async (ctx, { albumId, revision, objectKey }) => {
+        if (!isValidPublicCoverKey(objectKey, albumId)) return false;
+        const album = await ctx.db.get(albumId);
+        if (!album || !shouldApplyPublicCover(album, revision)) return false;
+        await ctx.db.patch(albumId, { publicCoverKey: objectKey });
+        return true;
+    },
 });

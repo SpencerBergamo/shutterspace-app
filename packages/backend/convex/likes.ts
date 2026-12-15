@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { Id } from "./_generated/dataModel";
 import { mutation, query, QueryCtx } from "./_generated/server";
-import { deriveEffectiveRole, getCurrentProfile } from "./albumMembers";
+import { deriveEffectiveRole, getCurrentProfile } from "./lib/auth";
 import { albumIsVisible } from "./lib/albumLifecycle";
 
 async function requireMediaMembership(ctx: QueryCtx, mediaId: Id<"media">) {

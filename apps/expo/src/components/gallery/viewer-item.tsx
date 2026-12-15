@@ -1,0 +1,435 @@
+import useMediaDelivery from "@/src/hooks/media/use-media-delivery";
+import {
+    invalidateDeliveryEntry,
+    peekDeliveryEntry,
+    videoPlaybackKey,
+} from "@/src/lib/mediaDeliveryCache";
+import { Media } from "@shutterspace/backend/types/Media";
+import { useEventListener } from "expo";
+import { Image } from "expo-image";
+import { useVideoPlayer, VideoView, type PlayerError } from "expo-video";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+    ActivityIndicator,
+    Pressable,
+    StyleSheet,
+    View,
+} from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+    runOnJS,
+    useAnimatedStyle,
+    useSharedValue,
+    withTiming,
+} from "react-native-reanimated";
+
+interface ViewerItemProps {
+    media: Media;
+    isViewable: boolean;
+    width: number;
+    height: number;
+    onZoomChange?: (isZoomed: boolean) => void;
+}
+
+export function ViewerItem({
+    media,
+    isViewable,
+    width,
+    height,
+    onZoomChange,
+}: ViewerItemProps) {
+    const { thumbnail, imageCacheKey, requesting, requestingVideo, requestVideo, handleImageError } =
+        useMediaDelivery({ media, variant: "viewer" });
+
+    const scale = useSharedValue(1);
+    const savedScale = useSharedValue(1);
+    const translateX = useSharedValue(0);
+    const translateY = useSharedValue(0);
+    const savedTranslateX = useSharedValue(0);
+    const savedTranslateY = useSharedValue(0);
+
+    const notifyZoom = useCallback(
+        (zoomed: boolean) => {
+            onZoomChange?.(zoomed);
+        },
+        [onZoomChange],
+    );
+
+    // Shared values use .get()/.set() rather than `.value` so the React Compiler
+    // (react-hooks/immutability) doesn't treat them as mutated hook values.
+    useEffect(() => {
+        if (!isViewable) {
+            scale.set(withTiming(1, { duration: 200 }));
+            savedScale.set(1);
+            translateX.set(withTiming(0, { duration: 200 }));
+            translateY.set(withTiming(0, { duration: 200 }));
+            savedTranslateX.set(0);
+            savedTranslateY.set(0);
+            notifyZoom(false);
+        }
+    }, [isViewable, notifyZoom, scale, savedScale, translateX, translateY, savedTranslateX, savedTranslateY]);
+
+    const pinchGesture = Gesture.Pinch()
+        .onUpdate((event) => {
+            scale.set(savedScale.get() * event.scale);
+        })
+        .onEnd(() => {
+            if (scale.get() < 1) {
+                scale.set(withTiming(1));
+                savedScale.set(1);
+                translateX.set(withTiming(0));
+                translateY.set(withTiming(0));
+                savedTranslateX.set(0);
+                savedTranslateY.set(0);
+                runOnJS(notifyZoom)(false);
+            } else {
+                savedScale.set(scale.get());
+                runOnJS(notifyZoom)(scale.get() > 1);
+            }
+        });
+
+    const panGesture = Gesture.Pan()
+        .maxPointers(1)
+        .manualActivation(true)
+        .onTouchesMove((_event, manager) => {
+            if (savedScale.get() > 1) {
+                manager.activate();
+            } else {
+                manager.fail();
+            }
+        })
+        .onUpdate((event) => {
+            const zoom = savedScale.get();
+            if (zoom > 1) {
+                const maxTranslateX = (width * zoom - width) / 2;
+                const maxTranslateY = (height * zoom - height) / 2;
+
+                translateX.set(
+                    Math.max(
+                        -maxTranslateX,
+                        Math.min(maxTranslateX, savedTranslateX.get() + event.translationX),
+                    ),
+                );
+                translateY.set(
+                    Math.max(
+                        -maxTranslateY,
+                        Math.min(maxTranslateY, savedTranslateY.get() + event.translationY),
+                    ),
+                );
+            }
+        })
+        .onEnd(() => {
+            if (savedScale.get() > 1) {
+                savedTranslateX.set(translateX.get());
+                savedTranslateY.set(translateY.get());
+            }
+        });
+
+    const doubleTapGesture = Gesture.Tap()
+        .numberOfTaps(2)
+        .onEnd(() => {
+            if (scale.get() > 1) {
+                scale.set(withTiming(1));
+                savedScale.set(1);
+                translateX.set(withTiming(0));
+                translateY.set(withTiming(0));
+                savedTranslateX.set(0);
+                savedTranslateY.set(0);
+                runOnJS(notifyZoom)(false);
+            } else {
+                scale.set(withTiming(2));
+                savedScale.set(2);
+                runOnJS(notifyZoom)(true);
+            }
+        });
+
+    const composedGesture = Gesture.Race(
+        doubleTapGesture,
+        Gesture.Simultaneous(pinchGesture, panGesture),
+    );
+
+    const animatedStyle = useAnimatedStyle(() => ({
+        transform: [
+            { translateX: translateX.get() },
+            { translateY: translateY.get() },
+            { scale: scale.get() },
+        ],
+    }));
+
+    if (thumbnail === null) {
+        return (
+            <View style={[styles.container, { width, height }]}>
+                <Image
+                    source="sf:exclamationmark.circle"
+                    style={styles.errorIcon}
+                    tintColor="white"
+                />
+            </View>
+        );
+    }
+
+    const poster = (
+        <GestureDetector gesture={composedGesture}>
+            <Animated.View style={[{ width, height, justifyContent: "center", alignItems: "center" }, animatedStyle]}>
+                {thumbnail ? (
+                    <Image
+                        source={{ uri: thumbnail, cacheKey: imageCacheKey }}
+                        style={{ width, height }}
+                        contentFit="contain"
+                        cachePolicy="memory-disk"
+                        recyclingKey={media._id}
+                        transition={0}
+                        onError={() => {
+                            void handleImageError();
+                        }}
+                    />
+                ) : (
+                    <ActivityIndicator size="large" color="white" />
+                )}
+            </Animated.View>
+        </GestureDetector>
+    );
+
+    if (media.identifier.type === "video") {
+        return (
+            <ViewerVideo
+                media={media}
+                thumbnail={thumbnail}
+                imageCacheKey={imageCacheKey}
+                isViewable={isViewable}
+                width={width}
+                height={height}
+                requestVideo={requestVideo}
+                requestingVideo={requestingVideo}
+                poster={poster}
+            />
+        );
+    }
+
+    return (
+        <View style={[styles.container, { width, height }]}>
+            {poster}
+
+            {requesting && !thumbnail ? (
+                <ActivityIndicator
+                    style={StyleSheet.absoluteFill}
+                    size="large"
+                    color="white"
+                />
+            ) : null}
+        </View>
+    );
+}
+
+/** Seconds before a signed URL's expiry at which a load error is treated as an expired signature. */
+const EXPIRY_SKEW_MS = 30_000;
+
+/**
+ * expo-video only exposes `PlayerError.message`, so match the common auth failures:
+ * HTTP 401/403 (Android/ExoPlayer: "Response code: 403"), CoreMedia -12660 (iOS HTTP 403)
+ * and NSURLErrorUserAuthenticationRequired (-1013).
+ */
+function isAuthPlaybackError(error: PlayerError | undefined): boolean {
+    if (!error?.message) return false;
+    return /\b40[13]\b|unauthori[sz]ed|forbidden|-12660\b|-1013\b/i.test(error.message);
+}
+
+interface ViewerVideoProps {
+    media: Media;
+    thumbnail: string | undefined;
+    /** expo-image cache key for the viewer-size still (distinct from the grid's). */
+    imageCacheKey: string | undefined;
+    isViewable: boolean;
+    width: number;
+    height: number;
+    requestVideo: () => Promise<string | undefined>;
+    requestingVideo: boolean;
+    /** Zoomable thumbnail shown until the user taps play. */
+    poster: ReactNode;
+}
+
+/**
+ * Full-screen video item. The player starts with no source so nothing (and no
+ * Stream minutes) is loaded until the user taps play; `useVideoPlayer` releases
+ * the native player when the item unmounts.
+ */
+function ViewerVideo({
+    media,
+    thumbnail,
+    imageCacheKey,
+    isViewable,
+    width,
+    height,
+    requestVideo,
+    requestingVideo,
+    poster,
+}: ViewerVideoProps) {
+    const player = useVideoPlayer(null, (p) => {
+        p.loop = false;
+    });
+
+    const [started, setStarted] = useState(false);
+    const [hasFirstFrame, setHasFirstFrame] = useState(false);
+
+    const mountedRef = useRef(true);
+    const isViewableRef = useRef(isViewable);
+    const retriedRef = useRef(false);
+    const urlExpiresAtRef = useRef<number | undefined>(undefined);
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
+
+    // Only the active page may play: pause as soon as the item is swiped away.
+    useEffect(() => {
+        isViewableRef.current = isViewable;
+        if (!isViewable) player.pause();
+    }, [isViewable, player]);
+
+    const load = useCallback(
+        async (refresh: boolean) => {
+            const key = videoPlaybackKey(media._id);
+            if (refresh) await invalidateDeliveryEntry(key, "video_playback");
+
+            const url = await requestVideo();
+            if (!mountedRef.current) return;
+            if (!url) {
+                setStarted(false);
+                return;
+            }
+
+            urlExpiresAtRef.current = peekDeliveryEntry(key, "video_playback")?.expiresAt;
+            setHasFirstFrame(false);
+            await player.replaceAsync({ uri: url });
+            if (mountedRef.current && isViewableRef.current) player.play();
+        },
+        [media._id, player, requestVideo],
+    );
+
+    const handlePlay = useCallback(() => {
+        retriedRef.current = false;
+        setStarted(true);
+        load(false).catch((e) => {
+            console.error("Video playback error:", e);
+            if (mountedRef.current) setStarted(false);
+        });
+    }, [load]);
+
+    useEventListener(player, "statusChange", ({ status, error }) => {
+        if (status !== "error") return;
+
+        const expiresAt = urlExpiresAtRef.current;
+        const expired = expiresAt !== undefined && Date.now() >= expiresAt - EXPIRY_SKEW_MS;
+        if (!retriedRef.current && (isAuthPlaybackError(error) || expired)) {
+            // Signed manifest likely expired: drop the cached URL, fetch a new one and retry once.
+            retriedRef.current = true;
+            load(true).catch((e) => {
+                console.error("Video playback retry failed:", e);
+                if (mountedRef.current) setStarted(false);
+            });
+            return;
+        }
+
+        console.error("Video playback error:", error?.message);
+        setStarted(false);
+    });
+
+    if (!started) {
+        return (
+            <View style={[styles.container, { width, height }]}>
+                {poster}
+
+                <Pressable
+                    onPress={handlePlay}
+                    style={styles.playButtonPosition}
+                    disabled={requestingVideo}
+                    testID="viewer-play"
+                    accessibilityRole="button"
+                    accessibilityLabel="Play video"
+                >
+                    <View style={styles.playButton}>
+                        {requestingVideo ? (
+                            <ActivityIndicator size="small" color="white" />
+                        ) : (
+                            <Image
+                                source="sf:play.fill"
+                                style={styles.playIcon}
+                                tintColor="white"
+                            />
+                        )}
+                    </View>
+                </Pressable>
+            </View>
+        );
+    }
+
+    return (
+        <View style={[styles.container, { width, height }]}>
+            <VideoView
+                player={player}
+                style={{ width, height }}
+                contentFit="contain"
+                nativeControls
+                onFirstFrameRender={() => setHasFirstFrame(true)}
+            />
+
+            {!hasFirstFrame ? (
+                <View style={styles.posterOverlay} pointerEvents="none">
+                    {thumbnail ? (
+                        <Image
+                            source={{ uri: thumbnail, cacheKey: imageCacheKey }}
+                            style={{ width, height }}
+                            contentFit="contain"
+                            cachePolicy="memory-disk"
+                            recyclingKey={media._id}
+                            transition={0}
+                        />
+                    ) : null}
+                    <ActivityIndicator
+                        style={StyleSheet.absoluteFill}
+                        size="large"
+                        color="white"
+                    />
+                </View>
+            ) : null}
+        </View>
+    );
+}
+
+const styles = StyleSheet.create({
+    container: {
+        justifyContent: "center",
+        alignItems: "center",
+        backgroundColor: "#000",
+    },
+    posterOverlay: {
+        ...StyleSheet.absoluteFill,
+        justifyContent: "center",
+        alignItems: "center",
+        backgroundColor: "#000",
+    },
+    playButtonPosition: {
+        ...StyleSheet.absoluteFill,
+        justifyContent: "center",
+        alignItems: "center",
+    },
+    playButton: {
+        width: 60,
+        height: 60,
+        borderRadius: 30,
+        backgroundColor: "rgba(0, 0, 0, 0.5)",
+        justifyContent: "center",
+        alignItems: "center",
+    },
+    playIcon: {
+        width: 28,
+        height: 28,
+    },
+    errorIcon: {
+        width: 32,
+        height: 32,
+    },
+});

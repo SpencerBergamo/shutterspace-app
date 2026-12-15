@@ -30,7 +30,7 @@ const ALLOWED_EXTENSIONS = new Set<Extensions>([
     'heic',
 ]);
 
-const EXTENSION_TO_MIME: Record<string, MimeType> = {
+export const EXTENSION_TO_MIME: Record<string, MimeType> = {
     mp4: 'video/mp4',
     mov: 'video/quicktime',
     quicktime: 'video/quicktime',
@@ -40,7 +40,7 @@ const EXTENSION_TO_MIME: Record<string, MimeType> = {
     heic: 'image/heic',
 };
 
-const MAX_SIZE = {
+export const MAX_SIZE = {
     video: 2e+8, // 200MB
     image: 1e+7, // 10MB
 };

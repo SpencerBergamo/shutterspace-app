@@ -155,7 +155,8 @@
             ]
           }
         }
-      ]
+      ],
+      "expo-video"
     ],
     "extra": {
       "eas": {
