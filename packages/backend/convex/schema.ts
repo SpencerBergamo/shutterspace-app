@@ -210,6 +210,7 @@ export default defineSchema({
     }).index("by_albumId", ["albumId"])
         .index("by_profileId", ["createdBy"])
         .index("by_videoUid", ["identifier.videoUid"])
+        .index("by_status", ["status"])
         .index("by_imageId", ["identifier.imageId"])
         // Idempotency key for client upload retries (see media.createMedia).
         .index("by_assetId", ["assetId"])

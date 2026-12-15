@@ -13,6 +13,7 @@ import {
     isValidObjectId,
     isValidThumbnailId,
     isCustomCoverObject,
+    getLatestReadyMedia,
     patchCoverFromLatestReady,
 } from "./lib/albumCover";
 import {
@@ -22,6 +23,7 @@ import {
 import { selectMediaForDelivery } from "./lib/selectMediaForDelivery";
 import { liveMediaInAlbum } from "./lib/mediaPagination";
 import { getAlbumMediaById } from "./lib/mediaById";
+import { VIDEO_STATUS_POLL_DELAYS_MS } from "./lib/streamStatus";
 import {
     adjustStorageUsed,
     getBytesUsed,
@@ -245,6 +247,14 @@ export const createMedia = mutation({
             // Dual-write for older clients filtering `isDeleted`.
             isDeleted: false,
         });
+
+        if (args.identifier.type === 'video') {
+            // Don't rely on the account-wide Stream webhook reaching this deployment.
+            await ctx.scheduler.runAfter(VIDEO_STATUS_POLL_DELAYS_MS[0], internal.cloudflare.syncVideoStatus, {
+                videoUid: args.identifier.videoUid,
+                attempt: 0,
+            });
+        }
 
         // ADR-0004: increment global storage usage on commit (original + thumbnail).
         await adjustStorageUsed(ctx, profile._id, (args.size ?? 0) + (thumbnail?.size ?? 0));
@@ -496,14 +506,23 @@ export const updateMediaVideoStatus = internalMutation({
         ),
     }, handler: async (ctx, { videoUid, status }) => {
         const media = await ctx.db.query('media').withIndex('by_videoUid', q => q.eq('identifier.videoUid', videoUid)).first();
-        if (!media) throw new Error("Media not found");
+        // Unknown uid: the webhook is account-wide, so it also delivers videos that
+        // belong to the other deployment. Not an error.
+        if (!media) return;
+        // Webhook and poller can both report the same transition; apply it once.
+        if (media.status === status) return;
 
         await ctx.db.patch(media._id, { status });
 
         if (status !== 'ready') return;
         const album = await ctx.db.get(media.albumId);
         if (!album) return;
-        if (album.isDynamicThumbnail || !album.cover) {
+        // A dynamic cover tracks the newest ready media. A video that finishes
+        // processing after newer uploads (or a stuck one repaired much later)
+        // must not replace a newer cover.
+        const shouldSetCover = !album.cover ||
+            (album.isDynamicThumbnail && (await getLatestReadyMedia(ctx, album._id))?._id === media._id);
+        if (shouldSetCover) {
             await ctx.db.patch(media.albumId, {
                 cover: coverFromMedia({ ...media, status: 'ready' }),
                 thumbnail: media._id,
@@ -511,5 +530,16 @@ export const updateMediaVideoStatus = internalMutation({
             });
             await syncPublicCover(ctx, media.albumId, album.cover);
         }
+    },
+})
+
+/** Pending videos committed before `createdBefore`, oldest first. */
+export const listPendingVideos = internalQuery({
+    args: { createdBefore: v.number(), limit: v.number() },
+    handler: async (ctx, { createdBefore, limit }) => {
+        const rows = await ctx.db.query('media')
+            .withIndex('by_status', q => q.eq('status', 'pending').lt('_creationTime', createdBefore))
+            .take(limit);
+        return rows.flatMap(m => m.identifier.type === 'video' ? [m.identifier.videoUid] : []);
     },
 })

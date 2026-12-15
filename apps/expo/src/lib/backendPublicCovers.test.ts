@@ -25,7 +25,7 @@ import {
     selectPublicCoverSource,
     shouldApplyPublicCover,
 } from "@shutterspace/backend/convex/lib/publicCover";
-import { syncPublicCover } from "@shutterspace/backend/convex/lib/publicCoverSync";
+import { PUBLIC_COVER_PUBLISH_DELAY_MS, syncPublicCover } from "@shutterspace/backend/convex/lib/publicCoverSync";
 import { Doc, Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { MutationCtx } from "@shutterspace/backend/convex/_generated/server";
 import { resolveAlbumCoverSource } from "./albumCoverSource";
@@ -164,6 +164,7 @@ type FakeAlbum = Pick<Doc<"albums">, "cover" | "publicCoverKey" | "publicCoverRe
 /** Fake MutationCtx over a single album, recording scheduled functions. */
 function fakeCtx(album: FakeAlbum) {
     const scheduled: { fn: string; args: Record<string, unknown> }[] = [];
+    const delays: number[] = [];
     const ctx = {
         db: {
             get: async () => album,
@@ -172,12 +173,13 @@ function fakeCtx(album: FakeAlbum) {
             },
         },
         scheduler: {
-            runAfter: async (_ms: number, fn: string, args: Record<string, unknown>) => {
+            runAfter: async (ms: number, fn: string, args: Record<string, unknown>) => {
                 scheduled.push({ fn, args });
+                delays.push(ms);
             },
         },
     } as unknown as MutationCtx;
-    return { ctx, scheduled };
+    return { ctx, scheduled, delays };
 }
 
 /** Mirrors `albums.finalizePublicCover`. */
@@ -211,6 +213,25 @@ describe("syncPublicCover + race guard", () => {
             { fn: "r2.deletePublicCoverObject", args: { albumId: ALBUM, objectKey: keyA } },
             { fn: "r2.publishAlbumCover", args: { albumId: ALBUM, revision: 4 } },
         ]);
+    });
+
+    it("a batch upload to a dynamic-cover album publishes exactly one copy", async () => {
+        const album: FakeAlbum = { cover: undefined, status: "active" };
+        const { ctx, scheduled, delays } = fakeCtx(album);
+
+        // Ten commits in a row, each becoming the newest (dynamic) cover.
+        for (let i = 0; i < 10; i++) {
+            const id = `${String(i).padStart(8, "0")}-6a51-4c3f-9a52-7d7f1c2b9e10`;
+            await changeCover(ctx, album, imageCover(`${id}.jpg`, `m${i}` as never));
+        }
+
+        const copies = scheduled.filter((s) => s.fn === "r2.publishAlbumCover");
+        expect(copies).toHaveLength(10);
+        // Every copy is debounced, so they all run after the burst has settled...
+        expect(delays.every((ms) => ms === PUBLIC_COVER_PUBLISH_DELAY_MS)).toBe(true);
+        // ...when only the newest revision still passes getPublicCoverJob's guard.
+        const runnable = copies.filter((c) => shouldApplyPublicCover(album, c.args.revision as number));
+        expect(runnable).toEqual([copies[9]]);
     });
 
     it("does nothing when the cover source didn't change", async () => {

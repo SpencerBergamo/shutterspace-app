@@ -4,6 +4,7 @@
  */
 import { liveMediaInAlbum } from "@shutterspace/backend/convex/lib/mediaPagination";
 import {
+    adjustStorageUsed,
     applyStorageDelta,
     DEFAULT_STORAGE_LIMIT_BYTES,
     resolveBytesUsed,
@@ -37,6 +38,39 @@ describe("storage accounting", () => {
         // Legacy-only profile at its cap is still blocked before the migration.
         const legacyUsed = resolveBytesUsed(null, { storageUsedBytes: 100 });
         expect(wouldExceedQuota(legacyUsed, storageLimit({ storageLimitBytes: 100 }), 1)).toBe(true);
+    });
+
+    describe("adjustStorageUsed (upload/delete path)", () => {
+        function fakeCtx(row: { _id: string; bytesUsed: number } | null) {
+            const writes: { op: string; target: string; value: unknown }[] = [];
+            const ctx = {
+                db: {
+                    query: () => ({ withIndex: () => ({ unique: async () => row }) }),
+                    get: async () => ({ _id: "p1", storageUsedBytes: 40 }),
+                    patch: async (id: string, value: unknown) => {
+                        writes.push({ op: "patch", target: id, value });
+                    },
+                    insert: async (table: string, value: unknown) => {
+                        writes.push({ op: "insert", target: table, value });
+                    },
+                },
+            };
+            return { ctx: ctx as never, writes };
+        }
+
+        it("patches only the storageUsage row, never the profile", async () => {
+            const { ctx, writes } = fakeCtx({ _id: "su1", bytesUsed: 100 });
+            await adjustStorageUsed(ctx, "p1" as Id<"profiles">, 25);
+            expect(writes).toEqual([{ op: "patch", target: "su1", value: { bytesUsed: 125 } }]);
+        });
+
+        it("creates the storageUsage row from legacy usage instead of patching the profile", async () => {
+            const { ctx, writes } = fakeCtx(null);
+            await adjustStorageUsed(ctx, "p1" as Id<"profiles">, 10);
+            expect(writes).toEqual([
+                { op: "insert", target: "storageUsage", value: { profileId: "p1", bytesUsed: 50 } },
+            ]);
+        });
     });
 });
 

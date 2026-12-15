@@ -8,6 +8,13 @@ import { api, internal } from "./_generated/api";
 import { action, internalAction } from "./_generated/server";
 import { MEDIA_DELIVERY_URL_TTL_SECONDS } from "./lib/mediaDelivery";
 import { assertValidSize, MAX_VIDEO_BYTES } from "./lib/uploadPolicy";
+import {
+    nextVideoStatusPollDelay,
+    resolveStreamVideoStatus,
+    VIDEO_RECONCILE_BATCH,
+    VIDEO_RECONCILE_MIN_AGE_MS,
+    type StreamVideoLookup,
+} from "./lib/streamStatus";
 import type { ActionCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 
@@ -164,6 +171,81 @@ export const deleteVideo = internalAction({
             throw new ConvexError('Failed to delete video');
         });
     }
+})
+
+async function lookupStreamVideo(videoUID: string): Promise<StreamVideoLookup> {
+    const url = `${UPLOAD_BASE_URL}/stream/${videoUID}`;
+    const response = await axios.get(url, {
+        headers: { Authorization: `Bearer ${API_TOKEN}` },
+        // A 404 is an answer (the video is gone), not a failure.
+        validateStatus: (status) => status === 200 || status === 404,
+    });
+    if (response.status === 404) return { found: false };
+    const result = response.data?.result ?? {};
+    return { found: true, readyToStream: result.readyToStream, state: result.status?.state };
+}
+
+/**
+ * Polls Stream after a video is committed until it is ready or failed, so the
+ * status doesn't depend on the account-wide webhook reaching this deployment.
+ */
+export const syncVideoStatus = internalAction({
+    args: { videoUid: v.string(), attempt: v.number() },
+    handler: async (ctx, { videoUid, attempt }) => {
+        let status: "ready" | "error" | null = null;
+        try {
+            status = resolveStreamVideoStatus(await lookupStreamVideo(videoUid));
+        } catch (e) {
+            console.warn("Stream status lookup failed; will retry", videoUid, e);
+        }
+        if (status) {
+            await ctx.runMutation(internal.media.updateMediaVideoStatus, { videoUid, status });
+            return;
+        }
+        const delay = nextVideoStatusPollDelay(attempt + 1);
+        if (delay !== null) {
+            await ctx.scheduler.runAfter(delay, internal.cloudflare.syncVideoStatus, {
+                videoUid,
+                attempt: attempt + 1,
+            });
+        }
+    },
+})
+
+/** Settles videos still `pending` after their poll window (hourly cron, or run by hand). */
+export const reconcilePendingVideos = internalAction({
+    args: {
+        dryRun: v.optional(v.boolean()),
+        limit: v.optional(v.number()),
+    },
+    handler: async (ctx, { dryRun, limit }) => {
+        const videoUids: string[] = await ctx.runQuery(internal.media.listPendingVideos, {
+            createdBefore: Date.now() - VIDEO_RECONCILE_MIN_AGE_MS,
+            limit: limit ?? VIDEO_RECONCILE_BATCH,
+        });
+        const summary = { checked: 0, ready: 0, error: 0, stillProcessing: 0, failedLookups: 0 };
+        for (const videoUid of videoUids) {
+            summary.checked++;
+            let status: "ready" | "error" | null;
+            try {
+                status = resolveStreamVideoStatus(await lookupStreamVideo(videoUid));
+            } catch (e) {
+                summary.failedLookups++;
+                console.warn("Stream status lookup failed", videoUid, e);
+                continue;
+            }
+            if (!status) {
+                summary.stillProcessing++;
+                continue;
+            }
+            summary[status]++;
+            if (!dryRun) {
+                await ctx.runMutation(internal.media.updateMediaVideoStatus, { videoUid, status });
+            }
+        }
+        console.log("reconcilePendingVideos", { dryRun: !!dryRun, ...summary });
+        return summary;
+    },
 })
 
 async function constructSig(videoUID: string) {

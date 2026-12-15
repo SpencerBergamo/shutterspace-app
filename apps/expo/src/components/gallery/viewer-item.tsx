@@ -346,6 +346,9 @@ function ViewerVideo({
                     onPress={handlePlay}
                     style={styles.playButtonPosition}
                     disabled={requestingVideo}
+                    testID="viewer-play"
+                    accessibilityRole="button"
+                    accessibilityLabel="Play video"
                 >
                     <View style={styles.playButton}>
                         {requestingVideo ? (

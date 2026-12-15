@@ -311,7 +311,7 @@ describe("thumbnail step", () => {
     enqueueUpload(ALBUM, image());
     await flush();
 
-    expect(mockGenerate).toHaveBeenCalledWith("file:///cache/a1.jpg", 1080, 1920);
+    expect(mockGenerate).toHaveBeenCalledWith("file:///cache/a1.jpg");
     expect(thumbPrepareCalls()).toHaveLength(1);
     expect(thumbPrepareCalls()[0][1]).toEqual({ albumId: ALBUM, imageId: "a1.jpg", incomingSize: 321 });
     expect(thumbUploads()).toHaveLength(1);
