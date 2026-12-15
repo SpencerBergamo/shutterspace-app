@@ -9,7 +9,7 @@ interface HomePreferencesState {
     sortBy: AlbumSortOption;
     layout: AlbumLayout;
     setSortBy: (sortBy: AlbumSortOption) => void;
-    toggleLayout: () => void;
+    setLayout: (layout: AlbumLayout) => void;
 }
 
 /** How the home screen arranges albums; remembered across launches. */
@@ -19,7 +19,7 @@ export const useHomePreferences = create<HomePreferencesState>()(
             sortBy: DEFAULT_ALBUM_SORT,
             layout: "grid",
             setSortBy: (sortBy) => set({ sortBy }),
-            toggleLayout: () => set((state) => ({ layout: state.layout === "grid" ? "list" : "grid" })),
+            setLayout: (layout) => set({ layout }),
         }),
         {
             name: "home-preferences",

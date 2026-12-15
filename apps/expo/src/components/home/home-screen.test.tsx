@@ -3,22 +3,40 @@ import { AppThemeProvider } from "@/src/context/AppThemeContext";
 import { useHomePreferences } from "@/src/store/useHomePreferences";
 import type { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import type { Album } from "@shutterspace/backend/types/Album";
-import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 
 const mockPush = jest.fn();
-/** Picks the action sheet option at this index (Recent, A–Z, Newest, Cancel). */
-let mockSheetChoice = 0;
-const mockShowActionSheet = jest.fn(
-    (_options: { options: string[] }, callback: (index?: number) => void) => callback(mockSheetChoice),
-);
-
-jest.mock("@expo/react-native-action-sheet", () => ({
-    useActionSheet: () => ({ showActionSheetWithOptions: mockShowActionSheet }),
-}));
 let mockAlbums: Album[] | undefined = [];
+type MockMenuAction = { id?: string; title: string; state?: string; subactions?: MockMenuAction[] };
+/** Latest props each native menu rendered with, by testID. */
+const mockMenus = new Map<string, { actions: MockMenuAction[]; onPressAction: (e: { nativeEvent: { event: string } }) => void }>();
+
+jest.mock("@expo/ui/community/menu", () => {
+    const { View } = require("react-native");
+    return {
+        MenuView: (props: { testID: string; children?: React.ReactNode }) => {
+            mockMenus.set(props.testID, props as never);
+            return <View testID={props.testID}>{props.children}</View>;
+        },
+    };
+});
+jest.mock("@/src/components/PlatformIcon/toolbar-icon", () => ({ toolbarIcon: (name: string) => name }));
+
+async function chooseMenuItem(menuTestID: string, actionId: string) {
+    const menu = mockMenus.get(menuTestID);
+    if (!menu) throw new Error(`No menu ${menuTestID}`);
+    await act(async () => menu.onPressAction({ nativeEvent: { event: actionId } }));
+}
+
+function checkedItems(menuTestID: string) {
+    const flat = (actions: MockMenuAction[]): MockMenuAction[] =>
+        actions.flatMap((action) => (action.subactions ? flat(action.subactions) : [action]));
+    return flat(mockMenus.get(menuTestID)!.actions)
+        .filter((action) => action.state === "on")
+        .map((action) => action.id);
+}
 
 jest.mock("expo-router", () => {
-    const { View } = require("react-native");
     const Link = ({ children }: { children?: React.ReactNode }) => children;
     Link.AppleZoom = ({ children }: { children?: React.ReactNode }) => children;
     return {
@@ -26,7 +44,6 @@ jest.mock("expo-router", () => {
         router: { push: (...args: unknown[]) => mockPush(...args) },
         Stack: { Screen: () => null },
         useFocusEffect: () => {},
-        View,
     };
 });
 
@@ -150,7 +167,7 @@ function visibleTitles() {
 
 beforeEach(() => {
     mockPush.mockClear();
-    mockShowActionSheet.mockClear();
+    mockMenus.clear();
     useHomePreferences.setState({ sortBy: "updated", layout: "grid" });
     mockAlbums = [
         album("a", "Zion Hike", { updatedAt: Date.now() - 2 * HOUR, _creationTime: Date.now() - 10 * HOUR }),
@@ -182,39 +199,27 @@ describe("HomeScreen", () => {
         expect(mockPush).toHaveBeenCalledWith({ pathname: "/(home)/camera", params: { albumId: "c" } });
     });
 
-    it("re-sorts from the sort menu and remembers the choice", async () => {
+    it("re-sorts from the native menu and remembers the choice", async () => {
         await renderHome();
-        expect(screen.getByLabelText("Sort: Recently updated")).toBeTruthy();
+        expect(checkedItems("sort-menu")).toEqual(["updated", "layout:grid"]);
 
-        mockSheetChoice = 1;
-        await fireEvent.press(screen.getByTestId("sort-menu"));
-        expect(mockShowActionSheet.mock.calls[0][0].options).toEqual([
-            "✓  Recently updated",
-            "Name (A–Z)",
-            "Newest first",
-            "Cancel",
-        ]);
+        await chooseMenuItem("sort-menu", "name");
         expect(visibleTitles()).toEqual(["Archive Day", "Beach Weekend", "Wedding", "Zion Hike"]);
         expect(useHomePreferences.getState().sortBy).toBe("name");
-        expect(screen.getByLabelText("Sort: Name (A–Z)")).toBeTruthy();
+        expect(checkedItems("sort-menu")).toEqual(["name", "layout:grid"]);
 
-        mockSheetChoice = 2;
-        await fireEvent.press(screen.getByTestId("sort-menu"));
+        await chooseMenuItem("sort-menu", "created");
         expect(visibleTitles()[0]).toBe("Zion Hike");
-
-        // Cancel leaves the order alone.
-        mockSheetChoice = 3;
-        await fireEvent.press(screen.getByTestId("sort-menu"));
-        expect(useHomePreferences.getState().sortBy).toBe("created");
     });
 
-    it("switches between grid and list layouts", async () => {
+    it("switches between grid and list from the same menu", async () => {
         await renderHome();
         expect(screen.queryAllByTestId("album-row")).toHaveLength(0);
 
-        await fireEvent.press(screen.getByTestId("toggle-layout"));
+        await chooseMenuItem("sort-menu", "layout:list");
         expect(screen.getAllByTestId("album-row")).toHaveLength(4);
         expect(useHomePreferences.getState().layout).toBe("list");
+        expect(checkedItems("sort-menu")).toEqual(["updated", "layout:list"]);
     });
 
     it("marks archived albums", async () => {
@@ -241,10 +246,16 @@ describe("HomeScreen", () => {
         expect(visibleTitles()).toHaveLength(4);
     });
 
-    it("opens the add sheet and the camera from the dock, and settings from the avatar", async () => {
+    it("creates or joins from the dock's + menu, opens the camera, and settings from the avatar", async () => {
         await renderHome();
 
-        await fireEvent.press(screen.getByTestId("dock-add"));
+        expect(mockMenus.get("dock-add")!.actions.map((action) => action.title)).toEqual([
+            "New Album",
+            "Join with Invite",
+        ]);
+        await chooseMenuItem("dock-add", "create");
+        expect(mockPush).toHaveBeenLastCalledWith("/(home)/new-album");
+        await chooseMenuItem("dock-add", "join");
         expect(mockPush).toHaveBeenLastCalledWith("/(home)/add");
 
         await fireEvent.press(screen.getByTestId("dock-camera"));

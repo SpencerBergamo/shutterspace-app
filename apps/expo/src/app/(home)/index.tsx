@@ -29,7 +29,7 @@ export default function HomeScreen() {
     const sortBy = useHomePreferences((state) => state.sortBy);
     const setSortBy = useHomePreferences((state) => state.setSortBy);
     const layout = useHomePreferences((state) => state.layout);
-    const toggleLayout = useHomePreferences((state) => state.toggleLayout);
+    const setLayout = useHomePreferences((state) => state.setLayout);
 
     const [searchActive, setSearchActive] = useState(false);
     const [query, setQuery] = useState("");
@@ -98,12 +98,12 @@ export default function HomeScreen() {
                         sortBy={sortBy}
                         onSortChange={setSortBy}
                         layout={layout}
-                        onToggleLayout={toggleLayout}
+                        onLayoutChange={setLayout}
                     />
                 ) : null}
             </View>
         ),
-        [profile, activeToday, featuredAlbum, hasAlbums, trimmedQuery, displayAlbums.length, sortBy, setSortBy, layout, toggleLayout],
+        [profile, activeToday, featuredAlbum, hasAlbums, trimmedQuery, displayAlbums.length, sortBy, setSortBy, layout, setLayout],
     );
 
     const renderEmpty = useCallback(() => {
@@ -141,7 +141,8 @@ export default function HomeScreen() {
                 onQueryChange={setQuery}
                 onSearchStart={() => setSearchActive(true)}
                 onSearchEnd={endSearch}
-                onAdd={openAdd}
+                onCreate={openCreate}
+                onJoin={openAdd}
                 onCamera={openCamera}
             />
         </View>

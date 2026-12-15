@@ -33,32 +33,37 @@ export function FeaturedAlbumCard({ album }: FeaturedAlbumCardProps) {
                     testID="featured-album"
                     accessibilityRole="button"
                     accessibilityLabel={`Jump back in: ${album.title}, updated ${formatRelativeTime(album.updatedAt)}`}
-                    style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+                    style={styles.card}
                 >
-                    <AlbumCoverImage album={album} iconSize={56} />
-                    <LinearGradient
-                        colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.15)", "rgba(0,0,0,0.75)"]}
-                        locations={[0, 0.45, 1]}
-                        style={StyleSheet.absoluteFill}
-                        pointerEvents="none"
-                    />
+                    {/* Link's asChild drops function styles, so press feedback lives on an inner view. */}
+                    {({ pressed }) => (
+                        <View style={[StyleSheet.absoluteFill, pressed && styles.pressedContent]}>
+                            <AlbumCoverImage album={album} iconSize={56} />
+                            <LinearGradient
+                                colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.15)", "rgba(0,0,0,0.75)"]}
+                                locations={[0, 0.45, 1]}
+                                style={StyleSheet.absoluteFill}
+                                pointerEvents="none"
+                            />
 
-                    <View style={styles.topRow} pointerEvents="none">
-                        <View style={styles.eyebrow}>
-                            <Text style={styles.eyebrowText}>JUMP BACK IN</Text>
+                            <View style={styles.topRow} pointerEvents="none">
+                                <View style={styles.eyebrow}>
+                                    <Text style={styles.eyebrowText}>JUMP BACK IN</Text>
+                                </View>
+                                {readOnly ? <ArchivedBadge /> : null}
+                            </View>
+
+                            <View style={[styles.bottom, !readOnly && styles.bottomWithAction]} pointerEvents="none">
+                                <Text numberOfLines={2} style={styles.title}>
+                                    {album.title}
+                                </Text>
+                                <Text numberOfLines={1} style={styles.meta}>
+                                    {`Updated ${formatRelativeTime(album.updatedAt)}`}
+                                    {album.description ? `  ·  ${album.description}` : ""}
+                                </Text>
+                            </View>
                         </View>
-                        {readOnly ? <ArchivedBadge /> : null}
-                    </View>
-
-                    <View style={[styles.bottom, !readOnly && styles.bottomWithAction]} pointerEvents="none">
-                        <Text numberOfLines={2} style={styles.title}>
-                            {album.title}
-                        </Text>
-                        <Text numberOfLines={1} style={styles.meta}>
-                            {`Updated ${formatRelativeTime(album.updatedAt)}`}
-                            {album.description ? `  ·  ${album.description}` : ""}
-                        </Text>
-                    </View>
+                    )}
                 </Pressable>
             </Link>
 
@@ -96,6 +101,9 @@ const styles = StyleSheet.create({
     pressed: {
         opacity: 0.9,
         transform: [{ scale: 0.985 }],
+    },
+    pressedContent: {
+        opacity: 0.85,
     },
     topRow: {
         position: "absolute",

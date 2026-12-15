@@ -1,6 +1,8 @@
 import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
 import type { PlatformIconName } from "@/src/components/PlatformIcon/platform-icon.types";
+import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
 import { useAppTheme } from "@/src/context/AppThemeContext";
+import { MenuView, type MenuAction } from "@expo/ui/community/menu";
 import * as Haptics from "expo-haptics";
 import { useRef } from "react";
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -10,6 +12,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassPanel } from "./glass-panel";
 
 export const DOCK_HEIGHT = 56;
+
+/** Built on render: on Android `toolbarIcon` writes drawable files, which shouldn't happen at import. */
+function addMenuActions(): MenuAction[] {
+    return [
+        { id: "create", title: "New Album", image: toolbarIcon("albumAdd") },
+        { id: "join", title: "Join with Invite", image: toolbarIcon("ticket") },
+    ];
+}
 const DOCK_MARGIN = 12;
 const transition = LinearTransition.springify().damping(20).stiffness(220);
 
@@ -25,7 +35,8 @@ interface QuickActionDockProps {
     onQueryChange: (text: string) => void;
     onSearchStart: () => void;
     onSearchEnd: () => void;
-    onAdd: () => void;
+    onCreate: () => void;
+    onJoin: () => void;
     onCamera: () => void;
 }
 
@@ -40,7 +51,8 @@ export function QuickActionDock({
     onQueryChange,
     onSearchStart,
     onSearchEnd,
-    onAdd,
+    onCreate,
+    onJoin,
     onCamera,
 }: QuickActionDockProps) {
     const { colors } = useAppTheme();
@@ -123,7 +135,22 @@ export function QuickActionDock({
                     exiting={FadeOut.duration(100)}
                     style={styles.actions}
                 >
-                    <DockButton testID="dock-add" icon="add" label="Create or join an album" onPress={onAdd} />
+                    <MenuView
+                        testID="dock-add"
+                        actions={addMenuActions()}
+                        onPressAction={({ nativeEvent }) => {
+                            void Haptics.selectionAsync();
+                            if (nativeEvent.event === "create") onCreate();
+                            else if (nativeEvent.event === "join") onJoin();
+                        }}
+                    >
+                        {/* The native menu owns the tap; this is only its label. */}
+                        <View accessible accessibilityRole="button" accessibilityLabel="Create or join an album">
+                            <GlassPanel style={[styles.circle, { borderColor: colors.border }, styles.outlined]}>
+                                <PlatformIcon name="add" size={22} color={colors.text} />
+                            </GlassPanel>
+                        </View>
+                    </MenuView>
                     <DockButton
                         testID="dock-camera"
                         icon="cameraFill"

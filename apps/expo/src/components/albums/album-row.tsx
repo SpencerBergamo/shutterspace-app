@@ -29,43 +29,45 @@ function AlbumRow({ album, href, sortBy }: AlbumRowProps) {
                 testID="album-row"
                 accessibilityRole="button"
                 accessibilityLabel={`${album.title}${readOnly ? ", archived" : ""}. ${albumMetaText(album, sortBy)}`}
-                style={({ pressed }) => [
-                    styles.row,
-                    { backgroundColor: pressed ? colors.grey2 : colors.surface },
-                ]}
+                style={styles.pressable}
             >
-                <View style={[styles.thumb, { backgroundColor: colors.grey2 }]}>
-                    <Link.AppleZoom>
-                        <View style={StyleSheet.absoluteFill}>
-                            <AlbumCoverImage album={album} iconSize={24} />
+                {/* Link's asChild drops function styles, so press feedback lives on an inner view. */}
+                {({ pressed }) => (
+                    <View style={[styles.row, { backgroundColor: pressed ? colors.grey2 : colors.surface }]}>
+                        <View style={[styles.thumb, { backgroundColor: colors.grey2 }]}>
+                            <Link.AppleZoom>
+                                <View style={StyleSheet.absoluteFill}>
+                                    <AlbumCoverImage album={album} iconSize={24} />
+                                </View>
+                            </Link.AppleZoom>
                         </View>
-                    </Link.AppleZoom>
-                </View>
 
-                <View style={styles.body}>
-                    <Text numberOfLines={1} style={[styles.title, { color: colors.text }]}>
-                        {album.title}
-                    </Text>
-                    {album.description ? (
-                        <Text numberOfLines={1} style={[styles.description, { color: colors.caption }]}>
-                            {album.description}
-                        </Text>
-                    ) : null}
-                    <View style={styles.metaRow}>
-                        {readOnly ? (
-                            <>
-                                <PlatformIcon name="archive" size={12} color={colors.secondary} />
-                                <Text style={[styles.meta, { color: colors.secondary }]}>Archived</Text>
-                                <Text style={[styles.meta, { color: colors.caption }]}>·</Text>
-                            </>
-                        ) : null}
-                        <Text numberOfLines={1} style={[styles.meta, { color: colors.caption }]}>
-                            {albumMetaText(album, sortBy)}
-                        </Text>
+                        <View style={styles.body}>
+                            <Text numberOfLines={1} style={[styles.title, { color: colors.text }]}>
+                                {album.title}
+                            </Text>
+                            {album.description ? (
+                                <Text numberOfLines={1} style={[styles.description, { color: colors.caption }]}>
+                                    {album.description}
+                                </Text>
+                            ) : null}
+                            <View style={styles.metaRow}>
+                                {readOnly ? (
+                                    <>
+                                        <PlatformIcon name="archive" size={12} color={colors.secondary} />
+                                        <Text style={[styles.meta, { color: colors.secondary }]}>Archived</Text>
+                                        <Text style={[styles.meta, { color: colors.caption }]}>·</Text>
+                                    </>
+                                ) : null}
+                                <Text numberOfLines={1} style={[styles.meta, { color: colors.caption }]}>
+                                    {albumMetaText(album, sortBy)}
+                                </Text>
+                            </View>
+                        </View>
+
+                        <PlatformIcon name="chevronRight" size={14} color={colors.caption} />
                     </View>
-                </View>
-
-                <PlatformIcon name="chevronRight" size={14} color={colors.caption} />
+                )}
             </Pressable>
         </Link>
     );
@@ -74,6 +76,9 @@ function AlbumRow({ album, href, sortBy }: AlbumRowProps) {
 export default memo(AlbumRow);
 
 const styles = StyleSheet.create({
+    pressable: {
+        width: "100%",
+    },
     row: {
         flexDirection: "row",
         alignItems: "center",

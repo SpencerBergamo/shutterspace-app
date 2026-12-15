@@ -45,7 +45,9 @@ export function AlbumCoverImage({ album, iconSize = 40 }: { album: Album; iconSi
     }
 
     return (
-        <View style={[StyleSheet.absoluteFill, styles.placeholder, { backgroundColor: isDark ? "#22282B" : "#E6ECEC" }]}>
+        <View
+            style={[StyleSheet.absoluteFill, styles.placeholder, { backgroundColor: isDark ? "#22282B" : "#E6ECEC" }]}
+        >
             {requesting ? (
                 <ActivityIndicator size="small" color={colors.caption} />
             ) : (
@@ -77,39 +79,44 @@ function AlbumListCard({ album, href, sortBy }: AlbumListCardProps) {
             <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`${album.title}${readOnly ? ", archived" : ""}. ${albumMetaText(album, sortBy)}`}
-                style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+                style={styles.card}
             >
-                <View
-                    testID="album-tile-cover"
-                    style={{
-                        borderRadius: 20,
-                        borderCurve: "continuous",
-                        overflow: "hidden",
-                        width: "100%",
-                        aspectRatio: 1,
-                        backgroundColor: colors.grey2,
-                    }}
-                >
-                    <Link.AppleZoom>
-                        <View style={StyleSheet.absoluteFill}>
-                            <AlbumCoverImage album={album} />
+                {/* Link's asChild drops function styles, so press feedback lives on an inner view. */}
+                {({ pressed }) => (
+                    <View style={[styles.cardContent, pressed && styles.pressed]}>
+                        <View
+                            testID="album-tile-cover"
+                            style={{
+                                borderRadius: 20,
+                                borderCurve: "continuous",
+                                overflow: "hidden",
+                                width: "100%",
+                                aspectRatio: 1,
+                                backgroundColor: colors.grey2,
+                            }}
+                        >
+                            <Link.AppleZoom>
+                                <View style={StyleSheet.absoluteFill}>
+                                    <AlbumCoverImage album={album} />
+                                </View>
+                            </Link.AppleZoom>
+                            {readOnly ? (
+                                <View style={styles.badgeSlot}>
+                                    <ArchivedBadge />
+                                </View>
+                            ) : null}
                         </View>
-                    </Link.AppleZoom>
-                    {readOnly ? (
-                        <View style={styles.badgeSlot}>
-                            <ArchivedBadge />
-                        </View>
-                    ) : null}
-                </View>
 
-                <View style={styles.text}>
-                    <Text numberOfLines={1} style={[styles.title, { color: colors.text }]}>
-                        {album.title}
-                    </Text>
-                    <Text numberOfLines={1} style={[styles.meta, { color: colors.caption }]}>
-                        {albumMetaText(album, sortBy)}
-                    </Text>
-                </View>
+                        <View style={styles.text}>
+                            <Text numberOfLines={1} style={[styles.title, { color: colors.text }]}>
+                                {album.title}
+                            </Text>
+                            <Text numberOfLines={1} style={[styles.meta, { color: colors.caption }]}>
+                                {albumMetaText(album, sortBy)}
+                            </Text>
+                        </View>
+                    </View>
+                )}
             </Pressable>
         </Link>
     );
@@ -120,6 +127,8 @@ export default memo(AlbumListCard);
 const styles = StyleSheet.create({
     card: {
         width: "100%",
+    },
+    cardContent: {
         gap: 8,
     },
     pressed: {

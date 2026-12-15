@@ -44,6 +44,9 @@ import {
   Link,
   List,
   Ticket,
+  Clock,
+  Calendar,
+  Type,
   type LucideIcon,
 } from "lucide-react-native";
 import type { SFSymbol } from "sf-symbols-typescript";
@@ -95,7 +98,10 @@ export type PlatformIconName =
   | "magnifier"
   | "cameraFill"
   | "sort"
-  | "archive";
+  | "archive"
+  | "clock"
+  | "calendar"
+  | "textformat";
 
 
 export interface PlatformIconProps {
@@ -152,6 +158,9 @@ export const iosIconMap: Record<PlatformIconName, SFSymbol> = {
   cameraFill: "camera.fill",
   sort: "arrow.up.arrow.down",
   archive: "archivebox",
+  clock: "clock",
+  calendar: "calendar",
+  textformat: "textformat",
 };
 
 export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
@@ -202,4 +211,7 @@ export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
   cameraFill: Camera,
   sort: ArrowUpDown,
   archive: Archive,
+  clock: Clock,
+  calendar: Calendar,
+  textformat: Type,
 };
