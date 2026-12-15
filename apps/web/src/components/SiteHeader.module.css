@@ -1,99 +1,167 @@
 .header {
-  position: fixed;
-  inset: 0 0 auto;
+  position: sticky;
+  top: 0;
   z-index: 50;
-  height: var(--header-height);
-  transition:
-    background-color 220ms ease,
-    border-color 220ms ease,
-    backdrop-filter 220ms ease,
-    color 220ms ease;
-  border-bottom: 1px solid transparent;
-  color: #fff;
-}
-
-.header:not(.scrolled) .brandName,
-.header:not(.scrolled) .navLink {
-  color: #fff;
-}
-
-.header:not(.scrolled) .navLink:hover {
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.header:not(.scrolled) .logo {
-  filter: brightness(0) invert(1);
-}
-
-.scrolled {
-  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
-  border-bottom-color: var(--color-border);
-  backdrop-filter: blur(12px);
-  color: var(--color-ink);
-}
-
-.scrolled .brandName {
-  color: var(--color-ink);
-}
-
-.scrolled .navLink {
-  color: var(--color-ink-muted);
-}
-
-.scrolled .navLink:hover {
-  color: var(--color-ink);
-}
-
-.scrolled .logo {
-  filter: none;
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(14px);
+  border-bottom: 1px solid var(--line);
 }
 
 .inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 100%;
-  gap: var(--space-md);
+  gap: 1.5rem;
+  min-height: var(--header-height);
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.65rem;
-  min-width: 0;
+  gap: 0.6rem;
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  text-decoration: none;
 }
 
-.logo {
+.mark {
   width: 2rem;
   height: auto;
-  transition: filter 180ms ease;
 }
 
-.brandName {
-  font-family: var(--font-sansita), Georgia, serif;
-  font-size: 1.35rem;
-  letter-spacing: -0.01em;
-  transition: color 180ms ease;
+.toggle {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-right: -0.5rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
 }
 
+.bars,
+.bars::before,
+.bars::after {
+  display: block;
+  width: 1.35rem;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  transition: transform 200ms ease, background-color 200ms ease;
+}
+
+.bars {
+  position: relative;
+}
+
+.bars::before,
+.bars::after {
+  content: "";
+  position: absolute;
+  left: 0;
+}
+
+.bars::before {
+  top: -6px;
+}
+
+.bars::after {
+  top: 6px;
+}
+
+.header[data-open] .bars {
+  background: transparent;
+}
+
+.header[data-open] .bars::before {
+  transform: translateY(6px) rotate(45deg);
+}
+
+.header[data-open] .bars::after {
+  transform: translateY(-6px) rotate(-45deg);
+}
+
+/* Mobile: the nav drops down under the bar */
 .nav {
   display: none;
-  align-items: center;
-  gap: 1.5rem;
+  position: absolute;
+  inset: 100% 0 auto;
+  padding: 0.5rem var(--gutter) 1.5rem;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
 }
 
-.navLink {
-  font-size: 0.9rem;
+.header[data-open] .nav {
+  display: block;
+}
+
+.nav ul {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+
+.link {
+  display: block;
+  padding: 0.75rem 0;
   font-weight: 500;
-  transition: color 160ms ease;
+  text-decoration: none;
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+}
+
+.link[aria-current="page"] {
+  color: var(--teal-ink);
 }
 
 .cta {
-  flex-shrink: 0;
+  width: 100%;
 }
 
-@media (min-width: 860px) {
-  .nav {
+@media (min-width: 880px) {
+  .toggle {
+    display: none;
+  }
+
+  .nav,
+  .header[data-open] .nav {
     display: flex;
+    align-items: center;
+    gap: 2rem;
+    position: static;
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+
+  .nav ul {
+    display: flex;
+    gap: 1.75rem;
+    margin: 0;
+  }
+
+  .link {
+    padding: 0.25rem 0;
+    border: 0;
+    font-size: 0.95rem;
+    color: var(--ink-muted);
+    border-bottom: 2px solid transparent;
+  }
+
+  .link:hover {
+    color: var(--ink);
+  }
+
+  .link[aria-current="page"] {
+    color: var(--ink);
+    border-bottom-color: var(--teal);
+  }
+
+  .cta {
+    width: auto;
+    min-height: 2.6rem;
+    padding-block: 0.5rem;
   }
 }

@@ -1,0 +1,14 @@
+{
+    "applinks": {
+        "apps": [],
+        "details": [
+            {
+                "appID": "CP4Q4CVK88.org.bbtechnologies.shutterspace",
+                "paths": [
+                    "/invite/*",
+                    "/shareId/*"
+                ]
+            }
+        ]
+    }
+}

@@ -1,0 +1,292 @@
+/* Hero */
+.hero {
+  padding-block: clamp(3rem, 8vw, 6rem) clamp(3.5rem, 8vw, 6.5rem);
+  overflow: hidden;
+}
+
+.heroGrid {
+  display: grid;
+  gap: clamp(3rem, 6vw, 4.5rem);
+  align-items: center;
+}
+
+.heroCopy h1 {
+  max-width: 12ch;
+  font-size: var(--step-4);
+  line-height: 0.98;
+}
+
+.lede {
+  max-width: 31rem;
+  margin-block: 1.5rem 2rem;
+  font-size: var(--step-1);
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.note {
+  margin-top: 1rem;
+  font-size: var(--step--1);
+  color: var(--ink-muted);
+}
+
+.heroArt {
+  max-width: 30rem;
+  width: 100%;
+  justify-self: center;
+}
+
+@media (min-width: 960px) {
+  .heroGrid {
+    grid-template-columns: 1.1fr 1fr;
+  }
+
+  .heroArt {
+    justify-self: end;
+  }
+}
+
+/* Sections */
+.section {
+  padding-block: clamp(4rem, 9vw, 6.5rem);
+}
+
+.heading {
+  max-width: 20ch;
+  margin-bottom: 2.5rem;
+  font-size: var(--step-3);
+}
+
+.band {
+  background: var(--surface);
+  border-block: 1px solid var(--line);
+}
+
+/* How it works: a real sequence, so it is numbered */
+.steps {
+  display: grid;
+  gap: 2.5rem;
+  list-style: none;
+  padding: 0;
+  counter-reset: step;
+}
+
+.steps li {
+  counter-increment: step;
+  max-width: 24rem;
+}
+
+.steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-bottom: 1rem;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+}
+
+.steps li:nth-child(1)::before {
+  background: var(--teal);
+}
+
+.steps li:nth-child(2)::before {
+  background: var(--orange);
+}
+
+.steps li:nth-child(3)::before {
+  background: var(--magenta);
+}
+
+.steps h3 {
+  margin-bottom: 0.4rem;
+  font-size: var(--step-1);
+}
+
+.steps p {
+  color: var(--ink-muted);
+}
+
+@media (min-width: 820px) {
+  .steps {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3rem;
+  }
+}
+
+/* Roles */
+.split {
+  display: grid;
+  gap: 2.5rem;
+}
+
+.splitCopy {
+  max-width: 30rem;
+}
+
+.splitCopy .heading {
+  margin-bottom: 1.25rem;
+}
+
+.splitCopy p {
+  color: var(--ink-muted);
+}
+
+.splitCopy p + p {
+  margin-top: 1rem;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.roles {
+  width: 100%;
+  min-width: 26rem;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.roles th,
+.roles td {
+  padding: 0.8rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.roles thead th {
+  font-size: var(--step--1);
+  font-weight: 600;
+  text-align: center;
+  color: var(--ink-muted);
+}
+
+.roles tbody th {
+  font-weight: 500;
+  text-align: left;
+}
+
+.roles td {
+  text-align: center;
+}
+
+.yes {
+  font-weight: 700;
+  color: var(--teal-ink);
+}
+
+.no {
+  color: #a3aab0;
+}
+
+.tableNote {
+  margin-top: 1rem;
+  font-size: var(--step--1);
+  color: var(--ink-muted);
+}
+
+@media (min-width: 960px) {
+  .split {
+    grid-template-columns: 1fr 1.2fr;
+    gap: 4rem;
+    align-items: start;
+  }
+}
+
+/* Occasions */
+.occasions {
+  display: grid;
+  gap: 2rem;
+}
+
+.occasions article {
+  padding-top: 1.25rem;
+  border-top: 4px solid var(--c);
+}
+
+.occasions h3 {
+  margin-bottom: 0.5rem;
+  font-family: var(--font-display);
+  font-size: var(--step-2);
+  font-weight: 400;
+}
+
+.occasions p {
+  color: var(--ink-muted);
+}
+
+.teal {
+  --c: var(--teal);
+}
+
+.orange {
+  --c: var(--orange);
+}
+
+.magenta {
+  --c: var(--magenta);
+}
+
+@media (min-width: 820px) {
+  .occasions {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3rem;
+  }
+}
+
+/* Privacy */
+.private {
+  padding-top: 0;
+}
+
+.privateInner {
+  padding-top: clamp(4rem, 9vw, 6.5rem);
+  border-top: 1px solid var(--line);
+}
+
+.facts {
+  display: grid;
+  gap: 2rem;
+  list-style: none;
+  padding: 0;
+}
+
+.facts h3 {
+  margin-bottom: 0.35rem;
+}
+
+.facts p {
+  color: var(--ink-muted);
+}
+
+.facts a {
+  color: var(--teal-ink);
+  text-underline-offset: 0.18em;
+}
+
+@media (min-width: 820px) {
+  .facts {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3rem;
+  }
+}
+
+/* Download */
+.download {
+  padding-block: clamp(4rem, 10vw, 7rem);
+  background: var(--teal-wash);
+}
+
+.download h2 {
+  max-width: 16ch;
+  font-size: var(--step-4);
+}
+
+.download p {
+  margin-block: 1rem 2rem;
+  font-size: var(--step-1);
+  color: var(--ink-muted);
+}

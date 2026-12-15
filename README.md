@@ -22,7 +22,8 @@ This is a monorepo organized with workspaces:
 ```
 shutterspace-app/
 ├── apps/
-│   └── expo/          # React Native mobile app
+│   ├── expo/          # React Native mobile app
+│   └── web/           # Next.js website (shutterspace.app)
 └── packages/
     └── backend/       # Convex backend functions
 ```
@@ -62,6 +63,17 @@ shutterspace-app/
    ```bash
    npm run expo:ios
    ```
+
+### Website
+
+The marketing site, help center, legal pages, and app-link fallbacks live in `apps/web`. From the monorepo root:
+
+```bash
+npm run web:dev     # http://localhost:3000
+npm run web:build
+```
+
+`apps/web/public/.well-known/` serves the iOS and Android app-link files for `/invite/*` and `/shareId/*`. Keep them in sync with the app's bundle ID and signing certificates.
 
 ## 🤝 Contributing
 

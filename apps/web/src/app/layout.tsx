@@ -1,6 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { Sora } from "next/font/google";
+import { SiteFooter } from "@/components/SiteFooter";
+import { SiteHeader } from "@/components/SiteHeader";
+import { site } from "@/lib/site";
 import "./globals.css";
 
 const sansitaOne = localFont({
@@ -16,18 +19,26 @@ const sora = Sora({
 });
 
 export const metadata: Metadata = {
-  title: "Shutterspace — Collaborative photo albums for every moment",
-  description:
-    "Shutterspace is the shared album app for trips, parties, and everyday memories. Create an album, invite friends, and collect every shot in one place.",
-  metadataBase: new URL("https://shutterspace.app"),
-  openGraph: {
-    title: "Shutterspace",
-    description:
-      "Collaborative photo and video albums for the moments you share with friends and family.",
-    url: "https://shutterspace.app",
-    siteName: "Shutterspace",
-    type: "website",
+  metadataBase: new URL(site.url),
+  title: {
+    default: `${site.name}: shared photo albums for every occasion`,
+    template: `%s | ${site.name}`,
   },
+  description: site.description,
+  applicationName: site.name,
+  openGraph: {
+    siteName: site.name,
+    type: "website",
+    url: site.url,
+    description: site.description,
+  },
+  itunes: {
+    appId: "6504692941",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#f8f9fa",
 };
 
 export default function RootLayout({
@@ -37,8 +48,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${sansitaOne.variable} ${sora.variable}`}>
-      <body style={{ fontFamily: "var(--font-sora), sans-serif" }}>
-        {children}
+      <body>
+        <a className="skip-link" href="#main">
+          Skip to content
+        </a>
+        <SiteHeader />
+        <main id="main">{children}</main>
+        <SiteFooter />
       </body>
     </html>
   );

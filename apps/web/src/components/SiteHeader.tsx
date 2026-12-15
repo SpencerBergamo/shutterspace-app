@@ -1,52 +1,68 @@
 "use client";
 
-import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { primaryNav } from "@/lib/site";
+import { LogoMark } from "./Logo";
 import styles from "./SiteHeader.module.css";
 
-const links = [
-  { href: "#how-it-works", label: "How it works" },
-  { href: "#features", label: "Features" },
-  { href: "#stories", label: "Stories" },
-  { href: "#download", label: "Get the app" },
-];
-
 export function SiteHeader() {
-  const [scrolled, setScrolled] = useState(false);
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+
+  // Close the mobile menu after navigating.
+  useEffect(() => setOpen(false), [pathname]);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 12);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
 
   return (
-    <header className={`${styles.header} ${scrolled ? styles.scrolled : ""}`}>
+    <header className={styles.header} data-open={open || undefined}>
       <div className={`container ${styles.inner}`}>
-        <a href="#top" className={styles.brand}>
-          <Image
-            src="/images/logo.png"
-            alt=""
-            width={36}
-            height={32}
-            className={styles.logo}
-            priority
-          />
-          <span className={styles.brandName}>Shutterspace</span>
-        </a>
+        <Link href="/" className={styles.brand}>
+          <LogoMark className={styles.mark} />
+          <span>Shutterspace</span>
+        </Link>
 
-        <nav className={styles.nav} aria-label="Primary">
-          {links.map((link) => (
-            <a key={link.href} href={link.href} className={styles.navLink}>
-              {link.label}
-            </a>
-          ))}
+        <button
+          type="button"
+          className={styles.toggle}
+          aria-expanded={open}
+          aria-controls="site-nav"
+          onClick={() => setOpen((value) => !value)}
+        >
+          <span className="sr-only">{open ? "Close menu" : "Open menu"}</span>
+          <span className={styles.bars} aria-hidden="true" />
+        </button>
+
+        <nav id="site-nav" className={styles.nav} aria-label="Primary">
+          <ul>
+            {primaryNav.map((item) => {
+              const current = !item.href.includes("#") && pathname === item.href;
+              return (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    className={styles.link}
+                    aria-current={current ? "page" : undefined}
+                  >
+                    {item.label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <Link href="/#download" className={`btn btn-solid ${styles.cta}`}>
+            Get the app
+          </Link>
         </nav>
-
-        <a href="#download" className={`btn btn-accent ${styles.cta}`}>
-          Get the app
-        </a>
       </div>
     </header>
   );
