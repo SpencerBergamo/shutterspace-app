@@ -1,6 +1,7 @@
 import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
 import { AlbumErrorBoundary, withAlbumGallery } from "@/src/components/albums/album-route";
 import { GalleryViewer } from "@/src/components/gallery";
+import { MediaSocialToolbar } from "@/src/components/media-social/media-social-toolbar";
 import { useAlbumGallery } from "@/src/context/AlbumGalleryContext";
 import { useMediaUpload } from "@/src/hooks/media/use-media-upload";
 import { api } from "@shutterspace/backend/convex/_generated/api";
@@ -135,6 +136,7 @@ function AlbumMediaViewerScreen() {
                     }}
                 />
             </Stack.Toolbar>
+
             <Stack.Toolbar placement="right">
                 <Stack.Toolbar.Menu icon={toolbarIcon("more")}>
                     <Stack.Toolbar.MenuAction icon="square.and.arrow.up" onPress={() => { }}>
@@ -153,6 +155,7 @@ function AlbumMediaViewerScreen() {
                     </Stack.Toolbar.MenuAction>
                 </Stack.Toolbar.Menu>
             </Stack.Toolbar>
+            {current ? <MediaSocialToolbar albumId={albumId} mediaId={current._id} /> : null}
 
             {notFound ? (
                 <View style={styles.center}>

@@ -1,14 +1,17 @@
 import {
+  ArrowUp,
   Bell,
   Camera,
   Check,
   CheckCircle,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Eye,
   EyeOff,
   FileText,
   HelpCircle,
+  Heart,
   Home,
   Images,
   Inbox,
@@ -17,10 +20,12 @@ import {
   Ellipsis,
   Lock,
   LockOpen,
+  MessageCircle,
   LayoutGrid,
   LogOut,
   Pause,
   Pencil,
+  Reply,
   Play,
   Plus,
   Search,
@@ -101,7 +106,13 @@ export type PlatformIconName =
   | "archive"
   | "clock"
   | "calendar"
-  | "textformat";
+  | "textformat"
+  | "like"
+  | "liked"
+  | "comment"
+  | "send"
+  | "reply"
+  | "copy";
 
 
 export interface PlatformIconProps {
@@ -161,6 +172,12 @@ export const iosIconMap: Record<PlatformIconName, SFSymbol> = {
   clock: "clock",
   calendar: "calendar",
   textformat: "textformat",
+  like: "heart",
+  liked: "heart.fill",
+  comment: "bubble.right",
+  send: "arrow.up",
+  reply: "arrowshape.turn.up.left",
+  copy: "doc.on.doc",
 };
 
 export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
@@ -214,4 +231,10 @@ export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
   clock: Clock,
   calendar: Calendar,
   textformat: Type,
+  like: Heart,
+  liked: Heart,
+  comment: MessageCircle,
+  send: ArrowUp,
+  reply: Reply,
+  copy: Copy,
 };

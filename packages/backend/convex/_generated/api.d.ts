@@ -24,6 +24,7 @@ import type * as lib_dates from "../lib/dates.js";
 import type * as lib_mediaById from "../lib/mediaById.js";
 import type * as lib_mediaDelivery from "../lib/mediaDelivery.js";
 import type * as lib_mediaPagination from "../lib/mediaPagination.js";
+import type * as lib_mediaSocial from "../lib/mediaSocial.js";
 import type * as lib_publicCover from "../lib/publicCover.js";
 import type * as lib_publicCoverSync from "../lib/publicCoverSync.js";
 import type * as lib_selectMediaForDelivery from "../lib/selectMediaForDelivery.js";
@@ -62,6 +63,7 @@ declare const fullApi: ApiFromModules<{
   "lib/mediaById": typeof lib_mediaById;
   "lib/mediaDelivery": typeof lib_mediaDelivery;
   "lib/mediaPagination": typeof lib_mediaPagination;
+  "lib/mediaSocial": typeof lib_mediaSocial;
   "lib/publicCover": typeof lib_publicCover;
   "lib/publicCoverSync": typeof lib_publicCoverSync;
   "lib/selectMediaForDelivery": typeof lib_selectMediaForDelivery;

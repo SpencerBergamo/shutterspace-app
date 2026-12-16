@@ -1,40 +1,23 @@
-import { ConvexError, v } from "convex/values";
-import { Id } from "./_generated/dataModel";
-import { mutation, query, QueryCtx } from "./_generated/server";
-import { deriveEffectiveRole, getCurrentProfile } from "./lib/auth";
-import { albumIsVisible } from "./lib/albumLifecycle";
+import { v } from "convex/values";
+import { mutation, query } from "./_generated/server";
+import { getMediaSocialAccess, requireMediaSocialAccess } from "./lib/mediaSocial";
 
-async function requireMediaMembership(ctx: QueryCtx, mediaId: Id<"media">) {
-    const profile = await getCurrentProfile(ctx);
-    if (!profile) throw new ConvexError("User Not Found");
-
-    const media = await ctx.db.get(mediaId);
-    if (!media) throw new ConvexError("Media not found");
-
-    const album = await ctx.db.get(media.albumId);
-    if (!album || !albumIsVisible(album)) throw new ConvexError("Album not found");
-
-    const role = await deriveEffectiveRole(ctx, media.albumId, profile._id);
-    if (role === "not-a-member") throw new ConvexError("You are not a member of this album");
-
-    return { profile, media };
-}
-
-/** Like count for a media plus whether the caller has liked it. */
+/** Like count for a media plus whether the caller has liked it; empty when not visible. */
 export const getMediaLikes = query({
     args: { mediaId: v.id("media") },
     returns: v.object({ count: v.number(), likedByMe: v.boolean() }),
     handler: async (ctx, { mediaId }) => {
+        const access = await getMediaSocialAccess(ctx, mediaId);
+        if (!access) return { count: 0, likedByMe: false };
+
         const likes = await ctx.db.query("likes")
             .withIndex("by_mediaId", q => q.eq("mediaId", mediaId))
             .collect();
 
-        const profile = await getCurrentProfile(ctx);
-        const likedByMe = profile
-            ? likes.some(l => l.profileId === profile._id)
-            : false;
-
-        return { count: likes.length, likedByMe };
+        return {
+            count: likes.length,
+            likedByMe: likes.some(l => l.profileId === access.profile._id),
+        };
     }
 })
 
@@ -47,7 +30,7 @@ export const toggleLike = mutation({
     args: { mediaId: v.id("media") },
     returns: v.object({ liked: v.boolean() }),
     handler: async (ctx, { mediaId }) => {
-        const { profile } = await requireMediaMembership(ctx, mediaId);
+        const { profile } = await requireMediaSocialAccess(ctx, mediaId);
 
         const existing = await ctx.db.query("likes")
             .withIndex("by_mediaId_profileId", q => q.eq("mediaId", mediaId).eq("profileId", profile._id))
