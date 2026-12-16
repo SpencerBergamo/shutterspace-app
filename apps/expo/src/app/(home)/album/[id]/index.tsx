@@ -1,26 +1,16 @@
 import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import { AlbumErrorBoundary, withAlbumGallery } from "@/src/components/albums/album-route";
 import { GalleryGrid } from "@/src/components/gallery/gallery-grid";
 import { useAlbumGallery } from "@/src/context/AlbumGalleryContext";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { router, Stack } from "expo-router";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 
-function AlbumBackButton() {
-    return (
-        <Stack.Toolbar placement="left">
-            <Stack.Toolbar.Button
-                icon={toolbarIcon("chevronLeft")}
-                accessibilityLabel="Back"
-                onPress={() => {
-                    if (router.canGoBack()) router.back();
-                    else router.replace("/(home)");
-                }}
-            />
-        </Stack.Toolbar>
-    );
-}
+export { AlbumErrorBoundary as ErrorBoundary };
 
-export default function AlbumDetailScreen() {
+export default withAlbumGallery(AlbumDetailScreen);
+
+function AlbumDetailScreen() {
     const { colors } = useAppTheme();
     const { albumId, album, items, status, loadMore } = useAlbumGallery();
 
@@ -28,7 +18,6 @@ export default function AlbumDetailScreen() {
         return (
             <>
                 <Stack.Screen options={{ headerLargeTitleEnabled: false, title: "Album" }} />
-                <AlbumBackButton />
                 <View style={{
                     flex: 1,
                     justifyContent: "center",
@@ -45,7 +34,6 @@ export default function AlbumDetailScreen() {
         return (
             <>
                 <Stack.Screen options={{ headerLargeTitleEnabled: false, title: "Album" }} />
-                <AlbumBackButton />
                 <ScrollView
                     contentInsetAdjustmentBehavior="automatic"
                     contentContainerStyle={{
@@ -73,8 +61,6 @@ export default function AlbumDetailScreen() {
                     headerShadowVisible: false,
                 }}
             />
-
-            <AlbumBackButton />
 
             <Stack.Toolbar placement="right">
                 <Stack.Toolbar.Menu icon={toolbarIcon("filter")}>

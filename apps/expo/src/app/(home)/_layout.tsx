@@ -85,11 +85,31 @@ export default function HomeLayout() {
                             headerShown: false,
                         }}
                     />
-                    {/* Nested album Stack owns its own headers; hide this parent chrome. */}
+                    {/* Album screens live in this Stack (no nested navigator), so they get the native back button and the tile's zoom transition. */}
                     <Stack.Screen
-                        name="album/[id]"
+                        name="album/[id]/index"
                         options={{
-                            headerShown: false,
+                            title: "Album",
+                            headerLargeTitleEnabled: false,
+                            freezeOnBlur: true,
+                        }}
+                    />
+                    <Stack.Screen
+                        name="album/[id]/media/[mediaId]"
+                        options={{
+                            title: "",
+                            headerLargeTitleEnabled: false,
+                            headerBlurEffect: "none",
+                            freezeOnBlur: true,
+                        }}
+                    />
+                    <Stack.Screen
+                        name="album/[id]/settings"
+                        options={{
+                            headerTitle: "Settings",
+                            presentation: "formSheet",
+                            headerTransparent: false,
+                            headerLargeTitleEnabled: false,
                         }}
                     />
 

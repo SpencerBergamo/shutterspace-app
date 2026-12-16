@@ -1,7 +1,10 @@
 import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import { AlbumErrorBoundary } from "@/src/components/albums/album-route";
 import { router, Stack } from "expo-router";
 import { View } from "react-native";
 
+
+export { AlbumErrorBoundary as ErrorBoundary };
 
 export default function AlbumSettingsModal() {
 

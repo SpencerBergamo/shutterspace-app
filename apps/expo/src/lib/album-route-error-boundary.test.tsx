@@ -2,7 +2,7 @@ import { ConvexError } from "convex/values";
 import { renderRouter } from "expo-router/testing-library";
 import { Text } from "react-native";
 
-// The album layout's provider subscribes to Convex; the boundary under test doesn't need it.
+// The album routes' provider subscribes to Convex; the boundary under test doesn't need it.
 jest.mock("@/src/context/AlbumGalleryContext", () => ({
     AlbumGalleryProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
@@ -11,7 +11,7 @@ jest.mock("@/src/context/AppThemeContext", () => ({
 }));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const AlbumLayout = require("@/src/app/(home)/album/[id]/_layout");
+const { AlbumErrorBoundary } = require("@/src/components/albums/album-route");
 
 function Throws({ error }: { error: unknown }): never {
     throw error;
@@ -20,10 +20,13 @@ function Throws({ error }: { error: unknown }): never {
 function routes(error: unknown) {
     return {
         "(home)/index": () => <Text>Albums</Text>,
-        "(home)/album/[id]/_layout": AlbumLayout,
-        "(home)/album/[id]/index": () => <Throws error={error} />,
-        "(home)/album/[id]/media/[mediaId]": () => <Throws error={error} />,
-        "(home)/album/[id]/settings": () => <Text>Settings</Text>,
+        // Each album route exports the shared boundary as its ErrorBoundary.
+        "(home)/album/[id]/index": { default: () => <Throws error={error} />, ErrorBoundary: AlbumErrorBoundary },
+        "(home)/album/[id]/media/[mediaId]": {
+            default: () => <Throws error={error} />,
+            ErrorBoundary: AlbumErrorBoundary,
+        },
+        "(home)/album/[id]/settings": { default: () => <Text>Settings</Text>, ErrorBoundary: AlbumErrorBoundary },
     };
 }
 

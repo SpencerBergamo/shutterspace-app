@@ -1,4 +1,5 @@
 import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import { AlbumErrorBoundary, withAlbumGallery } from "@/src/components/albums/album-route";
 import { GalleryViewer } from "@/src/components/gallery";
 import { useAlbumGallery } from "@/src/context/AlbumGalleryContext";
 import { useMediaUpload } from "@/src/hooks/media/use-media-upload";
@@ -10,7 +11,11 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet, Text, View } from "react-native";
 
-export default function AlbumMediaViewerScreen() {
+export { AlbumErrorBoundary as ErrorBoundary };
+
+export default withAlbumGallery(AlbumMediaViewerScreen);
+
+function AlbumMediaViewerScreen() {
     const { mediaId } = useLocalSearchParams<{ mediaId: string }>();
     const currentMediaId = mediaId as Id<"media">;
     const { albumId, album, media, loadMore, prefetchDelivery } =

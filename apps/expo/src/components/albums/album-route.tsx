@@ -2,7 +2,8 @@ import { AlbumGalleryProvider } from "@/src/context/AlbumGalleryContext";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { ConvexError } from "convex/values";
-import { Redirect, router, Stack, useLocalSearchParams, type ErrorBoundaryProps } from "expo-router";
+import { Redirect, router, useLocalSearchParams, type ErrorBoundaryProps } from "expo-router";
+import type { ComponentType } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 /** True when the backend rejected the caller as not a member of the album. */
@@ -17,11 +18,13 @@ function isAlbumAccessError(error: unknown): boolean {
 }
 
 /**
+ * Shared by the album routes (`export { AlbumErrorBoundary as ErrorBoundary }`).
+ *
  * Album and media routes throw from their Convex subscriptions when the caller
  * can't see the album (e.g. a shared link opened by a non-member, or an album
  * deleted elsewhere). Show a recoverable screen instead of crashing.
  */
-export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+export function AlbumErrorBoundary({ error, retry }: ErrorBoundaryProps) {
     const { colors } = useAppTheme();
     const noAccess = isAlbumAccessError(error);
 
@@ -56,57 +59,26 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 }
 
 /**
- * Nested native Stack keeps headers / Stack.Toolbar working for album → media.
- * Parent (home) stack owns home → album; album index shows a back control
- * that pops the parent (see index screen options).
+ * Wraps an album route (grid, media viewer) in the album's gallery provider.
  *
- * Provider stays mounted across index / media / settings so gallery state is shared.
+ * The album screens are plain screens in the home Stack, so they get the native
+ * back button and zoom transition. Each mounts its own provider; the media pages
+ * come from the `AlbumMediaRegistry` above them, so grid and viewer still share one
+ * subscription and pagination state.
  */
-export default function AlbumIdLayout() {
-    const { id } = useLocalSearchParams<{ id: string }>();
-    const albumId = id as Id<"albums">;
+export function withAlbumGallery<P extends object>(Screen: ComponentType<P>) {
+    function AlbumGalleryRoute(props: P) {
+        const { id } = useLocalSearchParams<{ id: string }>();
+        if (typeof id !== "string") return <Redirect href="/(home)" />;
 
-    if (typeof id !== 'string') return <Redirect href="/(home)" />;
-
-    return (
-        <AlbumGalleryProvider albumId={albumId}>
-            <Stack
-                screenOptions={{
-                    headerShown: true,
-                    headerBackButtonDisplayMode: "minimal",
-                    freezeOnBlur: true,
-                }}
-            >
-                <Stack.Screen
-                    name="index"
-                    options={{
-                        headerTransparent: true,
-                        headerShadowVisible: false,
-                        headerLargeTitleEnabled: false,
-                        title: "Album",
-                    }}
-                />
-                <Stack.Screen
-                    name="settings"
-                    options={{
-                        headerTitle: "Settings",
-                        presentation: "formSheet",
-                        headerLargeTitleEnabled: false,
-                    }}
-                />
-                <Stack.Screen
-                    name="media/[mediaId]"
-                    options={{
-                        title: "",
-                        headerTransparent: true,
-                        headerShadowVisible: false,
-                        // headerStyle: { backgroundColor: "transparent" },
-                        headerBlurEffect: "none",
-                    }}
-                />
-            </Stack>
-        </AlbumGalleryProvider>
-    );
+        return (
+            <AlbumGalleryProvider albumId={id as Id<"albums">}>
+                <Screen {...props} />
+            </AlbumGalleryProvider>
+        );
+    }
+    AlbumGalleryRoute.displayName = `withAlbumGallery(${Screen.displayName ?? Screen.name})`;
+    return AlbumGalleryRoute;
 }
 
 const styles = StyleSheet.create({
