@@ -243,7 +243,7 @@ export const reconcilePendingVideos = internalAction({
                 await ctx.runMutation(internal.media.updateMediaVideoStatus, { videoUid, status });
             }
         }
-        console.log("reconcilePendingVideos", { dryRun: !!dryRun, ...summary });
+        // console.log("reconcilePendingVideos", { dryRun: !!dryRun, ...summary });
         return summary;
     },
 })
