@@ -106,10 +106,14 @@ export default function HomeLayout() {
                     <Stack.Screen
                         name="album/[id]/settings"
                         options={{
-                            headerTitle: "Settings",
+                            headerTitle: "Edit Album",
                             presentation: "formSheet",
                             headerTransparent: false,
                             headerLargeTitleEnabled: false,
+                            // Match the sheet body; the navigation theme above is always dark.
+                            headerStyle: { backgroundColor: colors.background },
+                            headerTintColor: colors.text,
+                            contentStyle: { backgroundColor: colors.background },
                         }}
                     />
 
