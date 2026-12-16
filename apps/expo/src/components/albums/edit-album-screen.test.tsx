@@ -43,6 +43,7 @@ jest.mock("expo-router", () => {
 });
 
 jest.mock("expo-router/react-navigation", () => ({
+    ...jest.requireActual("expo-router/react-navigation"),
     useNavigation: () => ({ dispatch: jest.fn() }),
     usePreventRemove: jest.fn(),
 }));

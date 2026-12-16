@@ -5,7 +5,6 @@ import { passwordRules, validateEmail, validatePassword } from "@/src/utils/vali
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { AppleAuthProvider, getAuth, GoogleAuthProvider, signInWithCredential } from "@react-native-firebase/auth";
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
-import { useTheme } from "expo-router/react-navigation";
 import { useMutation } from "convex/react";
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
@@ -21,8 +20,7 @@ type SignUpFormData = {
 };
 
 export default function() {
-    const theme = useTheme();
-    const { colors } = useAppTheme();
+    const { colors, isDark } = useAppTheme();
     const auth = getAuth();
 
     // Refs
@@ -168,7 +166,7 @@ export default function() {
                     )}
                 />
                 <View style={styles.errorTextView}>
-                    <Text style={{ color: "#FF3B30" }}>{errors.email?.message}</Text>
+                    <Text style={{ color: colors.danger }}>{errors.email?.message}</Text>
                 </View>
 
                 {/* Password */}
@@ -209,17 +207,17 @@ export default function() {
                     <View style={{ position: 'absolute', right: 12, top: 0, bottom: 0, justifyContent: 'center', alignItems: 'center' }}>
                         {isPasswordVisible ? (
                             <Pressable onPress={() => { setIsPasswordVisible(false) }}>
-                                <Ionicons name="eye-outline" size={20} color={theme.colors.text} />
+                                <Ionicons name="eye-outline" size={20} color={colors.text} />
                             </Pressable>
                         ) : (
                             <Pressable onPress={() => { setIsPasswordVisible(true) }}>
-                                <Ionicons name="eye-off-outline" size={20} color={theme.colors.text} />
+                                <Ionicons name="eye-off-outline" size={20} color={colors.text} />
                             </Pressable>
                         )}
                     </View>
                 </View>
                 <View style={styles.errorTextView}>
-                    <Text style={{ color: "#FF3B30" }}>{errors.password?.message}</Text>
+                    <Text style={{ color: colors.danger }}>{errors.password?.message}</Text>
                 </View>
 
 
@@ -233,9 +231,9 @@ export default function() {
                 </TouchableOpacity>
 
                 <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-between', marginVertical: 21, alignItems: 'center' }} >
-                    <View style={styles.divider} />
-                    <Text style={{ color: theme.colors.text }}>Or Continue With</Text>
-                    <View style={styles.divider} />
+                    <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                    <Text style={{ color: colors.text }}>Or Continue With</Text>
+                    <View style={[styles.divider, { backgroundColor: colors.border }]} />
                 </View>
 
                 {/* SSO Auth Buttons */}
@@ -247,24 +245,24 @@ export default function() {
                         <Image source={require('@/assets/images/google-logo.png')}
                             style={{ width: 20, height: 20 }}
                             resizeMode='contain' />
-                        <Text style={{ fontSize: 17 }}>Continue with Google</Text>
+                        <Text style={{ fontSize: 17, color: 'black' }}>Continue with Google</Text>
                     </TouchableOpacity>
 
                     {Platform.OS === 'ios' && (
                         <TouchableOpacity onPress={handleAppleAuth} style={[
-                            styles.authButton, { backgroundColor: 'black' }
+                            styles.authButton, { backgroundColor: isDark ? 'white' : 'black' }
                         ]} >
                             <Image source={require('@/assets/images/apple-logo.png')}
-                                style={{ width: 20, height: 20 }}
+                                style={{ width: 20, height: 20, tintColor: isDark ? 'black' : 'white' }}
                                 resizeMode='contain' />
-                            <Text style={{ fontSize: 17, color: 'white' }}>Continue with Apple</Text>
+                            <Text style={{ fontSize: 17, color: isDark ? 'black' : 'white' }}>Continue with Apple</Text>
                         </TouchableOpacity>
                     )}
                 </View>
 
                 {/* Terms of Service */}
                 <View style={styles.termsContainer}>
-                    <Text style={[styles.termsText, { color: 'black' }]}>
+                    <Text style={[styles.termsText, { color: colors.text }]}>
                         By continuing, you agree to our{' '}
                         <Link href="" asChild>
                             <Text style={[styles.termsLink, { color: colors.primary }]}>
@@ -320,7 +318,6 @@ const styles = StyleSheet.create({
     divider: {
         flex: 1,
         height: 1,
-        backgroundColor: '#ccc',
         marginHorizontal: 16,
     },
 

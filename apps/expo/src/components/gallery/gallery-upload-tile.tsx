@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/src/context/AppThemeContext";
 import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
 import { useMediaUpload } from "@/src/hooks/media/use-media-upload";
 import { OFFLINE_REASON } from "@/src/lib/uploads/upload-queue";
@@ -37,6 +38,7 @@ function useLocalPreview(upload: PendingUpload): string | undefined {
  * `GalleryTile` once the `media` row arrives (same `assetId`).
  */
 function GalleryUploadTileComponent({ upload }: GalleryUploadTileProps) {
+  const { colors } = useAppTheme();
   const { retry, dismiss } = useMediaUpload();
   const preview = useLocalPreview(upload);
 
@@ -60,12 +62,12 @@ function GalleryUploadTileComponent({ upload }: GalleryUploadTileProps) {
       accessibilityLabel={
         failed ? "Upload failed. Tap for options" : offline ? "Waiting for connection" : "Uploading"
       }
-      style={styles.container}
+      style={[styles.container, { backgroundColor: colors.placeholder }]}
     >
       {preview ? (
         <Image source={{ uri: preview }} style={styles.image} contentFit="cover" />
       ) : (
-        <PlatformIcon name={upload.type === "video" ? "play" : "camera"} size={22} color="#8E8E93" />
+        <PlatformIcon name={upload.type === "video" ? "play" : "camera"} size={22} color={colors.caption} />
       )}
 
       {upload.status !== "success" && (
@@ -91,7 +93,6 @@ const styles = StyleSheet.create({
     marginBottom: 2,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#EEEEEE",
     overflow: "hidden",
   },
   image: {

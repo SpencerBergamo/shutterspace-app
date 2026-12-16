@@ -3,7 +3,6 @@ import { useAppTheme } from "@/src/context/AppThemeContext";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { useQuery } from "convex/react";
 import { Redirect } from "expo-router";
-import { DarkTheme, ThemeProvider } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { ActivityIndicator, View } from "react-native";
 
@@ -29,101 +28,98 @@ export default function HomeLayout() {
     // Above the album route: recently left albums keep their media subscriptions warm.
     return (
         <AlbumMediaRegistryProvider>
-            <ThemeProvider value={DarkTheme}>
-                <Stack screenOptions={{
-                    headerShown: true,
-                    headerTransparent: true,
-                    headerShadowVisible: false,
-                    headerLargeTitleEnabled: true,
-                    headerBackButtonDisplayMode: "minimal",
-                }}>
-                    {/* Wordmark in the site's display font; search and toolbars come from the screen. */}
-                    <Stack.Screen name="index">
-                        <Stack.Title
-                            // Explicit color: the navigation theme above is always DarkTheme.
-                            style={{ fontFamily: "SansitaOne", fontWeight: "normal", color: colors.text }}
-                            largeStyle={{ fontFamily: "SansitaOne", fontWeight: "normal", color: colors.text }}
-                        >
-                            shutterspace
-                        </Stack.Title>
-                    </Stack.Screen>
-                    <Stack.Screen
-                        name="add"
-                        options={{
-                            headerShown: false,
-                            presentation: "formSheet",
-                            sheetAllowedDetents: [0.6, 1],
-                            sheetGrabberVisible: true,
-                            sheetCornerRadius: 28,
-                            contentStyle: { backgroundColor: colors.background },
-                        }}
-                    />
-                    <Stack.Screen
-                        name="invite/[code]"
-                        options={{
-                            headerShown: false,
-                            presentation: "fullScreenModal",
-                            animation: "slide_from_bottom",
-                        }}
-                    />
-                    <Stack.Screen
-                        name="camera"
-                        options={{
-                            headerTitle: "",
-                            headerTransparent: true,
-                            headerShadowVisible: false,
-                            headerLargeTitleEnabled: false,
-                            contentStyle: { flex: 1, backgroundColor: "#000" },
-                            animation: "fade",
-                            gestureEnabled: false,
-                        }}
-                    />
-                    <Stack.Screen
-                        name="settings"
-                        options={{
-                            presentation: "modal",
-                            headerShown: false,
-                        }}
-                    />
-                    {/* Album screens live in this Stack (no nested navigator), so they get the native back button and the tile's zoom transition. */}
-                    <Stack.Screen
-                        name="album/[id]/index"
-                        options={{
-                            title: "Album",
-                            headerLargeTitleEnabled: false,
-                            freezeOnBlur: true,
-                        }}
-                    />
-                    <Stack.Screen
-                        name="album/[id]/media/[mediaId]"
-                        options={{
-                            title: "",
-                            headerLargeTitleEnabled: false,
-                            headerBlurEffect: "none",
-                            freezeOnBlur: true,
-                        }}
-                    />
-                    <Stack.Screen
-                        name="album/[id]/settings"
-                        options={{
-                            headerTitle: "Edit Album",
-                            presentation: "formSheet",
-                            headerTransparent: false,
-                            headerLargeTitleEnabled: false,
-                            // Match the sheet body; the navigation theme above is always dark.
-                            headerStyle: { backgroundColor: colors.background },
-                            headerTintColor: colors.text,
-                            contentStyle: { backgroundColor: colors.background },
-                        }}
-                    />
-
-                    <Stack.Screen name="new-album" options={{
-                        headerTitle: "New Album",
+            <Stack screenOptions={{
+                headerShown: true,
+                headerTransparent: true,
+                headerShadowVisible: false,
+                headerLargeTitleEnabled: true,
+                headerBackButtonDisplayMode: "minimal",
+            }}>
+                {/* Wordmark in the site's display font; search and toolbars come from the screen. */}
+                <Stack.Screen name="index">
+                    <Stack.Title
+                        style={{ fontFamily: "SansitaOne", fontWeight: "normal", color: colors.text }}
+                        largeStyle={{ fontFamily: "SansitaOne", fontWeight: "normal", color: colors.text }}
+                    >
+                        shutterspace
+                    </Stack.Title>
+                </Stack.Screen>
+                <Stack.Screen
+                    name="add"
+                    options={{
+                        headerShown: false,
+                        presentation: "formSheet",
+                        sheetAllowedDetents: [0.6, 1],
+                        sheetGrabberVisible: true,
+                        sheetCornerRadius: 28,
+                        contentStyle: { backgroundColor: colors.background },
+                    }}
+                />
+                <Stack.Screen
+                    name="invite/[code]"
+                    options={{
+                        headerShown: false,
+                        presentation: "fullScreenModal",
+                        animation: "slide_from_bottom",
+                    }}
+                />
+                <Stack.Screen
+                    name="camera"
+                    options={{
+                        headerTitle: "",
+                        headerTransparent: true,
+                        headerShadowVisible: false,
                         headerLargeTitleEnabled: false,
+                        contentStyle: { flex: 1, backgroundColor: "#000" },
+                        animation: "fade",
+                        gestureEnabled: false,
+                    }}
+                />
+                <Stack.Screen
+                    name="settings"
+                    options={{
                         presentation: "modal",
-                    }} />
-                </Stack>
-            </ThemeProvider>
+                        headerShown: false,
+                    }}
+                />
+                {/* Album screens live in this Stack (no nested navigator), so they get the native back button and the tile's zoom transition. */}
+                <Stack.Screen
+                    name="album/[id]/index"
+                    options={{
+                        title: "Album",
+                        headerLargeTitleEnabled: false,
+                        freezeOnBlur: true,
+                    }}
+                />
+                <Stack.Screen
+                    name="album/[id]/media/[mediaId]"
+                    options={{
+                        title: "",
+                        headerLargeTitleEnabled: false,
+                        headerBlurEffect: "none",
+                        freezeOnBlur: true,
+                    }}
+                />
+                <Stack.Screen
+                    name="album/[id]/settings"
+                    options={{
+                        headerTitle: "Edit Album",
+                        presentation: "formSheet",
+                        headerTransparent: false,
+                        headerLargeTitleEnabled: false,
+                        // Match the sheet body rather than the transparent default.
+                        headerStyle: { backgroundColor: colors.background },
+                        headerTintColor: colors.text,
+                        contentStyle: { backgroundColor: colors.background },
+                    }}
+                />
+
+                <Stack.Screen name="new-album" options={{
+                    headerTitle: "New Album",
+                    headerLargeTitleEnabled: false,
+                    presentation: "modal",
+                }} />
+            </Stack>
         </AlbumMediaRegistryProvider>
     );
 }

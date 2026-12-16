@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/src/context/AppThemeContext";
 import useMediaDelivery from "@/src/hooks/media/use-media-delivery";
 import { formatVideoDuration } from "@/src/utils/formatters";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
@@ -19,6 +20,7 @@ interface GalleryTileProps {
 }
 
 function GalleryTileComponent({ media, albumId }: GalleryTileProps) {
+    const { colors } = useAppTheme();
     const [imageError, setImageError] = useState(false);
 
     const isReady = media.status === "ready";
@@ -33,11 +35,11 @@ function GalleryTileComponent({ media, albumId }: GalleryTileProps) {
 
     if (isError) {
         return (
-            <View testID="gallery-tile-error" style={styles.container}>
+            <View testID="gallery-tile-error" style={[styles.container, { backgroundColor: colors.placeholder }]}>
                 <Image
                     source="sf:exclamationmark.circle"
                     style={styles.errorIcon}
-                    tintColor="#FF3B30"
+                    tintColor={colors.danger}
                 />
             </View>
         );
@@ -48,7 +50,7 @@ function GalleryTileComponent({ media, albumId }: GalleryTileProps) {
     const transition = uri ? 0 : 100;
 
     const content = (
-        <View testID="gallery-tile" style={styles.container}>
+        <View testID="gallery-tile" style={[styles.container, { backgroundColor: colors.placeholder }]}>
             {uri ? (
                 <Image
                     source={{ uri, cacheKey: imageCacheKey }}
@@ -63,7 +65,7 @@ function GalleryTileComponent({ media, albumId }: GalleryTileProps) {
                     }}
                 />
             ) : showSpinner ? (
-                <ActivityIndicator size="small" color="#8E8E93" />
+                <ActivityIndicator size="small" color={colors.caption} />
             ) : null}
 
             {isVideo && isReady ? (
@@ -104,7 +106,6 @@ const styles = StyleSheet.create({
         marginBottom: 2,
         justifyContent: "center",
         alignItems: "center",
-        backgroundColor: "#EEEEEE",
         overflow: "hidden",
     },
     image: {

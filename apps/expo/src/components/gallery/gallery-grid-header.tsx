@@ -1,3 +1,4 @@
+import { useAppTheme } from "@/src/context/AppThemeContext";
 import useAlbumCover from "@/src/hooks/media/use-album-cover";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { AlbumCover } from "@shutterspace/backend/types/Album";
@@ -12,10 +13,11 @@ export interface GalleryGridHeaderProps {
 }
 
 export function GalleryGridHeader({ albumId, cover, publicCoverKey }: GalleryGridHeaderProps) {
+   const { colors } = useAppTheme();
    const { requesting, coverUrl, cacheKey } = useAlbumCover(albumId, { cover, publicCoverKey });
 
    return (
-      <View testID="gallery-grid-header" style={styles.cover}>
+      <View testID="gallery-grid-header" style={[styles.cover, { backgroundColor: colors.placeholder }]}>
          <Link.AppleZoomTarget>
             {coverUrl && cacheKey ? (
                <Image
@@ -26,12 +28,12 @@ export function GalleryGridHeader({ albumId, cover, publicCoverKey }: GalleryGri
                   transition={0}
                />
             ) : requesting ? (
-               <ActivityIndicator size="small" color="grey" />
+               <ActivityIndicator size="small" color={colors.caption} />
             ) : (
                <Image
                   source="sf:photo"
                   style={styles.placeholderIcon}
-                  tintColor="#777777"
+                  tintColor={colors.caption}
                />
             )}
          </Link.AppleZoomTarget>
@@ -46,7 +48,6 @@ const styles = StyleSheet.create({
       marginBottom: 2,
       justifyContent: "center",
       alignItems: "center",
-      backgroundColor: "#DEDEDE",
       overflow: "hidden",
    },
    placeholderIcon: {

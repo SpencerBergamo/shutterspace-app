@@ -104,7 +104,7 @@ export default function() {
                     )}
                 />
                 <View style={styles.errorTextView}>
-                    <Text style={{ color: "#FF3B30" }}>{errors.email?.message}</Text>
+                    <Text style={{ color: colors.danger }}>{errors.email?.message}</Text>
                 </View>
 
 
@@ -138,7 +138,7 @@ export default function() {
                     )}
                 />
                 <View style={styles.errorTextView}>
-                    <Text style={{ color: "#FF3B30" }}>{errors.message?.message}</Text>
+                    <Text style={{ color: colors.danger }}>{errors.message?.message}</Text>
                 </View>
 
                 <Button

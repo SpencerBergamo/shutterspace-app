@@ -229,7 +229,7 @@ export default function () {
                 <TouchableOpacity
                     disabled={!isDirty}
                     onPress={handleSubmit(saveChanges)}
-                    style={[styles.button, { backgroundColor: !isDirty ? '#ccc' : colors.primary }]}
+                    style={[styles.button, { backgroundColor: !isDirty ? colors.grey2 : colors.primary }]}
                 >
                     <Text style={styles.buttonText}>Save Changes</Text>
                 </TouchableOpacity>

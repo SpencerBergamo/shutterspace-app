@@ -4,6 +4,7 @@ import type { PendingUpload } from "@/src/store/useMediaStore";
 import { Media } from "@shutterspace/backend/types/Media";
 import { fireEvent, render } from "@testing-library/react-native";
 import { Dimensions } from "react-native";
+import { AppThemeProvider } from "@/src/context/AppThemeContext";
 import { GalleryGrid } from "./gallery-grid";
 import {
     getGalleryGridItemSpacing,
@@ -88,6 +89,7 @@ jest.mock("@/src/hooks/media/use-album-cover", () => ({
 }));
 
 jest.mock("expo-router/react-navigation", () => ({
+    ...jest.requireActual("expo-router/react-navigation"),
     useHeaderHeight: () => 96,
 }));
 
@@ -173,6 +175,7 @@ describe("GalleryGrid", () => {
 
         const { getAllByTestId } = await render(
             <GalleryGrid items={asItems(media)} albumId={albumId} status="LoadingFirstPage" />,
+        { wrapper: AppThemeProvider },
         );
 
         const items = getAllByTestId("gallery-grid-item");
@@ -204,6 +207,7 @@ describe("GalleryGrid", () => {
                 status="CanLoadMore"
                 onEndReached={onEndReached}
             />,
+        { wrapper: AppThemeProvider },
         );
 
         fireEvent.press(getByTestId("gallery-list-end"));
@@ -218,6 +222,7 @@ describe("GalleryGrid", () => {
 
         const { getAllByTestId, getByTestId } = await render(
             <GalleryGrid items={items} albumId={albumId} status="Exhausted" />,
+        { wrapper: AppThemeProvider },
         );
 
         expect(getAllByTestId("gallery-grid-item")).toHaveLength(2);

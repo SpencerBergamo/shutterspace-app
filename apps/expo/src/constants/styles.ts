@@ -14,6 +14,8 @@ export interface AppThemeColors {
     shadow: string;
     danger: string;
     surface: string;
+    /** Fill behind media that hasn't loaded yet. */
+    placeholder: string;
 
     grey1: string;
     grey2: string;
@@ -34,6 +36,7 @@ export const Light: AppThemeColors = {
     shadow: "#000000",
     danger: "#FF3B30",
     surface: "#FFFFFF",
+    placeholder: "#EEEEEE",
 
     grey1: "#6C757D",
     grey2: "#D9DDE0",
@@ -54,6 +57,7 @@ export const Dark: AppThemeColors = {
     shadow: "#000000",
     danger: "#FF453A",
     surface: "#1C1F21",
+    placeholder: "#22282B",
 
     grey1: "#9BA1A6",
     grey2: "#2A2F33",

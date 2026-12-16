@@ -37,7 +37,7 @@ const onboardingSlides: OnboardingSlide[] = [
 ];
 
 export default function() {
-    const { colors } = useAppTheme();
+    const { colors, isDark } = useAppTheme();
     const { width: screenWidth } = useWindowDimensions();
     const insets = useSafeAreaInsets();
 
@@ -116,7 +116,7 @@ export default function() {
     }
 
     return (
-        <View style={[styles.container, { backgroundColor: 'white', paddingBottom: insets.bottom }]}>
+        <View style={[styles.container, { backgroundColor: colors.background, paddingBottom: insets.bottom }]}>
             <View style={{ flex: 1, }}>
                 {/* Page View Section */}
                 <ScrollView
@@ -133,13 +133,13 @@ export default function() {
                 >
                     {onboardingSlides.map((slide, index) => (
                         <View key={index} style={[styles.slide, { width: slideWidth, maxWidth: MAX_WIDTH }]}>
-                            <View style={styles.iconContainer}>
+                            <View style={[styles.iconContainer, { backgroundColor: colors.surface }]}>
                                 {slide.icon}
                             </View>
-                            <Text style={[styles.slideTitle, { color: 'black' }]}>
+                            <Text style={[styles.slideTitle, { color: colors.text }]}>
                                 {slide.title}
                             </Text>
-                            <Text style={[styles.slideDescription, { color: 'black' }]}>
+                            <Text style={[styles.slideDescription, { color: colors.text }]}>
                                 {slide.description}
                             </Text>
                         </View>
@@ -153,7 +153,7 @@ export default function() {
                             key={index}
                             style={[
                                 styles.paginationDot,
-                                { backgroundColor: index === currentSlide ? colors.primary : '#E9ECEF' }
+                                { backgroundColor: index === currentSlide ? colors.primary : colors.grey2 }
                             ]}
                         />
                     ))}
@@ -169,17 +169,17 @@ export default function() {
                         <Image source={require('@/assets/images/google-logo.png')}
                             style={{ width: 20, height: 20 }}
                             resizeMode='contain' />
-                        <Text style={{ fontSize: 17 }}>Continue with Google</Text>
+                        <Text style={{ fontSize: 17, color: 'black' }}>Continue with Google</Text>
                     </TouchableOpacity>
 
                     {Platform.OS === 'ios' && (
                         <TouchableOpacity onPress={handleAppleAuth} style={[
-                            styles.authButton, { backgroundColor: 'black' }
+                            styles.authButton, { backgroundColor: isDark ? 'white' : 'black' }
                         ]} >
                             <Image source={require('@/assets/images/apple-logo.png')}
-                                style={{ width: 20, height: 20 }}
+                                style={{ width: 20, height: 20, tintColor: isDark ? 'black' : 'white' }}
                                 resizeMode='contain' />
-                            <Text style={{ fontSize: 17, color: 'white' }}>Continue with Apple</Text>
+                            <Text style={{ fontSize: 17, color: isDark ? 'black' : 'white' }}>Continue with Apple</Text>
                         </TouchableOpacity>
                     )}
 
@@ -193,7 +193,7 @@ export default function() {
 
                     {/* Already have account */}
                     <View style={styles.signInContainer}>
-                        <Text style={[styles.signInText, { color: 'black' }]}>
+                        <Text style={[styles.signInText, { color: colors.text }]}>
                             Already have an account?{' '}
                         </Text>
                         <Link href="/sign-in" asChild>
@@ -228,7 +228,6 @@ const styles = StyleSheet.create({
         width: 120,
         height: 120,
         borderRadius: 60,
-        backgroundColor: '#F8F9FA',
         alignItems: 'center',
         justifyContent: 'center',
         marginBottom: 30,
