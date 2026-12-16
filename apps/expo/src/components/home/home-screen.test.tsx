@@ -7,45 +7,66 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react-n
 
 const mockPush = jest.fn();
 let mockAlbums: Album[] | undefined = [];
-type MockMenuAction = { id?: string; title: string; state?: string; subactions?: MockMenuAction[] };
-/** Latest props each native menu rendered with, by testID. */
-const mockMenus = new Map<string, { actions: MockMenuAction[]; onPressAction: (e: { nativeEvent: { event: string } }) => void }>();
+/** Props of the last native header search bar the screen configured. */
+let mockSearchBar: {
+    onChangeText: (event: { nativeEvent: { text: string } }) => void;
+    onFocus: () => void;
+    onCancelButtonPress: () => void;
+} | null = null;
 
-jest.mock("@expo/ui/community/menu", () => {
-    const { View } = require("react-native");
-    return {
-        MenuView: (props: { testID: string; children?: React.ReactNode }) => {
-            mockMenus.set(props.testID, props as never);
-            return <View testID={props.testID}>{props.children}</View>;
-        },
-    };
-});
 jest.mock("@/src/components/PlatformIcon/toolbar-icon", () => ({ toolbarIcon: (name: string) => name }));
 
-async function chooseMenuItem(menuTestID: string, actionId: string) {
-    const menu = mockMenus.get(menuTestID);
-    if (!menu) throw new Error(`No menu ${menuTestID}`);
-    await act(async () => menu.onPressAction({ nativeEvent: { event: actionId } }));
-}
-
-function checkedItems(menuTestID: string) {
-    const flat = (actions: MockMenuAction[]): MockMenuAction[] =>
-        actions.flatMap((action) => (action.subactions ? flat(action.subactions) : [action]));
-    return flat(mockMenus.get(menuTestID)!.actions)
-        .filter((action) => action.state === "on")
-        .map((action) => action.id);
-}
-
+// Stack.Toolbar items are native; render them as plain views so their wiring can be pressed.
 jest.mock("expo-router", () => {
+    const { Pressable, Text, View } = require("react-native");
     const Link = ({ children }: { children?: React.ReactNode }) => children;
     Link.AppleZoom = ({ children }: { children?: React.ReactNode }) => children;
+    const Group = ({ children }: { children?: React.ReactNode }) => <View>{children}</View>;
+    const Toolbar = Object.assign(Group, {
+        Button: ({ accessibilityLabel, onPress }: { accessibilityLabel: string; onPress: () => void }) => (
+            <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress} />
+        ),
+        Menu: ({ children, accessibilityLabel }: { children?: React.ReactNode; accessibilityLabel?: string }) => (
+            <View accessibilityLabel={accessibilityLabel}>{children}</View>
+        ),
+        MenuAction: ({ children, isOn, onPress }: { children: string; isOn?: boolean; onPress: () => void }) => (
+            <Text accessibilityRole="menuitem" accessibilityState={{ checked: !!isOn }} onPress={onPress}>
+                {children}
+            </Text>
+        ),
+        View: Group,
+        Spacer: () => null,
+        SearchBarSlot: () => null,
+    });
     return {
         Link,
         router: { push: (...args: unknown[]) => mockPush(...args) },
-        Stack: { Screen: () => null },
-        useFocusEffect: () => {},
+        Stack: {
+            Screen: () => null,
+            Title: () => null,
+            SearchBar: (props: typeof mockSearchBar) => {
+                mockSearchBar = props;
+                return null;
+            },
+            Toolbar,
+        },
     };
 });
+
+async function chooseMenuItem(title: string) {
+    await fireEvent.press(screen.getByRole("menuitem", { name: title }));
+}
+
+function checkedItems(menuLabel: RegExp) {
+    return within(screen.getByLabelText(menuLabel))
+        .getAllByRole("menuitem")
+        .filter((item) => item.props.accessibilityState?.checked)
+        .map((item) => item.props.children as string);
+}
+
+async function search(text: string) {
+    await act(async () => mockSearchBar!.onChangeText({ nativeEvent: { text } }));
+}
 
 jest.mock("@/src/hooks/use-all-user-albums", () => ({
     useAllUserAlbums: () => mockAlbums,
@@ -80,9 +101,6 @@ jest.mock("react-native-reanimated", () => {
         LinearTransition: builder,
     };
 });
-jest.mock("react-native-keyboard-controller", () => ({
-    KeyboardStickyView: require("react-native").View,
-}));
 jest.mock("react-native-safe-area-context", () => ({
     useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
@@ -92,7 +110,6 @@ jest.mock("expo-glass-effect", () => ({
     isGlassEffectAPIAvailable: () => false,
 }));
 jest.mock("expo-blur", () => ({ BlurView: require("react-native").View }));
-jest.mock("expo-linear-gradient", () => ({ LinearGradient: require("react-native").View }));
 jest.mock("expo-haptics", () => ({
     selectionAsync: jest.fn(),
     impactAsync: jest.fn(),
@@ -167,7 +184,7 @@ function visibleTitles() {
 
 beforeEach(() => {
     mockPush.mockClear();
-    mockMenus.clear();
+    mockSearchBar = null;
     useHomePreferences.setState({ sortBy: "updated", layout: "grid" });
     mockAlbums = [
         album("a", "Zion Hike", { updatedAt: Date.now() - 2 * HOUR, _creationTime: Date.now() - 10 * HOUR }),
@@ -185,12 +202,6 @@ describe("HomeScreen", () => {
         expect(screen.getByText("4")).toBeTruthy();
     });
 
-    it("greets the user and counts albums active today", async () => {
-        await renderHome();
-        expect(screen.getByText(/, Riley$/)).toBeTruthy();
-        expect(screen.getByText("2 albums active today")).toBeTruthy();
-    });
-
     it("features the most recently updated album with a camera shortcut", async () => {
         await renderHome();
         expect(screen.getByTestId("featured-album").props.accessibilityLabel).toMatch(/^Jump back in: Wedding/);
@@ -201,14 +212,14 @@ describe("HomeScreen", () => {
 
     it("re-sorts from the native menu and remembers the choice", async () => {
         await renderHome();
-        expect(checkedItems("sort-menu")).toEqual(["updated", "layout:grid"]);
+        expect(checkedItems(/^Sort and view options/)).toEqual(["Recently Updated", "Grid"]);
 
-        await chooseMenuItem("sort-menu", "name");
+        await chooseMenuItem("Name");
         expect(visibleTitles()).toEqual(["Archive Day", "Beach Weekend", "Wedding", "Zion Hike"]);
         expect(useHomePreferences.getState().sortBy).toBe("name");
-        expect(checkedItems("sort-menu")).toEqual(["name", "layout:grid"]);
+        expect(checkedItems(/^Sort and view options/)).toEqual(["Name", "Grid"]);
 
-        await chooseMenuItem("sort-menu", "created");
+        await chooseMenuItem("Date Created");
         expect(visibleTitles()[0]).toBe("Zion Hike");
     });
 
@@ -216,10 +227,10 @@ describe("HomeScreen", () => {
         await renderHome();
         expect(screen.queryAllByTestId("album-row")).toHaveLength(0);
 
-        await chooseMenuItem("sort-menu", "layout:list");
+        await chooseMenuItem("List");
         expect(screen.getAllByTestId("album-row")).toHaveLength(4);
         expect(useHomePreferences.getState().layout).toBe("list");
-        expect(checkedItems("sort-menu")).toEqual(["updated", "layout:list"]);
+        expect(checkedItems(/^Sort and view options/)).toEqual(["Recently Updated", "List"]);
     });
 
     it("marks archived albums", async () => {
@@ -227,38 +238,39 @@ describe("HomeScreen", () => {
         expect(screen.getByLabelText(/^Archive Day, archived/)).toBeTruthy();
     });
 
-    it("searches titles and descriptions from the dock, and clears on close", async () => {
+    it("searches titles and descriptions from the header search bar, and clears on cancel", async () => {
         await renderHome();
 
-        await fireEvent.press(screen.getByTestId("dock-search"));
+        await act(async () => mockSearchBar!.onFocus());
         // The featured card steps aside while searching.
         expect(screen.queryByTestId("featured-album")).toBeNull();
 
-        await fireEvent.changeText(screen.getByTestId("album-search-input"), "sand");
+        await search("sand");
         expect(visibleTitles()).toEqual(["Beach Weekend"]);
         expect(screen.getByText("Results")).toBeTruthy();
 
-        await fireEvent.changeText(screen.getByTestId("album-search-input"), "nothing here");
+        await search("nothing here");
         expect(screen.getByText("No Results")).toBeTruthy();
 
-        await fireEvent.press(screen.getByTestId("dock-close-search"));
-        expect(screen.queryByTestId("album-search-input")).toBeNull();
+        await act(async () => mockSearchBar!.onCancelButtonPress());
         expect(visibleTitles()).toHaveLength(4);
+        expect(screen.getByTestId("featured-album")).toBeTruthy();
     });
 
-    it("creates or joins from the dock's + menu, opens the camera, and settings from the avatar", async () => {
+    it("creates or joins from the toolbar's + menu, opens the camera, and settings from the avatar", async () => {
         await renderHome();
 
-        expect(mockMenus.get("dock-add")!.actions.map((action) => action.title)).toEqual([
+        const addMenu = within(screen.getByLabelText("Create or join an album"));
+        expect(addMenu.getAllByRole("menuitem").map((item) => item.props.children)).toEqual([
             "New Album",
             "Join with Invite",
         ]);
-        await chooseMenuItem("dock-add", "create");
+        await chooseMenuItem("New Album");
         expect(mockPush).toHaveBeenLastCalledWith("/(home)/new-album");
-        await chooseMenuItem("dock-add", "join");
+        await chooseMenuItem("Join with Invite");
         expect(mockPush).toHaveBeenLastCalledWith("/(home)/add");
 
-        await fireEvent.press(screen.getByTestId("dock-camera"));
+        await fireEvent.press(screen.getByLabelText("Open camera"));
         expect(mockPush).toHaveBeenLastCalledWith("/(home)/camera");
 
         await fireEvent.press(screen.getByTestId("open-settings"));

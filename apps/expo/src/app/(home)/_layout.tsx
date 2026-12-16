@@ -37,11 +37,16 @@ export default function HomeLayout() {
                     headerLargeTitleEnabled: true,
                     headerBackButtonDisplayMode: "minimal",
                 }}>
-                    {/* Home draws its own header and floating dock. */}
-                    <Stack.Screen name="index" options={{
-                        headerShown: false,
-                        title: "Albums",
-                    }} />
+                    {/* Wordmark in the site's display font; search and toolbars come from the screen. */}
+                    <Stack.Screen name="index">
+                        <Stack.Title
+                            // Explicit color: the navigation theme above is always DarkTheme.
+                            style={{ fontFamily: "SansitaOne", fontWeight: "normal", color: colors.text }}
+                            largeStyle={{ fontFamily: "SansitaOne", fontWeight: "normal", color: colors.text }}
+                        >
+                            shutterspace
+                        </Stack.Title>
+                    </Stack.Screen>
                     <Stack.Screen
                         name="add"
                         options={{

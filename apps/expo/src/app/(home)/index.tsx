@@ -1,28 +1,23 @@
 import { AlbumsEmptyState, AlbumsList } from "@/src/components/albums";
-import { AlbumSortBar } from "@/src/components/home/album-sort-bar";
+import { AlbumSectionHeading } from "@/src/components/home/album-section-heading";
 import { FeaturedAlbumCard } from "@/src/components/home/featured-album-card";
-import { HomeHeader } from "@/src/components/home/home-header";
-import { QuickActionDock, useDockClearance } from "@/src/components/home/quick-action-dock";
+import { HomeBottomToolbar, HomeHeaderToolbar, useBottomToolbarClearance } from "@/src/components/home/home-toolbars";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { useAllUserAlbums } from "@/src/hooks/use-all-user-albums";
 import { arrangeAlbums, sortAlbums } from "@/src/lib/albumSort";
 import { useHomePreferences } from "@/src/store/useHomePreferences";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { useQuery } from "convex/react";
-import { LinearGradient } from "expo-linear-gradient";
-import { router, Stack, useFocusEffect } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useCallback, useDeferredValue, useMemo, useState } from "react";
-import { BackHandler, Keyboard, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Platform, StyleSheet, View } from "react-native";
 
 /** Below this many albums a "Jump back in" card would mostly repeat the grid. */
 const FEATURED_MIN_ALBUMS = 3;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export default function HomeScreen() {
     const { colors } = useAppTheme();
-    const insets = useSafeAreaInsets();
-    const dockClearance = useDockClearance();
+    const bottomClearance = useBottomToolbarClearance();
 
     const albums = useAllUserAlbums();
     const profile = useQuery(api.profile.getUserProfile);
@@ -49,31 +44,11 @@ export default function HomeScreen() {
         return sortAlbums(albums, "updated")[0];
     }, [albums, searchActive]);
 
-    // Captured once per mount: "today" doesn't need to tick while the screen is open.
-    const [mountedAt] = useState(() => Date.now());
-    const activeToday = useMemo(() => {
-        if (!albums) return 0;
-        const since = mountedAt - DAY_MS;
-        return albums.filter((album) => album.updatedAt >= since).length;
-    }, [albums, mountedAt]);
-
+    const startSearch = useCallback(() => setSearchActive(true), []);
     const endSearch = useCallback(() => {
-        Keyboard.dismiss();
         setSearchActive(false);
         setQuery("");
     }, []);
-
-    // Android back closes search before leaving the screen.
-    useFocusEffect(
-        useCallback(() => {
-            if (!searchActive) return;
-            const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-                endSearch();
-                return true;
-            });
-            return () => subscription.remove();
-        }, [searchActive, endSearch]),
-    );
 
     const openAdd = useCallback(() => router.push("/(home)/add"), []);
     const openCreate = useCallback(() => router.push("/(home)/new-album"), []);
@@ -82,28 +57,16 @@ export default function HomeScreen() {
     const listHeader = useMemo(
         () => (
             <View>
-                <HomeHeader
-                    profile={profile}
-                    subtitle={
-                        activeToday > 0
-                            ? `${activeToday} ${activeToday === 1 ? "album" : "albums"} active today`
-                            : undefined
-                    }
-                />
                 {featuredAlbum ? <FeaturedAlbumCard album={featuredAlbum} /> : null}
                 {hasAlbums ? (
-                    <AlbumSortBar
+                    <AlbumSectionHeading
                         title={trimmedQuery ? "Results" : "All albums"}
                         count={displayAlbums.length}
-                        sortBy={sortBy}
-                        onSortChange={setSortBy}
-                        layout={layout}
-                        onLayoutChange={setLayout}
                     />
                 ) : null}
             </View>
         ),
-        [profile, activeToday, featuredAlbum, hasAlbums, trimmedQuery, displayAlbums.length, sortBy, setSortBy, layout, setLayout],
+        [featuredAlbum, hasAlbums, trimmedQuery, displayAlbums.length],
     );
 
     const renderEmpty = useCallback(() => {
@@ -113,9 +76,8 @@ export default function HomeScreen() {
     }, [isLoading, trimmedQuery, openCreate, openAdd]);
 
     return (
-        <View style={[styles.screen, { backgroundColor: colors.background }]}>
-            <Stack.Screen options={{ headerShown: false }} />
-
+        <>
+            {/* First child, so the native header tracks its scroll and collapses the large title. */}
             <AlbumsList
                 albums={displayAlbums}
                 layout={layout}
@@ -123,29 +85,40 @@ export default function HomeScreen() {
                 layoutKey={sortBy}
                 ListHeaderComponent={listHeader}
                 ListEmptyComponent={renderEmpty}
-                bottomInset={dockClearance}
+                bottomInset={bottomClearance}
                 keyboardDismissMode="on-drag"
-                topInset={insets.top}
+                style={{ backgroundColor: colors.background }}
             />
 
-            {/* Fades content scrolling under the status bar. */}
-            <LinearGradient
-                pointerEvents="none"
-                colors={[colors.background, colors.background + "00"]}
-                style={[styles.topFade, { height: insets.top + 16 }]}
+            <Stack.Screen
+                options={{
+                    // Android has no large title; an opaque bar keeps the list from sliding under it.
+                    // headerTransparent: Platform.OS === "ios",
+                    headerStyle: Platform.OS === "ios" ? undefined : { backgroundColor: colors.background },
+                }}
             />
-
-            <QuickActionDock
-                searchActive={searchActive}
-                query={query}
-                onQueryChange={setQuery}
-                onSearchStart={() => setSearchActive(true)}
-                onSearchEnd={endSearch}
-                onCreate={openCreate}
-                onJoin={openAdd}
-                onCamera={openCamera}
+            <Stack.SearchBar
+                placeholder="Search albums"
+                autoCapitalize="none"
+                tintColor={colors.primary}
+                textColor={colors.text}
+                hintTextColor={colors.caption}
+                headerIconColor={colors.text}
+                onChangeText={(event) => setQuery(event.nativeEvent.text)}
+                onFocus={startSearch}
+                onOpen={startSearch}
+                onCancelButtonPress={endSearch}
+                onClose={endSearch}
             />
-        </View>
+            <HomeHeaderToolbar
+                profile={profile}
+                sortBy={sortBy}
+                onSortChange={setSortBy}
+                layout={layout}
+                onLayoutChange={setLayout}
+            />
+            <HomeBottomToolbar onCreate={openCreate} onJoin={openAdd} onCamera={openCamera} />
+        </>
     );
 }
 
@@ -166,15 +139,6 @@ function AlbumsSkeleton() {
 }
 
 const styles = StyleSheet.create({
-    screen: {
-        flex: 1,
-    },
-    topFade: {
-        position: "absolute",
-        top: 0,
-        left: 0,
-        right: 0,
-    },
     skeleton: {
         flexDirection: "row",
         flexWrap: "wrap",
