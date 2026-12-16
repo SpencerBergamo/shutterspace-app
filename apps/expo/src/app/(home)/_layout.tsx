@@ -100,6 +100,18 @@ export default function HomeLayout() {
                         freezeOnBlur: true,
                     }}
                 />
+                {/* Over the media viewer. Title and composer are in the content, as on `add`. */}
+                <Stack.Screen
+                    name="album/[id]/comments/[mediaId]"
+                    options={{
+                        headerShown: false,
+                        presentation: "formSheet",
+                        sheetAllowedDetents: [0.6, 1],
+                        sheetGrabberVisible: true,
+                        sheetCornerRadius: 28,
+                        contentStyle: { backgroundColor: colors.background },
+                    }}
+                />
                 <Stack.Screen
                     name="album/[id]/settings"
                     options={{

@@ -1,37 +1,33 @@
 import { ConvexError, v } from "convex/values";
-import { Id } from "./_generated/dataModel";
-import { mutation, query, QueryCtx } from "./_generated/server";
-import { deriveEffectiveRole, getCurrentProfile } from "./lib/auth";
-import { albumIsVisible } from "./lib/albumLifecycle";
+import { MAX_COMMENT_LENGTH } from "../types/Comment";
+import { mutation, query } from "./_generated/server";
+import {
+    canDeleteComment,
+    getMediaSocialAccess,
+    listMediaComments,
+    requireMediaSocialAccess,
+} from "./lib/mediaSocial";
 
 /**
- * Resolve the media, its (visible) album, and the caller's effective role.
- * Throws if not authenticated, media/album missing, album trashed, or caller
- * is not an active member (ADR-0004 social actions require membership).
+ * A media item's comments, oldest first, with author and whether the caller may
+ * delete each one. Null when the caller can't see the media (not a member, or
+ * the media was deleted while the comments were open).
  */
-async function requireMediaMembership(ctx: QueryCtx, mediaId: Id<"media">) {
-    const profile = await getCurrentProfile(ctx);
-    if (!profile) throw new ConvexError("User Not Found");
-
-    const media = await ctx.db.get(mediaId);
-    if (!media) throw new ConvexError("Media not found");
-
-    const album = await ctx.db.get(media.albumId);
-    if (!album || !albumIsVisible(album)) throw new ConvexError("Album not found");
-
-    const role = await deriveEffectiveRole(ctx, media.albumId, profile._id);
-    if (role === "not-a-member") throw new ConvexError("You are not a member of this album");
-
-    return { profile, media, album, role };
-}
-
 export const getMediaComments = query({
     args: { mediaId: v.id("media") },
-    handler: async (ctx, args) => {
-        return await ctx.db.query("comments")
-            .withIndex("by_mediaId_createdAt", q => q.eq("mediaId", args.mediaId))
-            .order("desc")
+    handler: async (ctx, { mediaId }) => listMediaComments(ctx, mediaId),
+})
+
+/** Number of comments (replies included) on a media item; 0 when not visible. */
+export const getMediaCommentCount = query({
+    args: { mediaId: v.id("media") },
+    returns: v.number(),
+    handler: async (ctx, { mediaId }) => {
+        if (!(await getMediaSocialAccess(ctx, mediaId))) return 0;
+        const comments = await ctx.db.query("comments")
+            .withIndex("by_mediaId", q => q.eq("mediaId", mediaId))
             .collect();
+        return comments.length;
     }
 })
 
@@ -49,9 +45,9 @@ export const addComment = mutation({
     handler: async (ctx, { mediaId, text, parentCommentId }) => {
         const trimmed = text.trim();
         if (trimmed.length === 0) throw new ConvexError("Comment cannot be empty");
-        if (trimmed.length > 2000) throw new ConvexError("Comment is too long");
+        if (trimmed.length > MAX_COMMENT_LENGTH) throw new ConvexError("Comment is too long");
 
-        const { profile } = await requireMediaMembership(ctx, mediaId);
+        const { profile } = await requireMediaSocialAccess(ctx, mediaId);
 
         if (parentCommentId) {
             const parent = await ctx.db.get(parentCommentId);
@@ -81,11 +77,8 @@ export const deleteComment = mutation({
         const comment = await ctx.db.get(commentId);
         if (!comment) return;
 
-        const { profile, role } = await requireMediaMembership(ctx, comment.mediaId);
-
-        const isAuthor = comment.createdBy === profile._id;
-        const isModeratorOrHost = role === "host" || role === "moderator";
-        if (!isAuthor && !isModeratorOrHost) {
+        const access = await requireMediaSocialAccess(ctx, comment.mediaId);
+        if (!canDeleteComment(comment, access)) {
             throw new ConvexError("You don't have permission to delete this comment");
         }
 
