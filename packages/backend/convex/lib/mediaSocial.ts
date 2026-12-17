@@ -127,3 +127,58 @@ export async function listMediaComments(
         canDelete: canDeleteComment(c, access),
     }));
 }
+
+/**
+ * CONTEXT.md permission model: own media, or Host; a Moderator may moderate any
+ * non-Host content (including other Moderators'), never the Host's.
+ */
+export function canDeleteMedia(access: MediaSocialAccess): boolean {
+    const { profile, media, album, role } = access;
+    return (
+        media.createdBy === profile._id ||
+        role === "host" ||
+        (role === "moderator" && media.createdBy !== album.hostId)
+    );
+}
+
+/** Captions are written by the uploader or the album's Host. */
+export function canEditCaption(access: MediaSocialAccess): boolean {
+    return access.media.createdBy === access.profile._id || access.role === "host";
+}
+
+/** Only the uploader may move their media, and only once it has finished processing. */
+export function canMoveMedia(access: MediaSocialAccess): boolean {
+    return access.media.createdBy === access.profile._id && access.media.status === "ready";
+}
+
+/** Flagging your own upload makes no sense; delete it instead. */
+export function canReportMedia(access: MediaSocialAccess): boolean {
+    return access.media.createdBy !== access.profile._id;
+}
+
+export interface ReactionSummary {
+    /** Emoji with at least one reaction, most used first (ties keep first-used order). */
+    counts: { emoji: string; count: number }[];
+    total: number;
+    /** The caller's reaction, if any. */
+    mine: string | null;
+}
+
+export function summarizeReactions(
+    reactions: readonly Pick<Doc<"reactions">, "emoji" | "profileId" | "createdAt">[],
+    profileId: Id<"profiles">,
+): ReactionSummary {
+    const byEmoji = new Map<string, { count: number; first: number }>();
+    let mine: string | null = null;
+    for (const r of reactions) {
+        const entry = byEmoji.get(r.emoji) ?? { count: 0, first: r.createdAt };
+        entry.count++;
+        entry.first = Math.min(entry.first, r.createdAt);
+        byEmoji.set(r.emoji, entry);
+        if (r.profileId === profileId) mine = r.emoji;
+    }
+    const counts = [...byEmoji.entries()]
+        .sort(([, a], [, b]) => b.count - a.count || a.first - b.first)
+        .map(([emoji, { count }]) => ({ emoji, count }));
+    return { counts, total: reactions.length, mine };
+}

@@ -207,6 +207,10 @@ export default defineSchema({
             v.literal('ready'),
             v.literal('error'),
         ),
+        // Shown in the viewer in place of the date. Set by the uploader or the
+        // album's Host (`mediaDetails.setCaption`); unlike filename/dateTaken/location
+        // it stays editable.
+        caption: v.optional(v.string()),
     }).index("by_albumId", ["albumId"])
         .index("by_profileId", ["createdBy"])
         .index("by_videoUid", ["identifier.videoUid"])
@@ -236,6 +240,8 @@ export default defineSchema({
         .index("by_parentCommentId", ["parentCommentId"])
         .index('by_mediaId_createdAt', ['mediaId', 'createdAt']),
 
+    // Legacy: superseded by `reactions` (a like is a ❤️ reaction). Copied over by
+    // `migrations:backfillReactionsFromLikes`; drop once that has run everywhere.
     likes: defineTable({
         mediaId: v.id("media"),
         profileId: v.id("profiles"),
@@ -243,4 +249,25 @@ export default defineSchema({
     }).index("by_mediaId", ["mediaId"])
         .index("by_profileId", ["profileId"])
         .index("by_mediaId_profileId", ["mediaId", "profileId"]),
+
+    // One emoji reaction per profile per media (REACTION_EMOJIS in types/Reaction.ts).
+    // Like likes, reactions aren't moderatable: only the reactor can change or remove one.
+    reactions: defineTable({
+        mediaId: v.id("media"),
+        profileId: v.id("profiles"),
+        emoji: v.string(),
+        createdAt: v.number(),
+    }).index("by_mediaId", ["mediaId"])
+        .index("by_profileId", ["profileId"])
+        .index("by_mediaId_profileId", ["mediaId", "profileId"]),
+
+    // "Flag Inappropriate" from the media viewer. One open report per profile per media.
+    mediaReports: defineTable({
+        mediaId: v.id("media"),
+        albumId: v.id("albums"),
+        reportedBy: v.id("profiles"),
+        createdAt: v.number(),
+    }).index("by_mediaId", ["mediaId"])
+        .index("by_albumId", ["albumId"])
+        .index("by_mediaId_reportedBy", ["mediaId", "reportedBy"]),
 });

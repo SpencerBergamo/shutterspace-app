@@ -3,7 +3,6 @@ import { MAX_COMMENT_LENGTH } from "../types/Comment";
 import { mutation, query } from "./_generated/server";
 import {
     canDeleteComment,
-    getMediaSocialAccess,
     listMediaComments,
     requireMediaSocialAccess,
 } from "./lib/mediaSocial";
@@ -16,19 +15,6 @@ import {
 export const getMediaComments = query({
     args: { mediaId: v.id("media") },
     handler: async (ctx, { mediaId }) => listMediaComments(ctx, mediaId),
-})
-
-/** Number of comments (replies included) on a media item; 0 when not visible. */
-export const getMediaCommentCount = query({
-    args: { mediaId: v.id("media") },
-    returns: v.number(),
-    handler: async (ctx, { mediaId }) => {
-        if (!(await getMediaSocialAccess(ctx, mediaId))) return 0;
-        const comments = await ctx.db.query("comments")
-            .withIndex("by_mediaId", q => q.eq("mediaId", mediaId))
-            .collect();
-        return comments.length;
-    }
 })
 
 /**

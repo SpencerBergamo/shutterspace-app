@@ -267,6 +267,18 @@ export const getPublicObject = internalAction({
     }
 })
 
+/** Server-side copy within the uploads bucket (moving media between albums). */
+export const copyObject = internalAction({
+    args: { sourceKey: v.string(), destKey: v.string() },
+    handler: async (_ctx, { sourceKey, destKey }) => {
+        await s3.send(new CopyObjectCommand({
+            Bucket: "uploads",
+            CopySource: `uploads/${sourceKey}`,
+            Key: destKey,
+        }));
+    },
+})
+
 export const deleteObject = internalAction({
     args: { objectKey: v.string() },
     handler: async (_ctx, { objectKey }) => {

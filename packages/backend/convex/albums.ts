@@ -605,6 +605,16 @@ export const purgeAlbumDocs = internalMutation({
                 .collect();
             for (const l of likes) await ctx.db.delete(l._id);
 
+            const reactions = await ctx.db.query('reactions')
+                .withIndex('by_mediaId', q => q.eq('mediaId', m._id))
+                .collect();
+            for (const r of reactions) await ctx.db.delete(r._id);
+
+            const reports = await ctx.db.query('mediaReports')
+                .withIndex('by_mediaId', q => q.eq('mediaId', m._id))
+                .collect();
+            for (const r of reports) await ctx.db.delete(r._id);
+
             // ADR-0004: purge frees the owner's storage too.
             await adjustStorageUsed(ctx, m.createdBy, -mediaStorageBytes(m));
             await ctx.db.delete(m._id);
