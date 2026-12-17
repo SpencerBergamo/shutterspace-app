@@ -48,7 +48,9 @@ R2 (images/avatars) + Stream (video).
 |---|---|---|---|
 | Upload media | ✓ | ✓ | ✓ |
 | Delete **own** media | ✓ | ✓ | ✓ |
-| Comment / like on media | ✓ | ✓ | ✓ |
+| Comment / react on media | ✓ | ✓ | ✓ |
+| Caption media | own only | own only | ✓ (any) |
+| Move media to another album | own only | own only | own only |
 | Delete/moderate **others'** content | ✗ | ✓ — any **non-Host** content (incl. other moderators') | ✓ |
 | Remove people | ✗ | members only | anyone |
 | Promote/demote moderators | ✗ | ✗ | ✓ |
@@ -108,7 +110,15 @@ Two deliberate asymmetries:
 - **Media metadata is immutable** — `filename`, `dateTaken`, and `location` are set
   at upload from the asset/EXIF and **cannot be edited** afterward. To change them,
   delete and re-upload. (Albums can still be archived/read-only for *uploads*; this
-  does not block comments/likes.)
+  does not block comments/reactions.)
+- **Caption** — Optional text on one media item (`media.caption`), shown in the
+  viewer in place of the date. Unlike the metadata above it stays editable, by the
+  uploader or the album's Host; blocked while the album is archived.
+- **Move** — The uploader may move their own (ready) media to another **active**
+  album they belong to. Comments and reactions travel with it; images are copied
+  to the target album's R2 prefix, videos only change album.
+- **Flag** — A member may flag someone else's media as inappropriate
+  (`mediaReports`, one per member per media). No review queue yet.
 
 ## Storage & subscriptions
 
@@ -124,7 +134,7 @@ Two deliberate asymmetries:
   `storageUsedBytes + incomingSize > storageLimitBytes`. Prevents orphaned R2/Stream
   objects from late rejection.
 
-## Comments & likes
+## Comments & reactions
 
 - **Comment** — Any **active** album member may comment on any media in the album,
   including when the album is **archived** (comments are social, not uploads).
@@ -135,9 +145,12 @@ Two deliberate asymmetries:
 - **Threading** — **One level** of replies: a top-level comment plus direct replies
   via `parentCommentId`. No deeper nesting.
 
-- **Like** — Any member may **toggle** one like per media (like/unlike). Likes are
-  **not moderatable** — lightweight signals, not content; only the liker can
-  unlike. Allowed on any album status including archived.
+- **Reaction** — Any member may react to media with **one emoji** from a fixed set
+  (`REACTION_EMOJIS`), change it, or remove it (`reactions` table). Reactions are
+  **not moderatable** — lightweight signals, not content; only the reactor can
+  change them. Allowed on any album status including archived. A **like** is the
+  legacy form of a ❤️ reaction (`likes` table, migrated by
+  `backfillReactionsFromLikes`, then dropped).
 
 ## Joining & invitations
 

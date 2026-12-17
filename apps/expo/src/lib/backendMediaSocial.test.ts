@@ -5,9 +5,14 @@
  */
 import {
     canDeleteComment,
+    canDeleteMedia,
+    canEditCaption,
+    canMoveMedia,
+    canReportMedia,
     getMediaSocialAccess,
     listMediaComments,
     requireMediaSocialAccess,
+    summarizeReactions,
 } from "@shutterspace/backend/convex/lib/mediaSocial";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { QueryCtx } from "@shutterspace/backend/convex/_generated/server";
@@ -197,5 +202,85 @@ describe("listMediaComments", () => {
         await expect(list("uid_outsider")).resolves.toBeNull();
         await expect(list("uid_pending")).resolves.toBeNull();
         await expect(list(null)).resolves.toBeNull();
+    });
+});
+
+describe("media permissions", () => {
+    // Who uploaded what, from the viewer's point of view.
+    const world2 = (): Tables => {
+        const t = world();
+        t.media.push(
+            { _id: "m_by_member", albumId: ALBUM, createdBy: "p_member", status: "ready" },
+            { _id: "m_by_host", albumId: ALBUM, createdBy: "p_host", status: "ready" },
+            { _id: "m_by_mod", albumId: ALBUM, createdBy: "p_mod", status: "ready" },
+            { _id: "m_uploading", albumId: ALBUM, createdBy: "p_member", status: "pending" },
+        );
+        return t;
+    };
+    const perms = async (uid: string, mediaId: string) => {
+        const access = await getMediaSocialAccess(fakeCtx(world2(), uid), mediaId as Id<"media">);
+        if (!access) throw new Error("no access");
+        return {
+            delete: canDeleteMedia(access),
+            caption: canEditCaption(access),
+            move: canMoveMedia(access),
+            report: canReportMedia(access),
+        };
+    };
+
+    it("lets the uploader do everything but flag their own upload", async () => {
+        await expect(perms("uid_member", "m_by_member")).resolves.toEqual({
+            delete: true, caption: true, move: true, report: false,
+        });
+    });
+
+    it("lets the Host delete and caption others' media, but not move it", async () => {
+        await expect(perms("uid_host", "m_by_member")).resolves.toEqual({
+            delete: true, caption: true, move: false, report: true,
+        });
+    });
+
+    it("lets a Moderator delete non-Host media only, and never caption it", async () => {
+        await expect(perms("uid_mod", "m_by_member")).resolves.toMatchObject({ delete: true, caption: false });
+        await expect(perms("uid_mod", "m_by_host")).resolves.toMatchObject({ delete: false, caption: false });
+    });
+
+    it("gives other members only flagging", async () => {
+        await expect(perms("uid_other", "m_by_member")).resolves.toEqual({
+            delete: false, caption: false, move: false, report: true,
+        });
+        // Moderators' media is not the Host's, but plain members still can't touch it.
+        await expect(perms("uid_other", "m_by_mod")).resolves.toMatchObject({ delete: false });
+    });
+
+    it("doesn't move media that's still processing", async () => {
+        await expect(perms("uid_member", "m_uploading")).resolves.toMatchObject({ move: false });
+    });
+});
+
+describe("summarizeReactions", () => {
+    const me = "p_me" as Id<"profiles">;
+    const r = (emoji: string, profileId: string, createdAt: number) => ({
+        emoji,
+        profileId: profileId as Id<"profiles">,
+        createdAt,
+    });
+
+    it("counts each emoji, most used first, and finds mine", () => {
+        expect(
+            summarizeReactions([r("🔥", "a", 1), r("❤️", "b", 2), r("❤️", "p_me", 3), r("😂", "c", 4)], me),
+        ).toEqual({
+            counts: [
+                { emoji: "❤️", count: 2 },
+                { emoji: "🔥", count: 1 },
+                { emoji: "😂", count: 1 },
+            ],
+            total: 4,
+            mine: "❤️",
+        });
+    });
+
+    it("is empty with no reactions", () => {
+        expect(summarizeReactions([], me)).toEqual({ counts: [], total: 0, mine: null });
     });
 });

@@ -32,12 +32,14 @@ import type * as lib_storage from "../lib/storage.js";
 import type * as lib_streamStatus from "../lib/streamStatus.js";
 import type * as lib_streamWebhook from "../lib/streamWebhook.js";
 import type * as lib_uploadPolicy from "../lib/uploadPolicy.js";
-import type * as likes from "../likes.js";
 import type * as media from "../media.js";
 import type * as mediaDelivery from "../mediaDelivery.js";
+import type * as mediaDetails from "../mediaDetails.js";
 import type * as migrations from "../migrations.js";
 import type * as profile from "../profile.js";
 import type * as r2 from "../r2.js";
+import type * as reactions from "../reactions.js";
+import type * as reports from "../reports.js";
 import type * as shareCodes from "../shareCodes.js";
 
 import type {
@@ -71,12 +73,14 @@ declare const fullApi: ApiFromModules<{
   "lib/streamStatus": typeof lib_streamStatus;
   "lib/streamWebhook": typeof lib_streamWebhook;
   "lib/uploadPolicy": typeof lib_uploadPolicy;
-  likes: typeof likes;
   media: typeof media;
   mediaDelivery: typeof mediaDelivery;
+  mediaDetails: typeof mediaDetails;
   migrations: typeof migrations;
   profile: typeof profile;
   r2: typeof r2;
+  reactions: typeof reactions;
+  reports: typeof reports;
   shareCodes: typeof shareCodes;
 }>;
 

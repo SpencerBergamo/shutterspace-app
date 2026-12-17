@@ -26,10 +26,18 @@ export function useVideoPlayback(uri: string): { player: VideoPlayer; playback: 
     p.timeUpdateEventInterval = TICK_SECONDS;
     p.play();
   });
+  return { player, playback: usePlayerPlayback(player) };
+}
 
+/** `Playback` for an existing expo-video player (e.g. one whose source is set later). */
+export function usePlayerPlayback(player: VideoPlayer): Playback {
   const { isPlaying } = useEvent(player, "playingChange", { isPlaying: player.playing });
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability -- native player object, not React state
+    player.timeUpdateEventInterval = TICK_SECONDS;
+  }, [player]);
   useEventListener(player, "timeUpdate", (event) => setCurrentTime(event.currentTime));
   useEventListener(player, "sourceLoad", (event) => setDuration(event.duration));
   // The last timeUpdate can land just short of the end; snap so the bar reads full.
@@ -37,25 +45,24 @@ export function useVideoPlayback(uri: string): { player: VideoPlayer; playback: 
 
   const seek = useCallback(
     (time: number) => {
+      // eslint-disable-next-line react-hooks/immutability -- native player object, not React state
       player.currentTime = Math.min(Math.max(0, time), duration || player.duration);
     },
     [player, duration],
   );
 
   return {
-    player,
-    playback: {
-      playing: isPlaying,
-      currentTime,
-      duration,
-      play: () => {
-        const end = duration || player.duration;
-        if (end > 0 && player.currentTime >= end - END_EPSILON) player.currentTime = 0;
-        player.play();
-      },
-      pause: () => player.pause(),
-      seek,
+    playing: isPlaying,
+    currentTime,
+    duration,
+    play: () => {
+      const end = duration || player.duration;
+      // eslint-disable-next-line react-hooks/immutability -- native player object, not React state
+      if (end > 0 && player.currentTime >= end - END_EPSILON) player.currentTime = 0;
+      player.play();
     },
+    pause: () => player.pause(),
+    seek,
   };
 }
 

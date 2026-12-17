@@ -1,4 +1,8 @@
 import {
+  Flag,
+  FolderInput,
+  MessageSquareText,
+  Smile,
   ArrowUp,
   Bell,
   Camera,
@@ -112,7 +116,11 @@ export type PlatformIconName =
   | "comment"
   | "send"
   | "reply"
-  | "copy";
+  | "copy"
+  | "react"
+  | "flag"
+  | "move"
+  | "caption";
 
 
 export interface PlatformIconProps {
@@ -178,6 +186,10 @@ export const iosIconMap: Record<PlatformIconName, SFSymbol> = {
   send: "arrow.up",
   reply: "arrowshape.turn.up.left",
   copy: "doc.on.doc",
+  react: "face.smiling",
+  flag: "flag",
+  move: "folder",
+  caption: "text.bubble",
 };
 
 export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
@@ -237,4 +249,8 @@ export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
   send: ArrowUp,
   reply: Reply,
   copy: Copy,
+  react: Smile,
+  flag: Flag,
+  move: FolderInput,
+  caption: MessageSquareText,
 };

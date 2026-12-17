@@ -36,7 +36,7 @@ export default function HomeLayout() {
                 headerBackButtonDisplayMode: "minimal",
             }}>
                 {/* Wordmark in the site's display font; search and toolbars come from the screen. */}
-                <Stack.Screen name="index">
+                <Stack.Screen name="index" >
                     <Stack.Title
                         style={{ fontFamily: "SansitaOne", fontWeight: "normal", color: colors.text }}
                         largeStyle={{ fontFamily: "SansitaOne", fontWeight: "normal", color: colors.text }}
@@ -112,6 +112,22 @@ export default function HomeLayout() {
                         contentStyle: { backgroundColor: colors.background },
                     }}
                 />
+                {/* From the media viewer's ••• menu. */}
+                {(["album/[id]/caption/[mediaId]", "album/[id]/move/[mediaId]"] as const).map((name) => (
+                    <Stack.Screen
+                        key={name}
+                        name={name}
+                        options={{
+                            headerTitle: name.includes("caption") ? "Caption" : "Move to Album",
+                            presentation: "formSheet",
+                            headerTransparent: false,
+                            headerLargeTitleEnabled: false,
+                            headerStyle: { backgroundColor: colors.background },
+                            headerTintColor: colors.text,
+                            contentStyle: { backgroundColor: colors.background },
+                        }}
+                    />
+                ))}
                 <Stack.Screen
                     name="album/[id]/settings"
                     options={{

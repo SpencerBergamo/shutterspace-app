@@ -2,9 +2,10 @@ import { paginationOptsValidator, PaginationResult } from "convex/server";
 import { ConvexError, v } from "convex/values";
 import { Media } from "../types/Media";
 import { api, internal } from "./_generated/api";
-import { Id } from "./_generated/dataModel";
-import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
-import { getCurrentProfile, getMembershipRole } from "./lib/auth";
+import { Doc, Id } from "./_generated/dataModel";
+import { action, internalMutation, internalQuery, mutation, MutationCtx, query, QueryCtx } from "./_generated/server";
+import { deriveEffectiveRole, getCurrentProfile, getMembershipRole } from "./lib/auth";
+import { canMoveMedia, requireMediaSocialAccess } from "./lib/mediaSocial";
 import { parseExifToEpoch } from "./lib/dates";
 import { albumAllowsUploads, albumIsVisible } from "./lib/albumLifecycle";
 import {
@@ -413,7 +414,7 @@ export const deleteMediaDoc = internalMutation({
         // ADR-0004: decrement global storage usage on hard delete (original + thumbnail).
         await adjustStorageUsed(ctx, media.createdBy, -mediaStorageBytes(media));
 
-        // Clear any comments/likes referencing this media.
+        // Clear comments, likes, reactions and reports referencing this media.
         const comments = await ctx.db.query('comments')
             .withIndex('by_mediaId', q => q.eq('mediaId', mediaId))
             .collect();
@@ -424,50 +425,21 @@ export const deleteMediaDoc = internalMutation({
             .collect();
         for (const l of likes) await ctx.db.delete(l._id);
 
+        const reactions = await ctx.db.query('reactions')
+            .withIndex('by_mediaId', q => q.eq('mediaId', mediaId))
+            .collect();
+        for (const r of reactions) await ctx.db.delete(r._id);
+
+        const reports = await ctx.db.query('mediaReports')
+            .withIndex('by_mediaId', q => q.eq('mediaId', mediaId))
+            .collect();
+        for (const r of reports) await ctx.db.delete(r._id);
+
         await ctx.db.delete(mediaId);
-
-        if (!album?.cover) return;
-
-        const cover = album.cover;
-        const coverRefsMedia =
-            cover.mediaId === mediaId ||
-            (cover.type === 'image' && media.identifier.type === 'image' && cover.imageId === media.identifier.imageId) ||
-            (cover.type === 'video' && media.identifier.type === 'video' && cover.videoUid === media.identifier.videoUid);
-
-        if (!coverRefsMedia) return;
-
-        if (isCustomCoverObject(cover)) {
-            // Keep cover.jpg display; only drop the gallery link.
-            // Leave legacy `thumbnail` as-is for older clients.
-            await ctx.db.patch(album._id, {
-                cover: {
-                    type: 'image' as const,
-                    imageId: cover.imageId,
-                    width: cover.width,
-                    height: cover.height,
-                    size: cover.size,
-                },
-                updatedAt: Date.now(),
-            });
-            return;
-        }
-
-        if (album.isDynamicThumbnail) {
-            await patchCoverFromLatestReady(ctx, album._id, mediaId);
-            await syncPublicCover(ctx, album._id, cover);
-            return;
-        }
-
-        // Pinned gallery media was deleted — clear broken pointer.
-        await ctx.db.patch(album._id, {
-            cover: undefined,
-            thumbnail: undefined,
-            updatedAt: Date.now(),
-        });
-        // Removes the public copy too.
-        await syncPublicCover(ctx, album._id, cover);
+        await releaseAlbumCover(ctx, album, media);
     }
 });
+
 export const updateMediaStatus = internalMutation({
     args: {
         mediaId: v.id('media'),
@@ -541,5 +513,151 @@ export const listPendingVideos = internalQuery({
             .withIndex('by_status', q => q.eq('status', 'pending').lt('_creationTime', createdBefore))
             .take(limit);
         return rows.flatMap(m => m.identifier.type === 'video' ? [m.identifier.videoUid] : []);
+    },
+})
+
+/**
+ * After `media` leaves `album` (deleted, or moved to another album), stop the
+ * album's cover pointing at it: keep a custom cover's bytes, repoint a dynamic
+ * cover at the latest other ready item, or clear a pinned one.
+ */
+async function releaseAlbumCover(ctx: MutationCtx, album: Doc<'albums'> | null, media: Doc<'media'>) {
+    const mediaId = media._id;
+    if (!album?.cover) return;
+
+    const cover = album.cover;
+    const coverRefsMedia =
+        cover.mediaId === mediaId ||
+        (cover.type === 'image' && media.identifier.type === 'image' && cover.imageId === media.identifier.imageId) ||
+        (cover.type === 'video' && media.identifier.type === 'video' && cover.videoUid === media.identifier.videoUid);
+
+    if (!coverRefsMedia) return;
+
+    if (isCustomCoverObject(cover)) {
+        // Keep cover.jpg display; only drop the gallery link.
+        // Leave legacy `thumbnail` as-is for older clients.
+        await ctx.db.patch(album._id, {
+            cover: {
+                type: 'image' as const,
+                imageId: cover.imageId,
+                width: cover.width,
+                height: cover.height,
+                size: cover.size,
+            },
+            updatedAt: Date.now(),
+        });
+        return;
+    }
+
+    if (album.isDynamicThumbnail) {
+        await patchCoverFromLatestReady(ctx, album._id, mediaId);
+        await syncPublicCover(ctx, album._id, cover);
+        return;
+    }
+
+    // Pinned gallery media left the album — clear the broken pointer.
+    await ctx.db.patch(album._id, {
+        cover: undefined,
+        thumbnail: undefined,
+        updatedAt: Date.now(),
+    });
+    // Removes the public copy too.
+    await syncPublicCover(ctx, album._id, cover);
+}
+
+/**
+ * Checks for moving media to another album; shared by the plan (before any R2
+ * copy) and the commit (which re-checks, since the action isn't one transaction).
+ * Uploader only, into an active album they're a member of.
+ */
+async function assertCanMoveMedia(ctx: QueryCtx, mediaId: Id<'media'>, targetAlbumId: Id<'albums'>) {
+    const access = await requireMediaSocialAccess(ctx, mediaId);
+    if (!canMoveMedia(access)) throw new ConvexError("You can only move your own uploads");
+    if (access.media.albumId === targetAlbumId) throw new ConvexError("It's already in that album");
+
+    const target = await ctx.db.get(targetAlbumId);
+    if (!target || !albumIsVisible(target)) throw new ConvexError("Album not found");
+    if (!albumAllowsUploads(target)) throw new ConvexError("That album is archived");
+    const role = await deriveEffectiveRole(ctx, targetAlbumId, access.profile._id);
+    if (role === 'not-a-member') throw new ConvexError("You are not a member of that album");
+
+    return { media: access.media, target };
+}
+
+export const planMediaMove = internalQuery({
+    args: { mediaId: v.id('media'), targetAlbumId: v.id('albums') },
+    handler: async (ctx, { mediaId, targetAlbumId }) => {
+        const { media } = await assertCanMoveMedia(ctx, mediaId, targetAlbumId);
+        return {
+            sourceAlbumId: media.albumId,
+            sourceKeys: galleryObjectKeysForMedia(media),
+            targetKeys: galleryObjectKeysForMedia({ ...media, albumId: targetAlbumId }),
+        };
+    },
+})
+
+export const commitMediaMove = internalMutation({
+    args: { mediaId: v.id('media'), sourceAlbumId: v.id('albums'), targetAlbumId: v.id('albums') },
+    handler: async (ctx, { mediaId, sourceAlbumId, targetAlbumId }) => {
+        const { media, target } = await assertCanMoveMedia(ctx, mediaId, targetAlbumId);
+        // Moved or deleted elsewhere since the plan; the copies made for it are orphaned.
+        if (media.albumId !== sourceAlbumId) throw new ConvexError("It was changed by someone else. Try again.");
+
+        const now = Date.now();
+        await ctx.db.patch(mediaId, { albumId: targetAlbumId });
+        // Open reports belong to the album the media was flagged in.
+        const reports = await ctx.db.query('mediaReports')
+            .withIndex('by_mediaId', q => q.eq('mediaId', mediaId))
+            .collect();
+        for (const r of reports) await ctx.db.patch(r._id, { albumId: targetAlbumId });
+
+        const source = await ctx.db.get(sourceAlbumId);
+        await releaseAlbumCover(ctx, source, media);
+        if (source) await ctx.db.patch(sourceAlbumId, { updatedAt: now });
+
+        if (target.isDynamicThumbnail || !target.cover) {
+            const previous = target.cover;
+            await patchCoverFromLatestReady(ctx, targetAlbumId);
+            await syncPublicCover(ctx, targetAlbumId, previous);
+        } else {
+            await ctx.db.patch(targetAlbumId, { updatedAt: now });
+        }
+    },
+})
+
+/**
+ * Move your own upload to another album you belong to. Comments and reactions
+ * travel with it. Images are copied to the target album's R2 prefix, the doc is
+ * repointed, then the old objects are removed; videos (Stream, keyed by uid)
+ * only need the doc change. Storage usage is unchanged.
+ */
+export const moveMedia = action({
+    args: { mediaId: v.id('media'), targetAlbumId: v.id('albums') },
+    handler: async (ctx, { mediaId, targetAlbumId }) => {
+        const plan = await ctx.runQuery(internal.media.planMediaMove, { mediaId, targetAlbumId });
+
+        for (let i = 0; i < plan.sourceKeys.length; i++) {
+            await ctx.runAction(internal.r2.copyObject, {
+                sourceKey: plan.sourceKeys[i],
+                destKey: plan.targetKeys[i],
+            });
+        }
+
+        try {
+            await ctx.runMutation(internal.media.commitMediaMove, {
+                mediaId,
+                sourceAlbumId: plan.sourceAlbumId,
+                targetAlbumId,
+            });
+        } catch (error) {
+            for (const objectKey of plan.targetKeys) {
+                await ctx.runAction(internal.r2.deleteObject, { objectKey });
+            }
+            throw error;
+        }
+
+        for (const objectKey of plan.sourceKeys) {
+            await ctx.runAction(internal.r2.deleteObject, { objectKey });
+        }
     },
 })

@@ -68,8 +68,26 @@ jest.mock("react-native-reanimated", () => {
         useAnimatedStyle: () => ({}),
         withTiming: (v: number) => v,
         runOnJS: (fn: unknown) => fn,
+        FadeIn: { duration: () => undefined },
+        FadeOut: { duration: () => undefined },
     };
 });
+
+// Custom playback controls (native SwiftUI slider) aren't under test here.
+jest.mock("@/src/components/Camera/video-playback-controls", () => ({ __esModule: true, default: () => null }));
+jest.mock("@/src/components/Camera/use-playback", () => ({
+    usePlayerPlayback: () => ({
+        playing: false,
+        currentTime: 0,
+        duration: 0,
+        play: jest.fn(),
+        pause: jest.fn(),
+        seek: jest.fn(),
+    }),
+}));
+jest.mock("react-native-safe-area-context", () => ({
+    useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
 
 // ---- Helpers ---------------------------------------------------------------
 

@@ -16,6 +16,9 @@ export type Extensions =
     | 'png'
     | 'heic';
 
+/** Longest caption `mediaDetails.setCaption` accepts, after trimming. */
+export const MAX_CAPTION_LENGTH = 500;
+
 export type MediaStatus = 'pending' | 'ready' | 'error';
 
 export type Media = {
@@ -41,6 +44,8 @@ export type Media = {
     /** @deprecated Soft-delete flag; filtered until dropLegacyAlbumLifecycleFields. */
     isDeleted?: boolean;
     status: MediaStatus;
+    /** Set by the uploader or the album's Host; shown in the viewer instead of the date. */
+    caption?: string;
 }
 
 export type MediaIdentifier = {

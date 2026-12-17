@@ -10,6 +10,7 @@ import {
     type NativeSyntheticEvent,
     type ViewToken,
 } from "react-native";
+import { useViewerChrome } from "../media-viewer/viewer-chrome";
 import { ViewerItem } from "./viewer-item";
 
 export interface GalleryViewerProps {
@@ -31,6 +32,10 @@ export function GalleryViewer({
     const openIndexRef = useRef(initialIndex);
     const [activeIndex, setActiveIndex] = useState(initialIndex);
     const [isZoomed, setIsZoomed] = useState(false);
+    const chrome = useViewerChrome();
+    const toggleChrome = chrome?.toggle;
+    const setChromeVisible = chrome?.setVisible;
+    const hideChrome = useCallback(() => setChromeVisible?.(false), [setChromeVisible]);
 
     const onNearEndRef = useRef(onNearEnd);
     const onIndexChangeRef = useRef(onIndexChange);
@@ -60,12 +65,14 @@ export function GalleryViewer({
                     media={item}
                     isViewable={index === activeIndex}
                     onZoomChange={setIsZoomed}
+                    onZoomStart={hideChrome}
+                    onTap={toggleChrome}
                     width={screenWidth}
                     height={screenHeight}
                 />
             </View>
         ),
-        [activeIndex, screenWidth, screenHeight],
+        [activeIndex, screenWidth, screenHeight, hideChrome, toggleChrome],
     );
 
     const getItemLayout = useCallback(

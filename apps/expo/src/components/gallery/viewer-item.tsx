@@ -1,3 +1,6 @@
+import VideoPlaybackControls from "@/src/components/Camera/video-playback-controls";
+import { usePlayerPlayback } from "@/src/components/Camera/use-playback";
+import { actionsShown, useViewerChrome } from "@/src/components/media-viewer/viewer-chrome";
 import useMediaDelivery from "@/src/hooks/media/use-media-delivery";
 import {
     invalidateDeliveryEntry,
@@ -16,7 +19,10 @@ import {
     View,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
+    FadeIn,
+    FadeOut,
     runOnJS,
     useAnimatedStyle,
     useSharedValue,
@@ -29,6 +35,10 @@ interface ViewerItemProps {
     width: number;
     height: number;
     onZoomChange?: (isZoomed: boolean) => void;
+    /** A pinch began: the viewer hides its chrome as soon as zooming starts. */
+    onZoomStart?: () => void;
+    /** Single tap (after ruling out a double tap): toggles the viewer's chrome. */
+    onTap?: () => void;
 }
 
 export function ViewerItem({
@@ -37,6 +47,8 @@ export function ViewerItem({
     width,
     height,
     onZoomChange,
+    onZoomStart,
+    onTap,
 }: ViewerItemProps) {
     const { thumbnail, imageCacheKey, requesting, requestingVideo, requestVideo, handleImageError } =
         useMediaDelivery({ media, variant: "viewer" });
@@ -55,6 +67,9 @@ export function ViewerItem({
         [onZoomChange],
     );
 
+    const notifyZoomStart = useCallback(() => onZoomStart?.(), [onZoomStart]);
+    const notifyTap = useCallback(() => onTap?.(), [onTap]);
+
     // Shared values use .get()/.set() rather than `.value` so the React Compiler
     // (react-hooks/immutability) doesn't treat them as mutated hook values.
     useEffect(() => {
@@ -70,6 +85,9 @@ export function ViewerItem({
     }, [isViewable, notifyZoom, scale, savedScale, translateX, translateY, savedTranslateX, savedTranslateY]);
 
     const pinchGesture = Gesture.Pinch()
+        .onStart(() => {
+            runOnJS(notifyZoomStart)();
+        })
         .onUpdate((event) => {
             scale.set(savedScale.get() * event.scale);
         })
@@ -143,8 +161,15 @@ export function ViewerItem({
             }
         });
 
+    const singleTapGesture = Gesture.Tap()
+        .numberOfTaps(1)
+        .onEnd(() => {
+            runOnJS(notifyTap)();
+        });
+
     const composedGesture = Gesture.Race(
-        doubleTapGesture,
+        // Exclusive: a single tap only fires once a double tap has been ruled out.
+        Gesture.Exclusive(doubleTapGesture, singleTapGesture),
         Gesture.Simultaneous(pinchGesture, panGesture),
     );
 
@@ -267,6 +292,9 @@ function ViewerVideo({
     const player = useVideoPlayer(null, (p) => {
         p.loop = false;
     });
+    const playback = usePlayerPlayback(player);
+    const chrome = useViewerChrome();
+    const insets = useSafeAreaInsets();
 
     const [started, setStarted] = useState(false);
     const [hasFirstFrame, setHasFirstFrame] = useState(false);
@@ -288,6 +316,18 @@ function ViewerVideo({
         isViewableRef.current = isViewable;
         if (!isViewable) player.pause();
     }, [isViewable, player]);
+
+    // The viewer hides its actions while the on-screen video plays, and brings
+    // everything back when it stops (pause or end), even if the user had hidden it.
+    const setVideoPlaying = chrome?.setVideoPlaying;
+    const setChromeVisible = chrome?.setVisible;
+    const wasPlayingRef = useRef(false);
+    useEffect(() => {
+        if (!isViewable) return;
+        setVideoPlaying?.(playback.playing);
+        if (wasPlayingRef.current && !playback.playing) setChromeVisible?.(true);
+        wasPlayingRef.current = playback.playing;
+    }, [isViewable, playback.playing, setVideoPlaying, setChromeVisible]);
 
     const load = useCallback(
         async (refresh: boolean) => {
@@ -366,15 +406,29 @@ function ViewerVideo({
         );
     }
 
+    const controlsVisible = isViewable && (chrome?.visible ?? true);
+    // Above the bottom actions when they show; otherwise just above the home indicator.
+    const controlsBottom =
+        chrome && actionsShown(chrome) && chrome.actionsHeight > 0
+            ? chrome.actionsHeight + 8
+            : insets.bottom + 12;
+    const toggleChrome = Gesture.Tap()
+        .runOnJS(true)
+        .onEnd(() => chrome?.toggle());
+
     return (
         <View style={[styles.container, { width, height }]}>
-            <VideoView
-                player={player}
-                style={{ width, height }}
-                contentFit="contain"
-                nativeControls
-                onFirstFrameRender={() => setHasFirstFrame(true)}
-            />
+            <GestureDetector gesture={toggleChrome}>
+                <View collapsable={false}>
+                    <VideoView
+                        player={player}
+                        style={{ width, height }}
+                        contentFit="contain"
+                        nativeControls={false}
+                        onFirstFrameRender={() => setHasFirstFrame(true)}
+                    />
+                </View>
+            </GestureDetector>
 
             {!hasFirstFrame ? (
                 <View style={styles.posterOverlay} pointerEvents="none">
@@ -394,6 +448,17 @@ function ViewerVideo({
                         color="white"
                     />
                 </View>
+            ) : null}
+
+            {controlsVisible ? (
+                <Animated.View
+                    entering={FadeIn.duration(180)}
+                    exiting={FadeOut.duration(180)}
+                    style={[styles.videoControls, { bottom: controlsBottom }]}
+                    testID="viewer-video-controls"
+                >
+                    <VideoPlaybackControls playback={playback} />
+                </Animated.View>
             ) : null}
         </View>
     );
@@ -427,6 +492,11 @@ const styles = StyleSheet.create({
     playIcon: {
         width: 28,
         height: 28,
+    },
+    videoControls: {
+        position: "absolute",
+        left: 16,
+        right: 16,
     },
     errorIcon: {
         width: 32,

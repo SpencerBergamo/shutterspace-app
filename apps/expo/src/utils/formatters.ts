@@ -41,3 +41,22 @@ export function formatVideoDuration(ms: number): string {
     const secs = seconds % 60;
     return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
+
+/**
+ * When a photo or video was taken, for the media viewer: the time of day if it
+ * was today ("3:42 PM"), otherwise the date ("December 12", with the year when
+ * it isn't this year).
+ */
+export function formatMediaTimestamp(timestamp: number, now: number = Date.now()): string {
+    const date = new Date(timestamp);
+    const today = new Date(now);
+    const sameDay =
+        date.getFullYear() === today.getFullYear() &&
+        date.getMonth() === today.getMonth() &&
+        date.getDate() === today.getDate();
+    if (sameDay) return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
+    const options: Intl.DateTimeFormatOptions = { month: 'long', day: 'numeric' };
+    if (date.getFullYear() !== today.getFullYear()) options.year = 'numeric';
+    return date.toLocaleDateString('en-US', options);
+}
