@@ -1,4 +1,5 @@
 import { ConvexError, v } from "convex/values";
+import { isPendingAccountDeletion } from "./lib/accountDeletion";
 import { Friend, Friendship } from "../types/Friend";
 import { getCurrentProfile } from "./lib/auth";
 import { Id } from "./_generated/dataModel";
@@ -25,7 +26,8 @@ export const getListOfFriends = query({
         const filtered = combined.filter(friendship => friendship.status === 'accepted');
         const listOfFriends: Friend[] = (await Promise.all(filtered.map(async (friendship) => {
             const friend = await ctx.db.get(friendship.senderId === profile._id ? friendship.recipientId : friendship.senderId);
-            if (!friend) return null;
+            // ADR-0006: accounts awaiting deletion drop out of friend lists (and so out of direct-add).
+            if (!friend || isPendingAccountDeletion(friend)) return null;
 
             return {
                 _id: friend._id,

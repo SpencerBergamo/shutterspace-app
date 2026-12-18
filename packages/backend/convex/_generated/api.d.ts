@@ -8,15 +8,18 @@
  * @module
  */
 
+import type * as account from "../account.js";
 import type * as albumMembers from "../albumMembers.js";
 import type * as albums from "../albums.js";
 import type * as cloudflare from "../cloudflare.js";
 import type * as comment from "../comment.js";
 import type * as crons from "../crons.js";
 import type * as crypto from "../crypto.js";
+import type * as firebaseAdmin from "../firebaseAdmin.js";
 import type * as friendships from "../friendships.js";
 import type * as http from "../http.js";
 import type * as inviteCodes from "../inviteCodes.js";
+import type * as lib_accountDeletion from "../lib/accountDeletion.js";
 import type * as lib_albumCover from "../lib/albumCover.js";
 import type * as lib_albumLifecycle from "../lib/albumLifecycle.js";
 import type * as lib_auth from "../lib/auth.js";
@@ -51,15 +54,18 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  account: typeof account;
   albumMembers: typeof albumMembers;
   albums: typeof albums;
   cloudflare: typeof cloudflare;
   comment: typeof comment;
   crons: typeof crons;
   crypto: typeof crypto;
+  firebaseAdmin: typeof firebaseAdmin;
   friendships: typeof friendships;
   http: typeof http;
   inviteCodes: typeof inviteCodes;
+  "lib/accountDeletion": typeof lib_accountDeletion;
   "lib/albumCover": typeof lib_albumCover;
   "lib/albumLifecycle": typeof lib_albumLifecycle;
   "lib/auth": typeof lib_auth;

@@ -1,10 +1,13 @@
 import { AlbumMediaRegistryProvider } from "@/src/context/AlbumMediaRegistryContext";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { api } from "@shutterspace/backend/convex/_generated/api";
-import { useQuery } from "convex/react";
+import { isAccountDeletionRequestInProgress } from "@/src/lib/accountDeletion";
+import { getAuth } from "@react-native-firebase/auth";
+import { useMutation, useQuery } from "convex/react";
 import { Redirect } from "expo-router";
 import { Stack } from "expo-router/stack";
-import { ActivityIndicator, View } from "react-native";
+import { useEffect, useRef } from "react";
+import { ActivityIndicator, Alert, View } from "react-native";
 
 // Deep links (e.g. /invite/{code}) open with the albums list underneath, so Back lands home.
 export const unstable_settings = {
@@ -14,6 +17,7 @@ export const unstable_settings = {
 export default function HomeLayout() {
     const { colors } = useAppTheme();
     const profile = useQuery(api.profile.getUserProfile);
+    useCancelPendingAccountDeletion(profile?.deletionScheduledAt);
 
     if (profile === undefined) {
         return (
@@ -138,4 +142,41 @@ export default function HomeLayout() {
             </Stack>
         </AlbumMediaRegistryProvider>
     );
+}
+
+/**
+ * ADR-0006: signing back in during the 30-day grace period cancels account
+ * deletion and restores the albums it deleted. A session that was already open
+ * when deletion was requested (another device) is signed out instead. Skipped
+ * while this device is the one requesting deletion (it signs out right after).
+ */
+function useCancelPendingAccountDeletion(deletionScheduledAt: number | undefined) {
+    const cancelAccountDeletion = useMutation(api.account.cancelAccountDeletion);
+    const cancelling = useRef(false);
+
+    useEffect(() => {
+        if (deletionScheduledAt === undefined || cancelling.current) return;
+        if (isAccountDeletionRequestInProgress()) return;
+
+        cancelling.current = true;
+        cancelAccountDeletion()
+            .then((result) => {
+                if (result === "cancelled") {
+                    Alert.alert(
+                        "Welcome Back",
+                        "Your account is no longer scheduled for deletion, and your albums have been restored.",
+                    );
+                } else if (result === "sign-in-required") {
+                    void getAuth().signOut();
+                    Alert.alert(
+                        "Account Scheduled for Deletion",
+                        "This account is being deleted. Sign in again within 30 days to keep it.",
+                    );
+                }
+            })
+            .catch((error: unknown) => console.error("Couldn't cancel account deletion:", error))
+            .finally(() => {
+                cancelling.current = false;
+            });
+    }, [deletionScheduledAt, cancelAccountDeletion]);
 }
