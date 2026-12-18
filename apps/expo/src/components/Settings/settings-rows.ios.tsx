@@ -1,6 +1,6 @@
 import Avatar from "@/src/components/Avatar";
 import { iosIconMap } from "@/src/components/PlatformIcon/platform-icon.types";
-import { Button, HStack, Image, RNHostView, Spacer, Text, VStack, ZStack } from "@expo/ui/swift-ui";
+import { Button, HStack, Image, Picker, RNHostView, Spacer, Text, VStack, ZStack } from "@expo/ui/swift-ui";
 import {
     buttonStyle,
     contentShape,
@@ -10,17 +10,23 @@ import {
     frame,
     lineLimit,
     opacity,
+    pickerStyle,
     shapes,
+    tag,
 } from "@expo/ui/swift-ui/modifiers";
 import { View } from "react-native";
-import type { SettingsProfileRowProps, SettingsRowProps } from "./settings-rows.types";
+import type {
+    SettingsPickerRowProps,
+    SettingsProfileRowProps,
+    SettingsRowProps,
+} from "./settings-rows.types";
 
 /**
  * A SwiftUI `Form` row: SF Symbol, title, and a chevron (or a "Soon" tag).
  * Built from primitives rather than the universal `ListItem`, whose iOS slots wrap
  * every accessory in an `RNHostView` and so can't take a native `Image`.
  */
-export function SettingsRow({ title, icon, onPress, destructive, comingSoon, colors }: SettingsRowProps) {
+export function SettingsRow({ title, icon, onPress, value, destructive, comingSoon, colors }: SettingsRowProps) {
     const tint = destructive ? colors.danger : colors.primary;
 
     return (
@@ -47,6 +53,11 @@ export function SettingsRow({ title, icon, onPress, destructive, comingSoon, col
                     {title}
                 </Text>
                 <Spacer />
+                {value != null && !comingSoon ? (
+                    <Text modifiers={[foregroundStyle({ type: "hierarchical", style: "secondary" })]}>
+                        {value}
+                    </Text>
+                ) : null}
                 {comingSoon ? (
                     <Text
                         modifiers={[
@@ -111,5 +122,40 @@ export function SettingsProfileRow({ nickname, email, avatarKey, onPress }: Sett
                 />
             </HStack>
         </Button>
+    );
+}
+
+/** SwiftUI menu-style `Picker`: the row shows the current value and opens a native menu. */
+export function SettingsPickerRow<T extends string>({
+    title,
+    icon,
+    value,
+    options,
+    onChange,
+    colors,
+}: SettingsPickerRowProps<T>) {
+    return (
+        <Picker
+            selection={value}
+            onSelectionChange={(selection) => onChange(selection as T)}
+            modifiers={[pickerStyle("menu")]}
+            label={
+                <HStack spacing={14}>
+                    <Image
+                        systemName={iosIconMap[icon]}
+                        size={17}
+                        color={colors.primary}
+                        modifiers={[frame({ width: 24 })]}
+                    />
+                    <Text modifiers={[lineLimit(1)]}>{title}</Text>
+                </HStack>
+            }
+        >
+            {options.map((option) => (
+                <Text key={option.value} modifiers={[tag(option.value)]}>
+                    {option.label}
+                </Text>
+            ))}
+        </Picker>
     );
 }

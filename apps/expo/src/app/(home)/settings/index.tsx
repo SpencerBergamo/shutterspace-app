@@ -1,17 +1,23 @@
 import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
-import { SettingsProfileRow, SettingsRow } from "@/src/components/Settings/settings-rows";
-import { useAppTheme } from "@/src/context/AppThemeContext";
+import { SettingsPickerRow, SettingsProfileRow, SettingsRow } from "@/src/components/Settings/settings-rows";
+import { useAppTheme, type ThemePreference } from "@/src/context/AppThemeContext";
+import { clearLocalCache, formatCacheSize, getLocalCacheSize } from "@/src/lib/clearLocalCache";
 import { FieldGroup, Host, Text } from "@expo/ui";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getAuth } from "@react-native-firebase/auth";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { useQuery } from "convex/react";
 import Constants from "expo-constants";
 import * as Haptics from "expo-haptics";
-import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
 import * as StoreReview from "expo-store-review";
-import { Alert, Linking, Share, StyleSheet } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { Alert, InteractionManager, Linking, Share, StyleSheet } from "react-native";
+
+const APPEARANCE_OPTIONS: { label: string; value: ThemePreference }[] = [
+    { label: "System", value: "system" },
+    { label: "Light", value: "light" },
+    { label: "Dark", value: "dark" },
+];
 
 /**
  * Settings, as a native grouped list: SwiftUI `Form` on iOS, Material 3 grouped
@@ -19,8 +25,23 @@ import { Alert, Linking, Share, StyleSheet } from "react-native";
  */
 export default function SettingsScreen() {
     const auth = getAuth();
-    const { colors, colorScheme } = useAppTheme();
+    const { colors, colorScheme, themePreference, setThemePreference } = useAppTheme();
     const profile = useQuery(api.profile.getUserProfile);
+    const [cacheSize, setCacheSize] = useState<number | null>(null);
+
+    const refreshCacheSize = useCallback(() => {
+        try {
+            setCacheSize(getLocalCacheSize());
+        } catch (error) {
+            console.warn("Couldn't measure cache:", error);
+        }
+    }, []);
+
+    // Measuring walks the image cache folder synchronously; wait out the open animation.
+    useEffect(() => {
+        const task = InteractionManager.runAfterInteractions(refreshCacheSize);
+        return () => task.cancel();
+    }, [refreshCacheSize]);
 
     const handleOpenUrl = async (url: string) => {
         const supported = await Linking.canOpenURL(url);
@@ -49,19 +70,22 @@ export default function SettingsScreen() {
     const handleClearCache = () => {
         Alert.alert(
             "Clear Cache",
-            "This removes cached photos and data from this device. Everything in your account stays available.",
+            "This removes downloaded photos, videos and album data stored on this device. Everything in your account stays available, and you'll stay signed in.",
             [
                 { text: "Cancel", style: "cancel" },
                 {
                     text: "Clear",
                     style: "destructive",
                     onPress: async () => {
-                        await Promise.all([
-                            AsyncStorage.clear(),
-                            Image.clearDiskCache(),
-                            Image.clearMemoryCache(),
-                        ]);
-                        Alert.alert("Cache Cleared", "The cache has been cleared successfully.");
+                        try {
+                            await clearLocalCache();
+                            Alert.alert("Cache Cleared", "Media will download again as you browse.");
+                        } catch (error) {
+                            console.error("Failed to clear cache:", error);
+                            Alert.alert("Couldn't Clear Cache", "Please try again.");
+                        } finally {
+                            refreshCacheSize();
+                        }
                     },
                 },
             ],
@@ -110,14 +134,27 @@ export default function SettingsScreen() {
 
                     <FieldGroup.Section title="Preferences">
                         <SettingsRow colors={colors} title="Notifications" icon="notifications" comingSoon />
-                        <SettingsRow colors={colors} title="Appearance" icon="appearance" comingSoon />
+                        <SettingsPickerRow
+                            colors={colors}
+                            title="Appearance"
+                            icon="appearance"
+                            value={themePreference}
+                            options={APPEARANCE_OPTIONS}
+                            onChange={setThemePreference}
+                        />
                         <SettingsRow
                             colors={colors}
                             title="App Permissions"
                             icon="permissions"
                             onPress={() => Linking.openSettings()}
                         />
-                        <SettingsRow colors={colors} title="Clear Cache" icon="storage" onPress={handleClearCache} />
+                        <SettingsRow
+                            colors={colors}
+                            title="Clear Cache"
+                            icon="storage"
+                            value={cacheSize != null ? formatCacheSize(cacheSize) : undefined}
+                            onPress={handleClearCache}
+                        />
                     </FieldGroup.Section>
 
                     <FieldGroup.Section title="Support">

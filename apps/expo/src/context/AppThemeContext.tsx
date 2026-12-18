@@ -14,10 +14,27 @@ import {
     ThemeProvider as NavigationThemeProvider,
     type Theme as NavigationTheme,
 } from "expo-router/react-navigation";
-import { createContext, useContext, useMemo } from "react";
-import { TextStyle, useColorScheme } from "react-native";
+import Storage from "expo-sqlite/kv-store";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { Appearance, TextStyle, useColorScheme } from "react-native";
 
 type ColorScheme = "light" | "dark";
+
+/** The user's appearance choice: follow the device, or force light/dark. */
+export type ThemePreference = "system" | "light" | "dark";
+
+const THEME_PREFERENCE_KEY = "appearance.themePreference";
+
+function readThemePreference(): ThemePreference {
+    const stored = Storage.getItemSync(THEME_PREFERENCE_KEY);
+    return stored === "light" || stored === "dark" ? stored : "system";
+}
+
+// Overriding the app-wide scheme makes useColorScheme(), native alerts, menus and
+// @expo/ui hosts all follow the choice, not just our own styles.
+function applyThemePreference(preference: ThemePreference) {
+    Appearance.setColorScheme(preference === "system" ? "unspecified" : preference);
+}
 
 interface AppThemeContextType {
     colorScheme: ColorScheme;
@@ -26,6 +43,8 @@ interface AppThemeContextType {
     textStyles: AppTextStyles;
     containerStyles: AppContainerStyles;
     textInputStyles: TextStyle;
+    themePreference: ThemePreference;
+    setThemePreference: (preference: ThemePreference) => void;
 }
 
 const AppThemeContext = createContext<AppThemeContextType | null>(null);
@@ -49,6 +68,19 @@ function createNavigationTheme(isDark: boolean, colors: AppThemeColors): Navigat
 }
 
 export const AppThemeProvider = ({ children }: { children: React.ReactNode }) => {
+    // Read and apply synchronously on first render so a forced scheme never flashes.
+    const [themePreference, setThemePreferenceState] = useState<ThemePreference>(() => {
+        const preference = readThemePreference();
+        applyThemePreference(preference);
+        return preference;
+    });
+
+    const setThemePreference = useCallback((preference: ThemePreference) => {
+        applyThemePreference(preference);
+        Storage.setItemSync(THEME_PREFERENCE_KEY, preference);
+        setThemePreferenceState(preference);
+    }, []);
+
     const systemScheme = useColorScheme();
     const colorScheme: ColorScheme = systemScheme === "dark" ? "dark" : "light";
 
@@ -63,10 +95,12 @@ export const AppThemeProvider = ({ children }: { children: React.ReactNode }) =>
                 textStyles: createTextStyles(colors),
                 containerStyles: createContainerStyles(colors),
                 textInputStyles: createTextInputStyles(colors),
+                themePreference,
+                setThemePreference,
             } satisfies AppThemeContextType,
             navigationTheme: createNavigationTheme(isDark, colors),
         };
-    }, [colorScheme]);
+    }, [colorScheme, themePreference, setThemePreference]);
 
     return (
         <AppThemeContext.Provider value={value}>
