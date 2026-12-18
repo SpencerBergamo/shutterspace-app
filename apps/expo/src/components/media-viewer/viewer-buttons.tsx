@@ -1,11 +1,12 @@
 import { ControlCircle } from "@/src/components/Camera/camera-control-button";
 import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
 import type { PlatformIconName } from "@/src/components/PlatformIcon/platform-icon.types";
-import { MenuView, type MenuAction } from "@expo/ui/community/menu";
-import { REACTION_EMOJIS } from "@shutterspace/backend/types/Reaction";
+import { LIKE_EMOJI } from "@shutterspace/backend/types/Reaction";
 import * as Haptics from "expo-haptics";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+
+const HEART_RED = "#FF2D55";
 
 /** Count pill on a viewer button's corner; hidden at zero. */
 function Badge({ count }: { count: number }) {
@@ -53,58 +54,55 @@ export function ViewerButton({ icon, accessibilityLabel, onPress, badge, testID 
     );
 }
 
-interface ReactionButtonProps {
+interface HeartButtonProps {
+    /** Your reaction, if any. */
     mine: string | null;
-    counts: { emoji: string; count: number }[];
     total: number;
-    onReact: (emoji: string | null) => void;
+    onPress: () => void;
+    onLongPress: () => void;
 }
 
 /**
- * Opens a native menu of reaction emoji (with how many people used each).
- * Picking your current reaction again, or "Remove Reaction", clears it.
+ * Tap to like (❤️) or take your reaction back; hold for the reaction bar.
+ * Shows a filled heart when you liked it, or your emoji when you reacted with another.
  */
-export function ReactionButton({ mine, counts, total, onReact }: ReactionButtonProps) {
-    const countFor = (emoji: string) => counts.find((c) => c.emoji === emoji)?.count ?? 0;
-    const actions: MenuAction[] = [
-        {
-            id: "emoji",
-            title: "",
-            displayInline: true,
-            subactions: REACTION_EMOJIS.map((emoji) => {
-                const count = countFor(emoji);
-                return {
-                    id: emoji,
-                    title: count > 0 ? `${emoji}   ${count}` : emoji,
-                    state: emoji === mine ? "on" : "off",
-                };
-            }),
-        },
-        {
-            id: "remove",
-            title: "Remove Reaction",
-            attributes: { destructive: true, hidden: mine === null },
-        },
-    ];
+export function HeartButton({ mine, total, onPress, onLongPress }: HeartButtonProps) {
+    const liked = mine === LIKE_EMOJI;
+    const label = mine === null ? "Like" : liked ? "Unlike" : `Remove your ${mine} reaction`;
 
     return (
-        <MenuView
-            title="React"
-            actions={actions}
+        <Pressable
             testID="viewer-react"
-            onPressAction={({ nativeEvent }) => {
-                const id = nativeEvent.event;
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                if (id === "remove" || id === mine) onReact(null);
-                else onReact(id);
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityHint="Hold for more reactions"
+            accessibilityState={{ selected: mine !== null }}
+            accessibilityActions={[{ name: "longpress", label: "More reactions" }]}
+            onAccessibilityAction={({ nativeEvent }) => {
+                if (nativeEvent.actionName === "longpress") onLongPress();
             }}
+            hitSlop={6}
+            delayLongPress={300}
+            onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                onPress();
+            }}
+            onLongPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                onLongPress();
+            }}
+            style={({ pressed }) => pressed && { opacity: 0.7 }}
         >
-            <View accessible accessibilityRole="button" accessibilityLabel={mine ? `Your reaction: ${mine}. Change reaction` : "React"}>
-                <ViewerCircle badge={total}>
-                    {mine ? <Text style={styles.emoji}>{mine}</Text> : <PlatformIcon name="react" size={22} color="#fff" />}
-                </ViewerCircle>
-            </View>
-        </MenuView>
+            <ViewerCircle badge={total}>
+                {mine === null ? (
+                    <PlatformIcon name="like" size={22} color="#fff" />
+                ) : liked ? (
+                    <PlatformIcon name="liked" size={22} color={HEART_RED} />
+                ) : (
+                    <Text style={styles.emoji}>{mine}</Text>
+                )}
+            </ViewerCircle>
+        </Pressable>
     );
 }
 

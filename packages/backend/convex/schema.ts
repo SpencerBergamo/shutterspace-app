@@ -250,7 +250,7 @@ export default defineSchema({
         .index("by_profileId", ["profileId"])
         .index("by_mediaId_profileId", ["mediaId", "profileId"]),
 
-    // One emoji reaction per profile per media (REACTION_EMOJIS in types/Reaction.ts).
+    // One emoji reaction per profile per media: any single standard emoji (isReactionEmoji in types/Reaction.ts).
     // Like likes, reactions aren't moderatable: only the reactor can change or remove one.
     reactions: defineTable({
         mediaId: v.id("media"),

@@ -5,17 +5,21 @@ import { MenuView, type MenuAction } from "@expo/ui/community/menu";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import type { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import type { Media } from "@shutterspace/backend/types/Media";
+import { LIKE_EMOJI } from "@shutterspace/backend/types/Reaction";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Alert, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { EmojiSheet } from "./emoji-sheet";
+import { ReactionBar } from "./reaction-bar";
 import { applyReaction } from "./reactions";
 import { errorMessage, useMediaActions } from "./use-media-actions";
-import { ReactionButton, ViewerButton, ViewerCircle } from "./viewer-buttons";
+import { HeartButton, ViewerButton, ViewerCircle } from "./viewer-buttons";
 import { actionsShown, useViewerChrome } from "./viewer-chrome";
 
 export type MediaDetails = NonNullable<FunctionReturnType<typeof api.mediaDetails.getMediaDetails>>;
@@ -33,14 +37,24 @@ interface MediaViewerOverlayProps {
     albumReadOnly: boolean;
     onClose: () => void;
     onDelete: () => void;
+    onOpenComments: () => void;
 }
 
 /**
  * Overlay above the media pager. Top: close and the ••• menu (caption, save,
  * move, flag, delete; each only when allowed). Bottom: who uploaded it and the
- * caption (or date), then reactions and comments.
+ * caption (or date), then comments and the heart. Tap the heart to like; hold it
+ * for the quick reactions, whose "+" opens every emoji.
  */
-export function MediaViewerOverlay({ albumId, media, details, albumReadOnly, onClose, onDelete }: MediaViewerOverlayProps) {
+export function MediaViewerOverlay({
+    albumId,
+    media,
+    details,
+    albumReadOnly,
+    onClose,
+    onDelete,
+    onOpenComments,
+}: MediaViewerOverlayProps) {
     const insets = useSafeAreaInsets();
     const chrome = useViewerChrome();
     const { download, downloading, report } = useMediaActions(albumId);
@@ -54,16 +68,22 @@ export function MediaViewerOverlay({ albumId, media, details, albumReadOnly, onC
     });
 
     const shown = chrome ? actionsShown(chrome) : true;
+    /** The media whose reaction bar is open; paging or hiding the controls closes it. */
+    const [reactionBarFor, setReactionBarFor] = useState<Id<"media"> | null>(null);
+    const [emojiSheetOpen, setEmojiSheetOpen] = useState(false);
+    const reactionBarOpen = shown && media !== undefined && reactionBarFor === media._id;
+    const mine = details?.reactions.mine ?? null;
     const kindLabel = media?.identifier.type === "video" ? "Video" : "Photo";
 
     const onReact = (emoji: string | null) => {
+        setReactionBarFor(null);
         if (!media) return;
         setReaction({ mediaId: media._id, emoji }).catch((error: unknown) =>
             Alert.alert("Couldn't react", errorMessage(error)),
         );
     };
 
-    const openSheet = (sheet: "comments" | "caption" | "move") => {
+    const openSheet = (sheet: "caption" | "move") => {
         if (!media) return;
         router.push({ pathname: `/album/[id]/${sheet}/[mediaId]`, params: { id: albumId, mediaId: media._id } });
     };
@@ -156,6 +176,15 @@ export function MediaViewerOverlay({ albumId, media, details, albumReadOnly, onC
                 </Animated.View>
             ) : null}
 
+            {reactionBarOpen ? (
+                <Pressable
+                    style={StyleSheet.absoluteFill}
+                    accessibilityLabel="Close reactions"
+                    onPress={() => setReactionBarFor(null)}
+                    testID="reaction-bar-backdrop"
+                />
+            ) : null}
+
             {shown && media ? (
                 <Animated.View
                     entering={FadeIn.duration(FADE_MS)}
@@ -191,23 +220,43 @@ export function MediaViewerOverlay({ albumId, media, details, albumReadOnly, onC
                     </View>
                     {details ? (
                         <View style={styles.buttons}>
-                            <ReactionButton
-                                mine={details.reactions.mine}
-                                counts={details.reactions.counts}
-                                total={details.reactions.total}
-                                onReact={onReact}
-                            />
                             <ViewerButton
                                 icon="comment"
                                 accessibilityLabel={`Comments, ${details.commentCount}`}
                                 badge={details.commentCount}
-                                onPress={() => openSheet("comments")}
+                                onPress={onOpenComments}
                                 testID="viewer-comments"
                             />
+                            <HeartButton
+                                mine={mine}
+                                total={details.reactions.total}
+                                onPress={() => onReact(mine === null ? LIKE_EMOJI : null)}
+                                onLongPress={() => setReactionBarFor(media._id)}
+                            />
+                            {reactionBarOpen ? (
+                                <ReactionBar
+                                    mine={mine}
+                                    onPick={onReact}
+                                    onMore={() => {
+                                        setReactionBarFor(null);
+                                        setEmojiSheetOpen(true);
+                                    }}
+                                />
+                            ) : null}
                         </View>
                     ) : null}
                 </Animated.View>
             ) : null}
+
+            <EmojiSheet
+                open={emojiSheetOpen}
+                selected={mine}
+                onPick={(emoji) => {
+                    setEmojiSheetOpen(false);
+                    onReact(emoji === mine ? null : emoji);
+                }}
+                onClose={() => setEmojiSheetOpen(false)}
+            />
         </View>
     );
 }
