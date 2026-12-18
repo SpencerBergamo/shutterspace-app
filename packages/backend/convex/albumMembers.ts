@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { albumAllowsEdits } from "./lib/albumLifecycle";
 import { deriveEffectiveRole, getMembershipRole, requireMembership, requireProfile } from "./lib/auth";
+import { notify } from "./lib/notifications";
 
 
 // ADR-0001 helpers now live in lib/auth.ts; re-exported for existing importers.
@@ -76,7 +77,7 @@ export const addMembers = mutation({
                 .first();
             if (existing) return existing._id;
 
-            return await ctx.db.insert('albumMembers', {
+            const membershipId = await ctx.db.insert('albumMembers', {
                 albumId,
                 profileId: memberId,
                 role: 'member',
@@ -84,6 +85,8 @@ export const addMembers = mutation({
                 joinedAt: now,
                 updatedAt: now,
             });
+            await notify(ctx, { recipientId: memberId, kind: 'added_to_album', albumId, actorId: profile._id });
+            return membershipId;
         }));
     }
 })

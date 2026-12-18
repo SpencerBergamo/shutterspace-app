@@ -27,14 +27,15 @@ function AlbumMediaViewerScreen() {
 }
 
 function AlbumMediaViewer() {
-    const { mediaId } = useLocalSearchParams<{ mediaId: string }>();
+    // `comments=1` (from an inbox comment or reply) opens with the comments sheet up.
+    const { mediaId, comments } = useLocalSearchParams<{ mediaId: string; comments?: string }>();
     const currentMediaId = mediaId as Id<"media">;
     const { albumId, album, media, loadMore, prefetchDelivery } = useAlbumGallery();
     const { deleteMedia } = useMediaUpload();
     const setVideoPlaying = useViewerChrome()?.setVideoPlaying;
     /** Bumped when the pager must remount on a different item (after a delete or move). */
     const [viewerKey, setViewerKey] = useState(0);
-    const [commentsOpen, setCommentsOpen] = useState(false);
+    const [commentsOpen, setCommentsOpen] = useState(comments === "1");
 
     const listIndex = useMemo(
         () => media.findIndex((item) => item._id === currentMediaId),

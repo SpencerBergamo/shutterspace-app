@@ -49,6 +49,7 @@ export default function HomeLayout() {
                         shutterspace
                     </Stack.Title>
                 </Stack.Screen>
+                <Stack.Screen name="inbox" options={{ title: "Inbox" }} />
                 <Stack.Screen
                     name="add"
                     options={{

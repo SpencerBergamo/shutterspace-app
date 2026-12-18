@@ -4,6 +4,7 @@ import { Doc, Id } from "../_generated/dataModel";
 import { MutationCtx, QueryCtx } from "../_generated/server";
 import { albumIsLive } from "./albumLifecycle";
 import { deriveEffectiveRole, getCurrentProfile } from "./auth";
+import { clearMediaNotifications } from "./notifications";
 
 type Ctx = QueryCtx | MutationCtx;
 
@@ -191,8 +192,10 @@ export function summarizeReactions(
     return { counts, total: reactions.length, mine };
 }
 
-/** Delete every comment, reaction and report on one media item (before deleting the media). */
+/** Delete every comment, reaction, report and notification on one media item (before deleting the media). */
 export async function deleteMediaSocialRows(ctx: MutationCtx, mediaId: Id<"media">): Promise<void> {
+    await clearMediaNotifications(ctx, mediaId);
+
     const comments = await ctx.db.query("comments")
         .withIndex("by_mediaId", q => q.eq("mediaId", mediaId))
         .collect();

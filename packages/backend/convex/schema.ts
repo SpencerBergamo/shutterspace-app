@@ -271,4 +271,45 @@ export default defineSchema({
         .index("by_albumId", ["albumId"])
         .index("by_mediaId_reportedBy", ["mediaId", "reportedBy"])
         .index("by_reportedBy", ["reportedBy"]),
+
+    // In-app inbox (types/Notification.ts). One row per recipient; grouped kinds
+    // (reactions, photos added, joins) fold into the recipient's latest unread row
+    // with the same `groupKey` instead of adding another (lib/notifications.ts).
+    notifications: defineTable({
+        recipientId: v.id("profiles"),
+        kind: v.union(
+            v.literal("comment"),
+            v.literal("reply"),
+            v.literal("reaction"),
+            v.literal("media_added"),
+            v.literal("member_joined"),
+            v.literal("added_to_album"),
+            v.literal("album_trashed"),
+            v.literal("album_restored"),
+            v.literal("album_archived"),
+        ),
+        albumId: v.id("albums"),
+        mediaId: v.optional(v.id("media")),
+        commentId: v.optional(v.id("comments")),
+        groupKey: v.optional(v.string()),
+        // Distinct actors, most recent first (capped); empty for system events.
+        actorIds: v.array(v.id("profiles")),
+        // Grouped events folded into this row (photos added, reactions, joins).
+        itemCount: v.number(),
+        // Comment text or reaction emoji.
+        preview: v.optional(v.string()),
+        updatedAt: v.number(),
+    }).index("by_recipient_updatedAt", ["recipientId", "updatedAt"])
+        .index("by_recipient_groupKey", ["recipientId", "groupKey"])
+        .index("by_albumId", ["albumId"])
+        .index("by_mediaId", ["mediaId"])
+        .index("by_commentId", ["commentId"]),
+
+    // When each profile last opened the inbox: notifications updated after it are
+    // unread. Kept off `profiles` so marking the inbox seen doesn't re-run every
+    // query that reads the profile.
+    inboxState: defineTable({
+        profileId: v.id("profiles"),
+        seenAt: v.number(),
+    }).index("by_profileId", ["profileId"]),
 });

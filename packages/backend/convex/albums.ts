@@ -31,6 +31,7 @@ import {
     shouldApplyPublicCover,
 } from "./lib/publicCover";
 import { syncPublicCover } from "./lib/publicCoverSync";
+import { notify, notifyRoster } from "./lib/notifications";
 
 const dateRangeArgs = v.object({
     start: v.number(),
@@ -196,16 +197,18 @@ export const createNewAlbum = mutation({
         // albums.hostId. Only non-host members get rows.
         if (members && members.length > 0) {
             const now = Date.now();
-            await Promise.all(members
-                .filter((m) => m !== profile._id)
-                .map((m) => ctx.db.insert('albumMembers', {
+            const added = [...new Set(members)].filter((m) => m !== profile._id);
+            for (const m of added) {
+                await ctx.db.insert('albumMembers', {
                     albumId,
                     profileId: m,
                     role: 'member',
                     status: 'active',
                     joinedAt: now,
                     updatedAt: now,
-                })));
+                });
+                await notify(ctx, { recipientId: m, kind: 'added_to_album', albumId, actorId: profile._id });
+            }
         }
 
         return albumId;
@@ -291,6 +294,13 @@ export const joinViaInviteCode = mutation({
             status: 'active',
             joinedAt: now,
             updatedAt: now,
+        });
+        await notify(ctx, {
+            recipientId: album.hostId,
+            kind: 'member_joined',
+            albumId: album._id,
+            actorId: profileId,
+            groupKey: `member_joined:${album._id}`,
         });
     },
 });
@@ -545,6 +555,8 @@ export const archiveAlbumAtExpiry = internalMutation({
             scheduledArchiveId: undefined,
             updatedAt: Date.now(),
         });
+        // A system event: everyone hears, the Host included.
+        await notifyRoster(ctx, album, { kind: 'album_archived' });
     },
 });
 
@@ -602,6 +614,9 @@ export const purgeAlbumDocs = internalMutation({
             .withIndex('by_albumId', q => q.eq('albumId', albumId))
             .collect();
         for (const i of invites) await ctx.db.delete(i._id);
+
+        // Can be many rows (one per member per event), so in batches of its own.
+        await ctx.scheduler.runAfter(0, internal.notifications.purgeAlbumNotifications, { albumId });
 
         await ctx.db.delete(albumId);
     },

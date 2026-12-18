@@ -4,6 +4,7 @@ import { getCurrentProfile, getMembershipRole } from "./lib/auth";
 import { Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { albumAllowsEdits, albumIsLive } from "./lib/albumLifecycle";
+import { notify } from "./lib/notifications";
 
 export const getInviteCode = query({
     args: { albumId: v.id('albums') },
@@ -87,6 +88,16 @@ export const acceptInvite = mutation({
             joinedAt: now,
             updatedAt: now,
         });
+
+        if (autoAccept) {
+            await notify(ctx, {
+                recipientId: album.hostId,
+                kind: 'member_joined',
+                albumId: album._id,
+                actorId: profile._id,
+                groupKey: `member_joined:${album._id}`,
+            });
+        }
     }
 })
 
