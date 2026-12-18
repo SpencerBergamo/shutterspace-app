@@ -9,6 +9,7 @@
         "@aws-sdk/s3-request-presigner": "^3.943.0",
         "axios": "^1.11.0",
         "convex": "^1.25.2",
+        "firebase-admin": "^14.7.0",
         "uuid": "^13.0.0"
     },
     "devDependencies": {

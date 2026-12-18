@@ -184,7 +184,13 @@ export default function SettingsScreen() {
 
                     <FieldGroup.Section>
                         <SettingsRow colors={colors} title="Sign Out" icon="logout" onPress={handleLogout} destructive />
-                        <SettingsRow colors={colors} title="Delete Account" icon="delete" destructive comingSoon />
+                        <SettingsRow
+                            colors={colors}
+                            title="Delete Account"
+                            icon="delete"
+                            destructive
+                            onPress={() => router.push("/(home)/settings/delete-account")}
+                        />
                         <FieldGroup.SectionFooter>
                             <Text textStyle={{ fontSize: 12, color: colors.caption }}>
                                 {`Shutterspace ${Constants.expoConfig?.version ?? "—"}`}

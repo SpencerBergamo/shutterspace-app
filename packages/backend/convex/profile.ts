@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { Profile, PublicProfile } from "../types/Profile";
+import { isPendingAccountDeletion } from "./lib/accountDeletion";
 import { getCurrentProfile } from "./lib/auth";
 import { internalQuery, mutation, query } from "./_generated/server";
 import { DEFAULT_STORAGE_LIMIT_BYTES } from "./lib/storage";
@@ -142,7 +143,8 @@ export const getUserByShareCode = query({
             .withIndex('by_shareCode', q => q.eq('shareCode', code))
             .first();
 
-        if (!profile) return null;
+        // ADR-0006: an account awaiting deletion can't be found or befriended.
+        if (!profile || isPendingAccountDeletion(profile)) return null;
 
         return {
             _id: profile._id,
@@ -150,15 +152,6 @@ export const getUserByShareCode = query({
             avatarKey: profile.avatarKey,
             ssoAvatarUrl: profile.ssoAvatarUrl,
         };
-    }
-})
-
-export const deleteProfile = mutation({
-    args: {}, handler: async (ctx) => {
-        const profile = await getCurrentProfile(ctx);
-        if (!profile) throw new Error('Profile not found');
-
-        await ctx.db.delete(profile._id);
     }
 })
 

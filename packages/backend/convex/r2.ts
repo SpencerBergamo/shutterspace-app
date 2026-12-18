@@ -252,6 +252,17 @@ export const prepareAvatarUpload = action({
     }
 })
 
+/** ADR-0006: remove a deleted account's avatar from the public `avatar` bucket. */
+export const deleteAvatarObject = internalAction({
+    args: { avatarKey: v.string() },
+    handler: async (_ctx, { avatarKey }) => {
+        await s3.send(new DeleteObjectCommand({
+            Bucket: "avatar",
+            Key: avatarKey,
+        }));
+    },
+})
+
 /**
  * @deprecated Only used by the deprecated `albums.getAlbumCoverUrl` (older builds and
  * albums without a `publicCoverKey`). New clients load covers from the public bucket.

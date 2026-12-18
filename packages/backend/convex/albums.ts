@@ -89,6 +89,7 @@ const albumDocValidator = v.object({
     scheduledArchiveId: v.optional(v.id('_scheduled_functions')),
     deletionScheduledAt: v.optional(v.number()),
     scheduledDeletionId: v.optional(v.id('_scheduled_functions')),
+    trashedForAccountDeletion: v.optional(v.boolean()),
 });
 
 const albumPaginationResultValidator = v.object({
