@@ -6,7 +6,8 @@ import { rememberAlbum } from "@/src/lib/albumSnapshotCache";
 import { Album } from "@shutterspace/backend/types/Album";
 import { Link } from "expo-router";
 import { memo, useEffect } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { AlbumLink } from "./album-link";
 import { AlbumCoverImage, albumMetaText, albumStatusLabel } from "./album-list-card";
 
 interface AlbumRowProps {
@@ -26,13 +27,13 @@ function AlbumRow({ album, href, sortBy }: AlbumRowProps) {
     }, [album]);
 
     return (
-        <Link href={href} asChild>
-            <Pressable
-                testID="album-row"
-                accessibilityRole="button"
-                accessibilityLabel={`${album.title}${statusLabel ? `, ${statusLabel.toLowerCase()}` : ""}. ${albumMetaText(album, sortBy)}`}
-                style={styles.pressable}
-            >
+        <AlbumLink
+            album={album}
+            href={href}
+            testID="album-row"
+            accessibilityLabel={`${album.title}${statusLabel ? `, ${statusLabel.toLowerCase()}` : ""}. ${albumMetaText(album, sortBy)}`}
+            style={styles.pressable}
+        >
                 {/* Link's asChild drops function styles, so press feedback lives on an inner view. */}
                 {({ pressed }) => (
                     <View style={[styles.row, { backgroundColor: pressed ? colors.grey2 : colors.surface }]}>
@@ -76,8 +77,7 @@ function AlbumRow({ album, href, sortBy }: AlbumRowProps) {
                         <PlatformIcon name="chevronRight" size={14} color={colors.caption} />
                     </View>
                 )}
-            </Pressable>
-        </Link>
+        </AlbumLink>
     );
 }
 

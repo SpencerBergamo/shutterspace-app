@@ -1,6 +1,7 @@
 import type { MediaListStatus } from "@/src/hooks/media/use-infinite-media-list";
 import type { Media } from "@shutterspace/backend/types/Media";
-import { createContext } from "react";
+import type { Id } from "@shutterspace/backend/convex/_generated/dataModel";
+import { createContext, useCallback, useContext } from "react";
 
 /** How long an album's media subscription stays live after its screens unmount. */
 export const ALBUM_MEDIA_RETAIN_MS = 90_000;
@@ -194,3 +195,19 @@ export interface AlbumMediaPages {
  * provider, in which case `useInfiniteMediaList` subscribes directly.
  */
 export const AlbumMediaRegistryContext = createContext<AlbumMediaRegistry<AlbumMediaPages> | null>(null);
+
+/**
+ * Starts an album's media subscription ahead of navigation (e.g. on press-in), so its
+ * first page is usually in memory by the time the album screen mounts. The registry
+ * retains it like a recently closed album and evicts it if it's never opened.
+ */
+export function usePrewarmAlbumMedia(): (albumId: Id<"albums">) => void {
+    const registry = useContext(AlbumMediaRegistryContext);
+    return useCallback(
+        (albumId: Id<"albums">) => {
+            if (!registry || registry.getSnapshot(albumId) !== undefined) return;
+            registry.acquire(albumId)();
+        },
+        [registry],
+    );
+}

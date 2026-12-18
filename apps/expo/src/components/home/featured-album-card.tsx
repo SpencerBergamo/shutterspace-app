@@ -1,3 +1,4 @@
+import { AlbumLink } from "@/src/components/albums/album-link";
 import { AlbumCoverImage, AlbumStatusBadge } from "@/src/components/albums/album-list-card";
 import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
 import { isAlbumReadOnly } from "@/src/lib/albumSort";
@@ -32,17 +33,21 @@ export function FeaturedAlbumCard({ album }: FeaturedAlbumCardProps) {
 
     return (
         <View style={styles.wrapper}>
-            <Link href={href} asChild>
-                <Pressable
-                    testID="featured-album"
-                    accessibilityRole="button"
-                    accessibilityLabel={`Jump back in: ${album.title}, updated ${formatRelativeTime(album.updatedAt)}`}
-                    style={[styles.card, { height }]}
-                >
+            <AlbumLink
+                album={album}
+                href={href}
+                testID="featured-album"
+                accessibilityLabel={`Jump back in: ${album.title}, updated ${formatRelativeTime(album.updatedAt)}`}
+                style={[styles.card, { height }]}
+            >
                     {/* Link's asChild drops function styles, so press feedback lives on an inner view. */}
                     {({ pressed }) => (
                         <View style={[StyleSheet.absoluteFill, pressed && styles.pressedContent]}>
-                            <AlbumCoverImage album={album} iconSize={56} />
+                            <Link.AppleZoom>
+                                <View style={StyleSheet.absoluteFill}>
+                                    <AlbumCoverImage album={album} iconSize={56} />
+                                </View>
+                            </Link.AppleZoom>
                             <LinearGradient
                                 colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.15)", "rgba(0,0,0,0.75)"]}
                                 locations={[0, 0.45, 1]}
@@ -68,8 +73,7 @@ export function FeaturedAlbumCard({ album }: FeaturedAlbumCardProps) {
                             </View>
                         </View>
                     )}
-                </Pressable>
-            </Link>
+            </AlbumLink>
 
             {readOnly ? null : (
                 <Pressable
