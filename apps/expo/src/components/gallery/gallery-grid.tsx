@@ -4,7 +4,14 @@ import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { AlbumCover } from "@shutterspace/backend/types/Album";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useCallback } from "react";
-import { ActivityIndicator, View, type StyleProp, type ViewStyle } from "react-native";
+import {
+    ActivityIndicator,
+    View,
+    type NativeScrollEvent,
+    type NativeSyntheticEvent,
+    type StyleProp,
+    type ViewStyle,
+} from "react-native";
 import { GalleryGridHeader } from "./gallery-grid-header";
 import {
     getGalleryGridItemSpacing,
@@ -23,6 +30,7 @@ interface GalleryGridProps {
     onEndReached?: () => void;
     status: MediaListStatus;
     style?: StyleProp<ViewStyle>;
+    onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
 }
 
 export function GalleryGrid({
@@ -33,6 +41,7 @@ export function GalleryGrid({
     onEndReached,
     status,
     style,
+    onScroll,
 }: GalleryGridProps) {
     const headerHeight = useHeaderHeight();
     const keyExtractor = useCallback((item: MediaListItem) => item.key, []);
@@ -92,6 +101,8 @@ export function GalleryGrid({
                 renderItem={renderItem}
                 onEndReached={onEndReached}
                 onEndReachedThreshold={0.5}
+                onScroll={onScroll}
+                scrollEventThrottle={16}
                 ListEmptyComponent={EmptyComponent}
                 ListHeaderComponent={HeaderComponent}
                 ListFooterComponent={FooterComponent}

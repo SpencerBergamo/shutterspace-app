@@ -11,8 +11,18 @@ import { useAppTheme } from "@/src/context/AppThemeContext";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { useQuery } from "convex/react";
 import { Stack } from "expo-router";
-import { useEffect, useState } from "react";
-import { ActivityIndicator, ScrollView, Text, View } from "react-native";
+import { useHeaderHeight } from "expo-router/react-navigation";
+import { StatusBar } from "expo-status-bar";
+import { useCallback, useEffect, useState } from "react";
+import {
+    ActivityIndicator,
+    ScrollView,
+    Text,
+    useWindowDimensions,
+    View,
+    type NativeScrollEvent,
+    type NativeSyntheticEvent,
+} from "react-native";
 
 export { AlbumErrorBoundary as ErrorBoundary };
 
@@ -28,6 +38,16 @@ function AlbumDetailScreen() {
     const actions = useAlbumActions(album, role);
     const [aboutOpen, setAboutOpen] = useState(false);
     const [uploadOpen, setUploadOpen] = useState(false);
+
+    // The cover is a full-width square at the top of the grid, under the transparent header.
+    // While the header sits over it, header content goes white on the cover's dark scrim.
+    const { width: coverHeight } = useWindowDimensions();
+    const headerHeight = useHeaderHeight();
+    const [headerOverCover, setHeaderOverCover] = useState(true);
+    const onGridScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const over = e.nativeEvent.contentOffset.y + headerHeight < coverHeight;
+        setHeaderOverCover(prev => (prev === over ? prev : over));
+    }, [headerHeight, coverHeight]);
     const pickWithSystemPicker = useSystemPickerUpload(albumId, album?.title);
     const [queuedAction, setQueuedAction] = useState<(() => void) | null>(null);
 
@@ -116,6 +136,10 @@ function AlbumDetailScreen() {
         );
     }
 
+    const hasCover = Boolean(album.cover || album.publicCoverKey);
+    const lightHeader = hasCover && headerOverCover;
+    const headerTextColor = lightHeader ? "#ffffff" : colors.text;
+
     return (
         <>
             <Stack.Screen
@@ -123,8 +147,13 @@ function AlbumDetailScreen() {
                     title: album.title,
                     headerTransparent: true,
                     headerShadowVisible: false,
+                    headerTitleStyle: { color: headerTextColor },
+                    headerLargeTitleStyle: { color: headerTextColor },
+                    // iOS 26 glass buttons adapt to what's behind them; Android's plain icons need the tint.
+                    ...(process.env.EXPO_OS === "android" ? { headerTintColor: headerTextColor } : {}),
                 }}
             />
+            <StatusBar style={lightHeader ? "light" : "auto"} animated />
 
             <Stack.Toolbar placement="right">
 
@@ -166,6 +195,7 @@ function AlbumDetailScreen() {
                 items={items}
                 status={status}
                 onEndReached={loadMore}
+                onScroll={onGridScroll}
                 style={{}}
             />
 
