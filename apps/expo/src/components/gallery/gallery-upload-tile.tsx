@@ -6,6 +6,7 @@ import type { PendingUpload } from "@/src/store/useMediaStore";
 import { Image } from "expo-image";
 import { getThumbnailAsync } from "expo-video-thumbnails";
 import { memo, useEffect, useState } from "react";
+import { GalleryVideoBadge } from "./gallery-video-badge";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from "react-native";
 
 interface GalleryUploadTileProps {
@@ -79,6 +80,8 @@ function GalleryUploadTileComponent({ upload }: GalleryUploadTileProps) {
           )}
         </View>
       )}
+
+      {upload.type === "video" ? <GalleryVideoBadge durationMs={upload.duration} /> : null}
     </Pressable>
   );
 }

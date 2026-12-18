@@ -1,4 +1,8 @@
 import {
+  UserPlus,
+  Undo2,
+  Info,
+  MapPin,
   Flag,
   FolderInput,
   MessageSquareText,
@@ -128,7 +132,11 @@ export type PlatformIconName =
   | "appearance"
   | "permissions"
   | "storage"
-  | "plan";
+  | "plan"
+  | "info"
+  | "location"
+  | "personAdd"
+  | "restore";
 
 
 export interface PlatformIconProps {
@@ -202,6 +210,10 @@ export const iosIconMap: Record<PlatformIconName, SFSymbol> = {
   permissions: "hand.raised",
   storage: "internaldrive",
   plan: "crown",
+  info: "info.circle",
+  location: "mappin.and.ellipse",
+  personAdd: "person.badge.plus",
+  restore: "arrow.uturn.backward",
 };
 
 export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
@@ -269,4 +281,8 @@ export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
   permissions: Hand,
   storage: HardDrive,
   plan: Crown,
+  info: Info,
+  location: MapPin,
+  personAdd: UserPlus,
+  restore: Undo2,
 };
