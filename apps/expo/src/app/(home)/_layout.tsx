@@ -123,6 +123,19 @@ export default function HomeLayout() {
                         }}
                     />
                 ))}
+                {/* From the album's info sheet → Manage Members. */}
+                <Stack.Screen
+                    name="album/[id]/members"
+                    options={{
+                        headerTitle: "Members",
+                        presentation: "formSheet",
+                        headerTransparent: false,
+                        headerLargeTitleEnabled: false,
+                        headerStyle: { backgroundColor: colors.background },
+                        headerTintColor: colors.text,
+                        contentStyle: { backgroundColor: colors.background },
+                    }}
+                />
                 <Stack.Screen
                     name="album/[id]/settings"
                     options={{

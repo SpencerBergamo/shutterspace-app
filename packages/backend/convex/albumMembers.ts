@@ -1,10 +1,11 @@
 import { ConvexError, v } from "convex/values";
-import { MemberRole, Membership } from "../types/Album";
+import { MemberRole, Membership, RosterEntry } from "../types/Album";
 import { internal } from "./_generated/api";
-import { internalMutation, mutation, query } from "./_generated/server";
+import { Id } from "./_generated/dataModel";
+import { internalMutation, mutation, MutationCtx, query, QueryCtx } from "./_generated/server";
 import { albumAllowsEdits } from "./lib/albumLifecycle";
 import { deriveEffectiveRole, getMembershipRole, requireMembership, requireProfile } from "./lib/auth";
-import { notify } from "./lib/notifications";
+import { isActiveMembership, notify } from "./lib/notifications";
 
 
 // ADR-0001 helpers now live in lib/auth.ts; re-exported for existing importers.
@@ -216,5 +217,149 @@ export const removeMember = mutation({
         }
 
         await ctx.db.delete(membership._id);
+    }
+})
+
+// --------------------
+// Manage Members
+// --------------------
+
+const rosterEntryValidator = v.object({
+    profileId: v.id('profiles'),
+    role: v.union(v.literal('host'), v.literal('moderator'), v.literal('member')),
+    status: v.union(v.literal('pending'), v.literal('active')),
+    joinedAt: v.optional(v.number()),
+    nickname: v.optional(v.string()),
+    avatarKey: v.optional(v.string()),
+    ssoAvatarUrl: v.optional(v.string()),
+});
+
+/**
+ * The album's people for Manage Members: the Host (derived from `hostId`,
+ * ADR-0001), then active members and, for the Host and Moderators, pending
+ * requests. Members see only the roster.
+ */
+export const getRoster = query({
+    args: { albumId: v.id('albums') },
+    returns: v.array(rosterEntryValidator),
+    handler: async (ctx, { albumId }): Promise<RosterEntry[]> => {
+        const { role } = await requireMembership(ctx, albumId);
+        const album = await ctx.db.get(albumId);
+        if (!album) throw new ConvexError("Album not found");
+        const canSeeRequests = role === 'host' || role === 'moderator';
+
+        const rows = await ctx.db.query('albumMembers')
+            .withIndex('by_albumId', q => q.eq('albumId', albumId))
+            .collect();
+
+        const entries: RosterEntry[] = [await rosterEntry(ctx, album.hostId, 'host', 'active')];
+        for (const row of rows) {
+            // Legacy role:'host' rows duplicate the Host above.
+            if ((row.role as string) === 'host' || row.profileId === album.hostId) continue;
+            const active = isActiveMembership(row);
+            if (!active && !canSeeRequests) continue;
+            entries.push(await rosterEntry(
+                ctx,
+                row.profileId,
+                row.role === 'moderator' ? 'moderator' : 'member',
+                active ? 'active' : 'pending',
+                row.joinedAt,
+            ));
+        }
+        return entries;
+    }
+})
+
+async function rosterEntry(
+    ctx: QueryCtx,
+    profileId: Id<'profiles'>,
+    role: RosterEntry['role'],
+    status: RosterEntry['status'],
+    joinedAt?: number,
+): Promise<RosterEntry> {
+    const profile = await ctx.db.get(profileId);
+    return {
+        profileId,
+        role,
+        status,
+        joinedAt,
+        nickname: profile?.nickname,
+        avatarKey: profile?.avatarKey,
+        ssoAvatarUrl: profile?.ssoAvatarUrl,
+    };
+}
+
+/** The target's membership row, or a ConvexError when they aren't in the album. */
+async function requireTargetMembership(ctx: MutationCtx, albumId: Id<'albums'>, profileId: Id<'profiles'>) {
+    const membership = await ctx.db.query('albumMembers')
+        .withIndex('by_album_profileId', q => q.eq('albumId', albumId).eq('profileId', profileId))
+        .first();
+    if (!membership || (membership.role as string) === 'host') throw new ConvexError("They aren't in this album");
+    return membership;
+}
+
+/**
+ * Promote a Member to Moderator or demote a Moderator to Member. Host-only
+ * (CONTEXT.md permission model), on active members of an active album.
+ */
+export const setMemberRole = mutation({
+    args: {
+        albumId: v.id('albums'),
+        profileId: v.id('profiles'),
+        role: v.union(v.literal('member'), v.literal('moderator')),
+    },
+    returns: v.null(),
+    handler: async (ctx, { albumId, profileId, role }) => {
+        const { role: callerRole } = await requireMembership(ctx, albumId);
+        if (callerRole !== 'host') throw new ConvexError("Only the host can change roles");
+
+        const album = await ctx.db.get(albumId);
+        if (!album) throw new ConvexError("Album not found");
+        if (!albumAllowsEdits(album)) throw new ConvexError("Album is read-only");
+        if (profileId === album.hostId) throw new ConvexError("The host's role can't be changed");
+
+        const membership = await requireTargetMembership(ctx, albumId, profileId);
+        if (!isActiveMembership(membership)) throw new ConvexError("Approve their request first");
+        if (membership.role === role) return null;
+
+        await ctx.db.patch(membership._id, { role, updatedAt: Date.now() });
+        return null;
+    }
+})
+
+/**
+ * Approve a pending join request (ADR-0003 `autoAccept: false`). Host and
+ * Moderators, while the album is active. To decline, use `removeMember`.
+ */
+export const approveMember = mutation({
+    args: { albumId: v.id('albums'), profileId: v.id('profiles') },
+    returns: v.null(),
+    handler: async (ctx, { albumId, profileId }) => {
+        const { profile, role } = await requireMembership(ctx, albumId);
+        if (role !== 'host' && role !== 'moderator') throw new ConvexError("You don't have permission to approve requests");
+
+        const album = await ctx.db.get(albumId);
+        if (!album) throw new ConvexError("Album not found");
+        if (!albumAllowsEdits(album)) throw new ConvexError("Album is no longer accepting new members");
+
+        const membership = await requireTargetMembership(ctx, albumId, profileId);
+        if (isActiveMembership(membership)) return null;
+
+        // Legacy role:'pending' rows become plain members.
+        await ctx.db.patch(membership._id, {
+            role: membership.role === 'moderator' ? 'moderator' : 'member',
+            status: 'active',
+            updatedAt: Date.now(),
+        });
+
+        await notify(ctx, { recipientId: profileId, kind: 'added_to_album', albumId, actorId: profile._id });
+        await notify(ctx, {
+            recipientId: album.hostId,
+            kind: 'member_joined',
+            albumId,
+            actorId: profileId,
+            groupKey: `member_joined:${albumId}`,
+        });
+        return null;
     }
 })

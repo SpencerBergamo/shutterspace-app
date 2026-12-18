@@ -24,6 +24,8 @@ function leaveScreen() {
  * The album's actions (shown in the info sheet) and who gets them:
  * - Invite: Host and Moderators, and Members when the album has `openInvites` (ADR-0003).
  * - Edit: Host and Moderators (CONTEXT.md permission model).
+ * - Manage Members: Host and Moderators, in any album state (removal still works
+ *   once it's read-only; the screen hides approving and role changes then).
  * - Lifecycle (ADR-0005), each behind a confirmation: the Host deletes (30-day
  *   notice to members) or restores; everyone else can delete their own data or
  *   leave, keeping or removing it.
@@ -45,11 +47,17 @@ export function useAlbumActions(album: Album | null | undefined, role: MemberRol
     const canEdit = !readOnly && (isHost || isModerator);
     // Everyone in the album may upload while it's active (CONTEXT.md permission model).
     const canUpload = !readOnly && (isHost || isMember);
+    const canManageMembers = isHost || isModerator;
     const canInvite = !readOnly && (isHost || isModerator || (role === "member" && !!album?.openInvites));
 
     const showEdit = () => {
         if (!album) return;
         router.push(`/(home)/album/${album._id}/settings`);
+    };
+
+    const showMembers = () => {
+        if (!album) return;
+        router.push(`/(home)/album/${album._id}/members`);
     };
 
     const invite = async () => {
@@ -148,7 +156,9 @@ export function useAlbumActions(album: Album | null | undefined, role: MemberRol
         canEdit,
         canInvite,
         canUpload,
+        canManageMembers,
         showEdit,
+        showMembers,
         invite,
         confirmDeleteAlbum,
         restore,
