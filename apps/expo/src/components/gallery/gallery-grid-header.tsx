@@ -3,7 +3,9 @@ import useAlbumCover from "@/src/hooks/media/use-album-cover";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { AlbumCover } from "@shutterspace/backend/types/Album";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { Link } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 
 export interface GalleryGridHeaderProps {
@@ -15,6 +17,7 @@ export interface GalleryGridHeaderProps {
 export function GalleryGridHeader({ albumId, cover, publicCoverKey }: GalleryGridHeaderProps) {
    const { colors } = useAppTheme();
    const { requesting, coverUrl, cacheKey } = useAlbumCover(albumId, { cover, publicCoverKey });
+   const headerHeight = useHeaderHeight();
 
    return (
       <View testID="gallery-grid-header" style={[styles.cover, { backgroundColor: colors.placeholder }]}>
@@ -37,6 +40,16 @@ export function GalleryGridHeader({ albumId, cover, publicCoverKey }: GalleryGri
                />
             )}
          </Link.AppleZoomTarget>
+         {/* Scrim under the transparent header so its white title stays legible on any photo. */}
+         {coverUrl && cacheKey ? (
+            <LinearGradient
+               testID="gallery-grid-header-scrim"
+               colors={["rgba(0,0,0,0.55)", "rgba(0,0,0,0.25)", "rgba(0,0,0,0)"]}
+               locations={[0, 0.55, 1]}
+               style={[styles.scrim, { height: headerHeight + 48 }]}
+               pointerEvents="none"
+            />
+         ) : null}
       </View>
    );
 }
@@ -49,6 +62,12 @@ const styles = StyleSheet.create({
       justifyContent: "center",
       alignItems: "center",
       overflow: "hidden",
+   },
+   scrim: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
    },
    placeholderIcon: {
       width: 48,

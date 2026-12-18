@@ -175,6 +175,7 @@ export function HomeBottomToolbar({ onCreate, onJoin, onCamera }: HomeBottomTool
             <Stack.Toolbar.Menu
                 icon={toolbarIcon("add")}
                 accessibilityLabel="Create or join an album"
+                tintColor={colors.primary}
                 variant="prominent"
             >
                 <Stack.Toolbar.MenuAction
