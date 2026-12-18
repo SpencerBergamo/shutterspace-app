@@ -219,7 +219,9 @@ export default defineSchema({
         // Idempotency key for client upload retries (see media.createMedia).
         .index("by_assetId", ["assetId"])
         // Gallery pagination over non-deleted rows (`_creationTime` is implicit).
-        .index("by_album_deleted", ["albumId", "isDeleted"]),
+        .index("by_album_deleted", ["albumId", "isDeleted"])
+        // One member's uploads in one album ("Delete My Data", leave & delete).
+        .index("by_album_createdBy", ["albumId", "createdBy"]),
 
     // ADR-0004: per-profile storage counter, kept off `profiles` so uploads
     // don't re-run every query that reads the uploader's profile. Only

@@ -15,7 +15,8 @@ const GAP = 10;
 interface CommentRowProps {
     comment: MediaComment;
     isReply: boolean;
-    onReply: (comment: MediaComment) => void;
+    /** Omitted when replies are closed (album awaiting deletion). */
+    onReply?: (comment: MediaComment) => void;
     onCopy: (comment: MediaComment) => void;
     onDelete: (comment: MediaComment) => void;
 }
@@ -26,7 +27,7 @@ export const CommentRow = memo(function CommentRow({ comment, isReply, onReply, 
     const name = comment.author?.nickname ?? "Deleted user";
 
     const actions: MenuAction[] = [
-        { id: "reply", title: "Reply", image: toolbarIcon("reply") },
+        { id: "reply", title: "Reply", image: toolbarIcon("reply"), attributes: { hidden: !onReply } },
         { id: "copy", title: "Copy Text", image: toolbarIcon("copy") },
         {
             id: "delete",
@@ -41,7 +42,7 @@ export const CommentRow = memo(function CommentRow({ comment, isReply, onReply, 
             shouldOpenOnLongPress
             actions={actions}
             onPressAction={({ nativeEvent }) => {
-                if (nativeEvent.event === "reply") onReply(comment);
+                if (nativeEvent.event === "reply") onReply?.(comment);
                 else if (nativeEvent.event === "copy") onCopy(comment);
                 else if (nativeEvent.event === "delete") onDelete(comment);
             }}
@@ -70,15 +71,17 @@ export const CommentRow = memo(function CommentRow({ comment, isReply, onReply, 
                         {formatRelativeTime(comment.createdAt)}
                     </Text>
                     <Text style={[styles.text, { color: colors.text }]}>{comment.text}</Text>
-                    <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Reply to ${name}`}
-                        hitSlop={8}
-                        onPress={() => onReply(comment)}
-                        style={({ pressed }) => [styles.replyButton, pressed && { opacity: 0.5 }]}
-                    >
-                        <Text style={[styles.replyText, { color: colors.caption }]}>Reply</Text>
-                    </Pressable>
+                    {onReply ? (
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Reply to ${name}`}
+                            hitSlop={8}
+                            onPress={() => onReply(comment)}
+                            style={({ pressed }) => [styles.replyButton, pressed && { opacity: 0.5 }]}
+                        >
+                            <Text style={[styles.replyText, { color: colors.caption }]}>Reply</Text>
+                        </Pressable>
+                    ) : null}
                 </View>
             </View>
         </MenuView>

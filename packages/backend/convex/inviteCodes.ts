@@ -3,7 +3,7 @@ import { Invitation } from "../types/Invites";
 import { getCurrentProfile, getMembershipRole } from "./lib/auth";
 import { Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
-import { albumAllowsEdits, albumIsVisible } from "./lib/albumLifecycle";
+import { albumAllowsEdits, albumIsLive } from "./lib/albumLifecycle";
 
 export const getInviteCode = query({
     args: { albumId: v.id('albums') },
@@ -28,7 +28,7 @@ export const openInvite = query({
         if (!invite) return null;
 
         const album = await ctx.db.get(invite.albumId);
-        if (!album || !albumIsVisible(album)) throw new Error('Album not found or deleted');
+        if (!album || !albumIsLive(album)) throw new Error('Album not found or deleted');
 
         const sender = await ctx.db.get(invite.createdBy);
         if (!sender) throw new Error('Sender\'s profile not found');
@@ -62,7 +62,7 @@ export const acceptInvite = mutation({
         if (!profile) throw new Error('Profile not found');
 
         const album = await ctx.db.get(invite.albumId);
-        if (!album || !albumIsVisible(album)) throw new Error('Album not found');
+        if (!album || !albumIsLive(album)) throw new Error('Album not found');
         if (!albumAllowsEdits(album)) throw new Error('Album is no longer accepting new members');
 
         // ADR-0001: the Host is never a member row.

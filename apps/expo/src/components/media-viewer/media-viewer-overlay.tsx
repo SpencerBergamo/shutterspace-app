@@ -230,6 +230,7 @@ export function MediaViewerOverlay({
                             <HeartButton
                                 mine={mine}
                                 total={details.reactions.total}
+                                disabled={!details.permissions.interact}
                                 onPress={() => onReact(mine === null ? LIKE_EMOJI : null)}
                                 onLongPress={() => setReactionBarFor(media._id)}
                             />

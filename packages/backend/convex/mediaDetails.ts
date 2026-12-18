@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { MAX_CAPTION_LENGTH } from "../types/Media";
 import { mutation, query } from "./_generated/server";
-import { albumAllowsEdits } from "./lib/albumLifecycle";
+import { albumAllowsEdits, albumIsLive } from "./lib/albumLifecycle";
 import { parseExifToEpoch } from "./lib/dates";
 import {
     canDeleteMedia,
@@ -16,7 +16,8 @@ import {
 /**
  * Everything the media viewer's overlay shows for one item: uploader, caption or
  * date, reaction and comment counts, and which actions the caller may take.
- * Null when the caller can't see the media (not a member, album trashed, media gone).
+ * Null when the caller can't see the media (not a member, media gone). In a trashed
+ * album it stays readable but `interact` is false: no new comments or reactions (ADR-0005).
  */
 export const getMediaDetails = query({
     args: { mediaId: v.id("media") },
@@ -24,6 +25,7 @@ export const getMediaDetails = query({
         const access = await getMediaSocialAccess(ctx, mediaId);
         if (!access) return null;
         const { media, profile } = access;
+        const interact = albumIsLive(access.album);
 
         const [uploader, reactions, comments, report] = await Promise.all([
             ctx.db.get(media.createdBy),
@@ -54,7 +56,9 @@ export const getMediaDetails = query({
                 delete: canDeleteMedia(access),
                 editCaption: canEditCaption(access),
                 move: canMoveMedia(access),
-                report: canReportMedia(access),
+                report: interact && canReportMedia(access),
+                /** Comment and react; false while the album awaits deletion. */
+                interact,
             },
         };
     },

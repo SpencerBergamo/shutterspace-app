@@ -1,6 +1,7 @@
 import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import useAlbumCover from "@/src/hooks/media/use-album-cover";
+import { deletionCountdownLabel, isAlbumPendingDeletion } from "@/src/lib/albumDeletion";
 import { isAlbumReadOnly, type AlbumSortOption } from "@/src/lib/albumSort";
 import { rememberAlbum } from "@/src/lib/albumSnapshotCache";
 import { formatAlbumDate, formatRelativeTime } from "@/src/utils/formatters";
@@ -59,18 +60,29 @@ export function AlbumCoverImage({ album, iconSize = 40 }: { album: Album; iconSi
     );
 }
 
-export function ArchivedBadge() {
+/** Why a read-only album is read-only: "Archived", or its deletion countdown (ADR-0005). */
+export function albumStatusLabel(album: Album): string | null {
+    if (isAlbumPendingDeletion(album)) return deletionCountdownLabel(album);
+    return isAlbumReadOnly(album) ? "Archived" : null;
+}
+
+/** Over a cover: "Archived", or "Deletes in N days" for an album awaiting deletion. */
+export function AlbumStatusBadge({ album }: { album: Album }) {
+    const pendingDeletion = isAlbumPendingDeletion(album);
+    const label = albumStatusLabel(album);
+    if (!label) return null;
+
     return (
-        <View style={styles.badge}>
-            <PlatformIcon name="archive" size={11} color="#FFFFFF" />
-            <Text style={styles.badgeText}>Archived</Text>
+        <View style={[styles.badge, pendingDeletion && styles.badgeDeleting]}>
+            <PlatformIcon name={pendingDeletion ? "delete" : "archive"} size={11} color="#FFFFFF" />
+            <Text style={styles.badgeText}>{label}</Text>
         </View>
     );
 }
 
 function AlbumListCard({ album, href, sortBy, large = false }: AlbumListCardProps) {
     const { colors } = useAppTheme();
-    const readOnly = isAlbumReadOnly(album);
+    const statusLabel = albumStatusLabel(album);
 
     useEffect(() => {
         rememberAlbum(album);
@@ -80,7 +92,7 @@ function AlbumListCard({ album, href, sortBy, large = false }: AlbumListCardProp
         <Link href={href} asChild>
             <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${album.title}${readOnly ? ", archived" : ""}. ${albumMetaText(album, sortBy)}`}
+                accessibilityLabel={`${album.title}${statusLabel ? `, ${statusLabel.toLowerCase()}` : ""}. ${albumMetaText(album, sortBy)}`}
                 style={styles.card}
             >
                 {/* Link's asChild drops function styles, so press feedback lives on an inner view. */}
@@ -102,9 +114,9 @@ function AlbumListCard({ album, href, sortBy, large = false }: AlbumListCardProp
                                     <AlbumCoverImage album={album} />
                                 </View>
                             </Link.AppleZoom>
-                            {readOnly ? (
+                            {statusLabel ? (
                                 <View style={styles.badgeSlot}>
-                                    <ArchivedBadge />
+                                    <AlbumStatusBadge album={album} />
                                 </View>
                             ) : null}
                         </View>
@@ -179,6 +191,9 @@ const styles = StyleSheet.create({
         paddingVertical: 4,
         borderRadius: 999,
         backgroundColor: "rgba(0,0,0,0.55)",
+    },
+    badgeDeleting: {
+        backgroundColor: "rgba(200,40,40,0.85)",
     },
     badgeText: {
         color: "#FFFFFF",

@@ -1,12 +1,13 @@
 import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
 import { useAppTheme } from "@/src/context/AppThemeContext";
-import { isAlbumReadOnly, type AlbumSortOption } from "@/src/lib/albumSort";
+import { isAlbumPendingDeletion } from "@/src/lib/albumDeletion";
+import { type AlbumSortOption } from "@/src/lib/albumSort";
 import { rememberAlbum } from "@/src/lib/albumSnapshotCache";
 import { Album } from "@shutterspace/backend/types/Album";
 import { Link } from "expo-router";
 import { memo, useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { AlbumCoverImage, albumMetaText } from "./album-list-card";
+import { AlbumCoverImage, albumMetaText, albumStatusLabel } from "./album-list-card";
 
 interface AlbumRowProps {
     album: Album;
@@ -17,7 +18,8 @@ interface AlbumRowProps {
 /** Compact list layout: thumbnail, title, description and activity. Scans faster than the grid when there are many albums. */
 function AlbumRow({ album, href, sortBy }: AlbumRowProps) {
     const { colors } = useAppTheme();
-    const readOnly = isAlbumReadOnly(album);
+    const statusLabel = albumStatusLabel(album);
+    const pendingDeletion = isAlbumPendingDeletion(album);
 
     useEffect(() => {
         rememberAlbum(album);
@@ -28,7 +30,7 @@ function AlbumRow({ album, href, sortBy }: AlbumRowProps) {
             <Pressable
                 testID="album-row"
                 accessibilityRole="button"
-                accessibilityLabel={`${album.title}${readOnly ? ", archived" : ""}. ${albumMetaText(album, sortBy)}`}
+                accessibilityLabel={`${album.title}${statusLabel ? `, ${statusLabel.toLowerCase()}` : ""}. ${albumMetaText(album, sortBy)}`}
                 style={styles.pressable}
             >
                 {/* Link's asChild drops function styles, so press feedback lives on an inner view. */}
@@ -52,10 +54,16 @@ function AlbumRow({ album, href, sortBy }: AlbumRowProps) {
                                 </Text>
                             ) : null}
                             <View style={styles.metaRow}>
-                                {readOnly ? (
+                                {statusLabel ? (
                                     <>
-                                        <PlatformIcon name="archive" size={12} color={colors.secondary} />
-                                        <Text style={[styles.meta, { color: colors.secondary }]}>Archived</Text>
+                                        <PlatformIcon
+                                            name={pendingDeletion ? "delete" : "archive"}
+                                            size={12}
+                                            color={pendingDeletion ? colors.danger : colors.secondary}
+                                        />
+                                        <Text style={[styles.meta, { color: pendingDeletion ? colors.danger : colors.secondary }]}>
+                                            {statusLabel}
+                                        </Text>
                                         <Text style={[styles.meta, { color: colors.caption }]}>·</Text>
                                     </>
                                 ) : null}
