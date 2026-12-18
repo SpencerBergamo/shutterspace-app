@@ -106,6 +106,12 @@ Two deliberate asymmetries:
 - **Leave** — A non-Host member exits an album, choosing to **keep** or **delete**
   what they added. The Host can't leave; they delete the album instead.
 
+- **Account deletion** — A Profile asks to be deleted (ADR-0006). There's a
+  30-day grace period: the account is hidden from discovery, its hosted albums
+  enter their **deletion notice**, and signing back in cancels everything. At the
+  end, everything the Profile added anywhere is hard-deleted, along with their
+  memberships, friendships, avatar, Firebase user and profile.
+
 - **Delete my data** — A non-Host member purges everything they added to one
   album (media, comments and replies to them, reactions, flags) and stays a
   member.

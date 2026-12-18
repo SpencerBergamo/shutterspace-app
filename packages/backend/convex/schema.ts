@@ -32,6 +32,10 @@ export default defineSchema({
         // ADR-0004 legacy — drop via dropLegacyProfileStorageQuota
         storageQuota: v.optional(v.number()),
         isDeleted: v.optional(v.boolean()),
+        // ADR-0006: set while the account waits out its 30-day deletion grace
+        // period; signing back in clears both (account.cancelAccountDeletion).
+        deletionScheduledAt: v.optional(v.number()),
+        scheduledDeletionId: v.optional(v.id('_scheduled_functions')),
     }).index('by_firebase_uid', ['firebaseUID'])
         .index('by_shareCode', ['shareCode']),
 
@@ -119,6 +123,9 @@ export default defineSchema({
         scheduledArchiveId: v.optional(v.id('_scheduled_functions')),
         deletionScheduledAt: v.optional(v.number()),
         scheduledDeletionId: v.optional(v.id('_scheduled_functions')),
+        // ADR-0006: trashed because its Host requested account deletion, so
+        // cancelling the account deletion restores it (and nothing else).
+        trashedForAccountDeletion: v.optional(v.boolean()),
     }).index('by_hostId', ['hostId'])
         .index('by_updatedAt', ['updatedAt'])
         .index('by_startsAt', ['startsAt'])
@@ -162,7 +169,8 @@ export default defineSchema({
         ),
         openInvites: v.optional(v.boolean()),
     }).index('by_code', ['code'])
-        .index('by_albumId', ['albumId']),
+        .index('by_albumId', ['albumId'])
+        .index('by_createdBy', ['createdBy']),
 
     media: defineTable({
         albumId: v.id("albums"),
@@ -261,5 +269,6 @@ export default defineSchema({
         createdAt: v.number(),
     }).index("by_mediaId", ["mediaId"])
         .index("by_albumId", ["albumId"])
-        .index("by_mediaId_reportedBy", ["mediaId", "reportedBy"]),
+        .index("by_mediaId_reportedBy", ["mediaId", "reportedBy"])
+        .index("by_reportedBy", ["reportedBy"]),
 });

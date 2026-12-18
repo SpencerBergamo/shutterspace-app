@@ -15,6 +15,8 @@ export interface Profile {
     storageLimitBytes?: number;
     /** @deprecated Dual-read until dropLegacyProfileStorageQuota. */
     storageQuota?: number;
+    /** ADR-0006: when the account will be purged; set only while deletion is pending. */
+    deletionScheduledAt?: number;
 }
 
 export interface PublicProfile {
