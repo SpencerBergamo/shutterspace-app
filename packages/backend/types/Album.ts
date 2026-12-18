@@ -85,6 +85,20 @@ export interface Membership {
     updatedAt?: number;
 }
 
+/** One person on the Manage Members screen, as `albumMembers.getRoster` returns them. */
+export interface RosterEntry {
+    profileId: Id<'profiles'>;
+    /** Display role: the Host is derived from `albums.hostId` (ADR-0001). */
+    role: 'host' | StoredRole;
+    status: MembershipStatus;
+    /** Unset for the Host. */
+    joinedAt?: number;
+    /** Missing when the profile no longer exists. */
+    nickname?: string;
+    avatarKey?: string;
+    ssoAvatarUrl?: string;
+}
+
 export interface AlbumFormData {
     title: string;
     description?: string;

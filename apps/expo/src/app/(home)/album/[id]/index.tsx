@@ -48,12 +48,15 @@ function AlbumDetailScreen() {
         return () => clearTimeout(timer);
     }, [aboutOpen, uploadOpen, queuedAction]);
 
-    // ADR-0003 (invite) and the permission model (edit) gate the first group;
+    // ADR-0003 (invite) and the permission model (members, edit) gate the first group;
     // ADR-0005 the second: the Host deletes or restores, members manage their own data.
     const actionGroups: AlbumSheetAction[][] = [
         [
             ...(actions.canInvite
                 ? [{ key: "invite", title: "Invite People", icon: "personAdd" as const, onPress: fromSheet(actions.invite) }]
+                : []),
+            ...(actions.canManageMembers
+                ? [{ key: "members", title: "Manage Members", icon: "members" as const, onPress: fromSheet(actions.showMembers) }]
                 : []),
             ...(actions.canEdit
                 ? [{ key: "edit", title: "Edit Album", icon: "compose" as const, onPress: fromSheet(actions.showEdit) }]

@@ -1,5 +1,7 @@
 import {
   UserPlus,
+  UserMinus,
+  UserCog,
   Undo2,
   Info,
   MapPin,
@@ -136,6 +138,8 @@ export type PlatformIconName =
   | "info"
   | "location"
   | "personAdd"
+  | "personRemove"
+  | "members"
   | "restore";
 
 
@@ -213,6 +217,8 @@ export const iosIconMap: Record<PlatformIconName, SFSymbol> = {
   info: "info.circle",
   location: "mappin.and.ellipse",
   personAdd: "person.badge.plus",
+  personRemove: "person.badge.minus",
+  members: "person.2.badge.gearshape",
   restore: "arrow.uturn.backward",
 };
 
@@ -284,5 +290,7 @@ export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
   info: Info,
   location: MapPin,
   personAdd: UserPlus,
+  personRemove: UserMinus,
+  members: UserCog,
   restore: Undo2,
 };
