@@ -6,6 +6,7 @@ import {
     listMediaComments,
     requireMediaSocialAccess,
 } from "./lib/mediaSocial";
+import { clearCommentNotifications, notify } from "./lib/notifications";
 
 /**
  * A media item's comments, oldest first, with author and whether the caller may
@@ -33,22 +34,32 @@ export const addComment = mutation({
         if (trimmed.length === 0) throw new ConvexError("Comment cannot be empty");
         if (trimmed.length > MAX_COMMENT_LENGTH) throw new ConvexError("Comment is too long");
 
-        const { profile } = await requireMediaSocialAccess(ctx, mediaId);
+        const { profile, media } = await requireMediaSocialAccess(ctx, mediaId);
 
+        const parent = parentCommentId ? await ctx.db.get(parentCommentId) : null;
         if (parentCommentId) {
-            const parent = await ctx.db.get(parentCommentId);
             if (!parent || parent.mediaId !== mediaId) throw new ConvexError("Parent comment not found");
             // One level of threading only (ADR-0004).
             if (parent.parentCommentId) throw new ConvexError("Replies cannot be nested further");
         }
 
-        return await ctx.db.insert("comments", {
+        const commentId = await ctx.db.insert("comments", {
             mediaId,
             createdBy: profile._id,
             text: trimmed,
             createdAt: Date.now(),
             parentCommentId,
         });
+
+        // Inbox: the parent's author hears about a reply; the photo's owner about any
+        // comment, unless they're that author (one row, not two).
+        const event = { albumId: media.albumId, actorId: profile._id, mediaId, commentId, preview: trimmed };
+        if (parent) await notify(ctx, { ...event, recipientId: parent.createdBy, kind: "reply" });
+        if (parent?.createdBy !== media.createdBy) {
+            await notify(ctx, { ...event, recipientId: media.createdBy, kind: "comment" });
+        }
+
+        return commentId;
     }
 })
 
@@ -74,9 +85,13 @@ export const deleteComment = mutation({
             const replies = await ctx.db.query("comments")
                 .withIndex("by_parentCommentId", q => q.eq("parentCommentId", commentId))
                 .collect();
-            for (const reply of replies) await ctx.db.delete(reply._id);
+            for (const reply of replies) {
+                await clearCommentNotifications(ctx, reply._id);
+                await ctx.db.delete(reply._id);
+            }
         }
 
+        await clearCommentNotifications(ctx, commentId);
         await ctx.db.delete(commentId);
     }
 })

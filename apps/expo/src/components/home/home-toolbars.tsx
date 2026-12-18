@@ -39,10 +39,12 @@ interface HomeHeaderToolbarProps {
     onSortChange: (sortBy: AlbumSortOption) => void;
     layout: AlbumLayout;
     onLayoutChange: (layout: AlbumLayout) => void;
+    /** Inbox rows changed since it was last opened (capped server-side at 100). */
+    unreadCount: number;
 }
 
 /** Header items: the avatar (profile & settings) leading, inbox and the sort & view menu trailing. */
-export function HomeHeaderToolbar({ profile, sortBy, onSortChange, layout, onLayoutChange }: HomeHeaderToolbarProps) {
+export function HomeHeaderToolbar({ profile, sortBy, onSortChange, layout, onLayoutChange, unreadCount }: HomeHeaderToolbarProps) {
     const { colors } = useAppTheme();
 
     const chooseSort = (next: AlbumSortOption) => {
@@ -126,9 +128,16 @@ export function HomeHeaderToolbar({ profile, sortBy, onSortChange, layout, onLay
                 {/* Inbox */}
                 <Stack.Toolbar.Button
                     icon={toolbarIcon("inbox")}
-                    accessibilityLabel="Inbox"
-                    onPress={() => { }}
-                />
+                    accessibilityLabel={unreadCount > 0 ? `Inbox, ${unreadCount} new` : "Inbox"}
+                    onPress={() => {
+                        void Haptics.selectionAsync();
+                        router.push("/(home)/inbox");
+                    }}
+                >
+                    {unreadCount > 0 ? (
+                        <Stack.Toolbar.Badge>{unreadCount >= 100 ? "99+" : String(unreadCount)}</Stack.Toolbar.Badge>
+                    ) : null}
+                </Stack.Toolbar.Button>
             </Stack.Toolbar>
         </>
     );

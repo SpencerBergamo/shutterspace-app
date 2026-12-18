@@ -184,14 +184,18 @@ export const nextOwnMediaBatch = internalQuery({
 
 /**
  * Delete up to ROW_BATCH_SIZE of the user's remaining rows, in order: comments
- * (and replies to them), reactions, reports, invite codes, memberships and
- * friendships. Returns true once none are left.
+ * (and replies to them), reactions, reports, invite codes, memberships,
+ * friendships, and their inbox. Returns true once none are left.
  */
+type RowTable =
+    | "reactions" | "mediaReports" | "inviteCodes" | "albumMembers" | "friendships"
+    | "notifications" | "inboxState";
+
 export const deleteAccountRowsBatch = internalMutation({
     args: { profileId: v.id("profiles") },
     handler: async (ctx, { profileId }) => {
         let budget = ROW_BATCH_SIZE;
-        const remove = async (id: Id<"comments" | "reactions" | "mediaReports" | "inviteCodes" | "albumMembers" | "friendships">) => {
+        const remove = async (id: Id<"comments" | RowTable>) => {
             await ctx.db.delete(id);
             budget--;
         };
@@ -210,13 +214,15 @@ export const deleteAccountRowsBatch = internalMutation({
         }
         if (budget <= 0) return false;
 
-        const tables: Array<() => Promise<Array<{ _id: Id<"reactions" | "mediaReports" | "inviteCodes" | "albumMembers" | "friendships"> }>>> = [
+        const tables: Array<() => Promise<Array<{ _id: Id<RowTable> }>>> = [
             () => ctx.db.query("reactions").withIndex("by_profileId", q => q.eq("profileId", profileId)).take(budget),
             () => ctx.db.query("mediaReports").withIndex("by_reportedBy", q => q.eq("reportedBy", profileId)).take(budget),
             () => ctx.db.query("inviteCodes").withIndex("by_createdBy", q => q.eq("createdBy", profileId)).take(budget),
             () => ctx.db.query("albumMembers").withIndex("by_profileId", q => q.eq("profileId", profileId)).take(budget),
             () => ctx.db.query("friendships").withIndex("by_senderId", q => q.eq("senderId", profileId)).take(budget),
             () => ctx.db.query("friendships").withIndex("by_recipientId", q => q.eq("recipientId", profileId)).take(budget),
+            () => ctx.db.query("notifications").withIndex("by_recipient_updatedAt", q => q.eq("recipientId", profileId)).take(budget),
+            () => ctx.db.query("inboxState").withIndex("by_profileId", q => q.eq("profileId", profileId)).take(budget),
         ];
         for (const next of tables) {
             const rows = await next();

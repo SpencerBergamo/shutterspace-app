@@ -1,6 +1,7 @@
 import { internal } from "../_generated/api";
 import { Doc, Id } from "../_generated/dataModel";
 import { MutationCtx } from "../_generated/server";
+import { notifyRoster } from "./notifications";
 
 export type EffectiveAlbumStatus = "active" | "archived" | "trashed";
 
@@ -123,6 +124,9 @@ export async function trashAlbum(
         scheduledDeletionId,
         scheduledArchiveId: undefined,
     });
+
+    // ADR-0005's deletion notice, in each member's inbox.
+    await notifyRoster(ctx, album, { kind: "album_trashed", actorId: album.hostId });
 }
 
 /** Cancel a trashed album's purge and bring it back (ADR-0002). Callers check the Host. */
@@ -146,4 +150,6 @@ export async function restoreTrashedAlbum(
     if (updated && restoredStatus === "active") {
         await rescheduleArchiveJob(ctx, album._id, updated, updated.expiresAt);
     }
+
+    await notifyRoster(ctx, album, { kind: "album_restored", actorId: album.hostId });
 }

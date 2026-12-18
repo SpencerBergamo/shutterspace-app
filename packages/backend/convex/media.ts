@@ -259,6 +259,9 @@ export const createMedia = mutation({
             });
         }
 
+        // Inbox: tell the rest of the album, off the commit's critical path.
+        await ctx.scheduler.runAfter(0, internal.notifications.notifyMediaAdded, { mediaId });
+
         // ADR-0004: increment global storage usage on commit (original + thumbnail).
         await adjustStorageUsed(ctx, profile._id, (args.size ?? 0) + (thumbnail?.size ?? 0));
 

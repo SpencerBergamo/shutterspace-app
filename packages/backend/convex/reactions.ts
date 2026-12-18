@@ -2,6 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { isReactionEmoji } from "../types/Reaction";
 import { mutation } from "./_generated/server";
 import { requireMediaSocialAccess } from "./lib/mediaSocial";
+import { notify } from "./lib/notifications";
 
 /**
  * React to media with one emoji, replace your reaction, or remove it (`emoji: null`).
@@ -14,7 +15,7 @@ export const setReaction = mutation({
     returns: v.union(v.string(), v.null()),
     handler: async (ctx, { mediaId, emoji }) => {
         if (emoji !== null && !isReactionEmoji(emoji)) throw new ConvexError("Unsupported reaction");
-        const { profile } = await requireMediaSocialAccess(ctx, mediaId, { allowTrashed: emoji === null });
+        const { profile, media } = await requireMediaSocialAccess(ctx, mediaId, { allowTrashed: emoji === null });
 
         const existing = await ctx.db.query("reactions")
             .withIndex("by_mediaId_profileId", q => q.eq("mediaId", mediaId).eq("profileId", profile._id))
@@ -29,6 +30,16 @@ export const setReaction = mutation({
             return emoji;
         }
         await ctx.db.insert("reactions", { mediaId, profileId: profile._id, emoji, createdAt: Date.now() });
+        // Inbox: only a new reaction notifies; changing the emoji doesn't again.
+        await notify(ctx, {
+            recipientId: media.createdBy,
+            kind: "reaction",
+            albumId: media.albumId,
+            actorId: profile._id,
+            mediaId,
+            preview: emoji,
+            groupKey: `reaction:${mediaId}`,
+        });
         return emoji;
     },
 })
