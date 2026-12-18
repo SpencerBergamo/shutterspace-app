@@ -69,7 +69,7 @@ function AlbumDetailScreen() {
             />
 
             <Stack.Toolbar placement="right">
-                <Stack.Toolbar.Menu icon={toolbarIcon("filter")}>
+                <Stack.Toolbar.Menu icon={toolbarIcon("filter")} inline title="Sort By">
                     <Stack.Toolbar.MenuAction icon="camera" onPress={() => { }}>
                         Captured
                     </Stack.Toolbar.MenuAction>
