@@ -6,6 +6,7 @@ module.exports = {
     ],
     moduleNameMapper: {
         "^@/(.*)$": "<rootDir>/$1",
+        "^expo-sqlite/kv-store$": "<rootDir>/jest/kv-store.mock.js",
         "^@shutterspace/backend/(.*)$": "<rootDir>/../../packages/backend/$1",
     },
 };

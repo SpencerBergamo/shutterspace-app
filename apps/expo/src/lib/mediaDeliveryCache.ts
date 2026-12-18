@@ -301,6 +301,14 @@ export function mediaDeliveryTarget(mediaId: Id<"media">, variant: MediaDelivery
         : { purpose: "media_full" as const, key: mediaFullKey(mediaId), resolve: resolveMediaFull };
 }
 
+/**
+ * Drops every remembered signed URL (memory only; pair with `clearAllCache()` for SQLite),
+ * so media re-resolves fresh URLs from Convex on next view.
+ */
+export function clearDeliveryMemoryCache(): void {
+    memoryCache.clear();
+}
+
 /** Test helper. */
 export function __resetDeliveryCacheForTests(): void {
     memoryCache.clear();
