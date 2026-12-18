@@ -23,7 +23,7 @@ function AlbumDetailScreen() {
     if (album === undefined) {
         return (
             <>
-                <Stack.Screen options={{ headerLargeTitleEnabled: false, title: "Album" }} />
+                <Stack.Screen options={{ headerLargeTitleEnabled: false }} />
                 <View style={{
                     flex: 1,
                     justifyContent: "center",

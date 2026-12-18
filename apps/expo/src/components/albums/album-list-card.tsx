@@ -9,7 +9,8 @@ import { Album } from "@shutterspace/backend/types/Album";
 import { Image } from "expo-image";
 import { Link } from "expo-router";
 import { memo, useEffect } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { AlbumLink } from "./album-link";
 
 interface AlbumListCardProps {
     album: Album;
@@ -89,12 +90,12 @@ function AlbumListCard({ album, href, sortBy, large = false }: AlbumListCardProp
     }, [album]);
 
     return (
-        <Link href={href} asChild>
-            <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${album.title}${statusLabel ? `, ${statusLabel.toLowerCase()}` : ""}. ${albumMetaText(album, sortBy)}`}
-                style={styles.card}
-            >
+        <AlbumLink
+            album={album}
+            href={href}
+            accessibilityLabel={`${album.title}${statusLabel ? `, ${statusLabel.toLowerCase()}` : ""}. ${albumMetaText(album, sortBy)}`}
+            style={styles.card}
+        >
                 {/* Link's asChild drops function styles, so press feedback lives on an inner view. */}
                 {({ pressed }) => (
                     <View style={[styles.cardContent, pressed && styles.pressed]}>
@@ -137,8 +138,7 @@ function AlbumListCard({ album, href, sortBy, large = false }: AlbumListCardProp
                         </View>
                     </View>
                 )}
-            </Pressable>
-        </Link>
+        </AlbumLink>
     );
 }
 

@@ -41,7 +41,7 @@ interface HomeHeaderToolbarProps {
     onLayoutChange: (layout: AlbumLayout) => void;
 }
 
-/** Header trailing items: sort & view menu, and the avatar that opens profile & settings. */
+/** Header items: the avatar (profile & settings) leading, inbox and the sort & view menu trailing. */
 export function HomeHeaderToolbar({ profile, sortBy, onSortChange, layout, onLayoutChange }: HomeHeaderToolbarProps) {
     const { colors } = useAppTheme();
 
@@ -57,71 +57,77 @@ export function HomeHeaderToolbar({ profile, sortBy, onSortChange, layout, onLay
     };
 
     return (
-        <Stack.Toolbar placement="right" tintColor={colors.text}>
-            <Stack.Toolbar.Button
-                icon={toolbarIcon("inbox")}
-                onPress={() => { }}
-            />
-
-            <Stack.Toolbar.Menu
-                icon={"line.3.horizontal.decrease"}
-                // icon={toolbarIcon(layout === "grid" ? "grid2x2" : "list")}
-                accessibilityLabel={`Sort and view options. Sorted by ${SORT_MENU[sortBy].title}`}
-            >
-                <Stack.Toolbar.Menu inline title="Sort By">
-                    {ALBUM_SORT_OPTIONS.map((option) => (
-                        <Stack.Toolbar.MenuAction
-                            key={option.value}
-                            icon={toolbarIcon(SORT_MENU[option.value].icon)}
-                            isOn={option.value === sortBy}
-                            onPress={() => chooseSort(option.value)}
-                        >
-                            {SORT_MENU[option.value].title}
-                        </Stack.Toolbar.MenuAction>
-                    ))}
-                </Stack.Toolbar.Menu>
-                <Stack.Toolbar.Menu inline title="View As">
-                    <Stack.Toolbar.MenuAction
-                        icon={toolbarIcon("grid2x2")}
-                        isOn={layout === "grid"}
-                        onPress={() => chooseLayout("grid")}
+        <>
+            {/* Leading: the avatar gets the same glass capsule as the trailing group, and the collapsed title centers between them. */}
+            <Stack.Toolbar placement="left" tintColor={colors.text}>
+                <Stack.Toolbar.View>
+                    <Pressable
+                        testID="open-settings"
+                        accessibilityRole="button"
+                        accessibilityLabel="Profile and settings"
+                        hitSlop={8}
+                        onPress={() => {
+                            void Haptics.selectionAsync();
+                            router.push("/(home)/settings");
+                        }}
+                        style={({ pressed }) => [{ width: AVATAR_SIZE, height: AVATAR_SIZE }, pressed && { opacity: 0.7 }]}
                     >
-                        Grid
-                    </Stack.Toolbar.MenuAction>
-                    <Stack.Toolbar.MenuAction
-                        icon={toolbarIcon("list")}
-                        isOn={layout === "list"}
-                        onPress={() => chooseLayout("list")}
-                    >
-                        List
-                    </Stack.Toolbar.MenuAction>
-                </Stack.Toolbar.Menu>
-            </Stack.Toolbar.Menu>
+                        {/* Avatar is itself touchable; let the Pressable own the press. */}
+                        <View pointerEvents="none">
+                            <Avatar
+                                nickname={profile?.nickname ?? "?"}
+                                avatarKey={profile?.avatarKey}
+                                ssoAvatarUrl={profile?.ssoAvatarUrl}
+                                size={AVATAR_SIZE}
+                            />
+                        </View>
+                    </Pressable>
+                </Stack.Toolbar.View>
+            </Stack.Toolbar>
 
-            <Stack.Toolbar.View hidesSharedBackground>
-                <Pressable
-                    testID="open-settings"
-                    accessibilityRole="button"
-                    accessibilityLabel="Profile and settings"
-                    hitSlop={8}
-                    onPress={() => {
-                        void Haptics.selectionAsync();
-                        router.push("/(home)/settings");
-                    }}
-                    style={({ pressed }) => [{ width: AVATAR_SIZE, height: AVATAR_SIZE }, pressed && { opacity: 0.7 }]}
+            <Stack.Toolbar placement="right" tintColor={colors.text}>
+                <Stack.Toolbar.Button
+                    icon={toolbarIcon("inbox")}
+                    accessibilityLabel="Inbox"
+                    onPress={() => { }}
+                />
+
+                <Stack.Toolbar.Menu
+                    icon={"line.3.horizontal.decrease"}
+                    // icon={toolbarIcon(layout === "grid" ? "grid2x2" : "list")}
+                    accessibilityLabel={`Sort and view options. Sorted by ${SORT_MENU[sortBy].title}`}
                 >
-                    {/* Avatar is itself touchable; let the Pressable own the press. */}
-                    <View pointerEvents="none">
-                        <Avatar
-                            nickname={profile?.nickname ?? "?"}
-                            avatarKey={profile?.avatarKey}
-                            ssoAvatarUrl={profile?.ssoAvatarUrl}
-                            size={AVATAR_SIZE}
-                        />
-                    </View>
-                </Pressable>
-            </Stack.Toolbar.View>
-        </Stack.Toolbar>
+                    <Stack.Toolbar.Menu inline title="Sort By">
+                        {ALBUM_SORT_OPTIONS.map((option) => (
+                            <Stack.Toolbar.MenuAction
+                                key={option.value}
+                                icon={toolbarIcon(SORT_MENU[option.value].icon)}
+                                isOn={option.value === sortBy}
+                                onPress={() => chooseSort(option.value)}
+                            >
+                                {SORT_MENU[option.value].title}
+                            </Stack.Toolbar.MenuAction>
+                        ))}
+                    </Stack.Toolbar.Menu>
+                    <Stack.Toolbar.Menu inline title="View As">
+                        <Stack.Toolbar.MenuAction
+                            icon={toolbarIcon("grid2x2")}
+                            isOn={layout === "grid"}
+                            onPress={() => chooseLayout("grid")}
+                        >
+                            Grid
+                        </Stack.Toolbar.MenuAction>
+                        <Stack.Toolbar.MenuAction
+                            icon={toolbarIcon("list")}
+                            isOn={layout === "list"}
+                            onPress={() => chooseLayout("list")}
+                        >
+                            List
+                        </Stack.Toolbar.MenuAction>
+                    </Stack.Toolbar.Menu>
+                </Stack.Toolbar.Menu>
+            </Stack.Toolbar>
+        </>
     );
 }
 

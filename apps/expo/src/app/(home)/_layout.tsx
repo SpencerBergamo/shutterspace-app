@@ -2,6 +2,7 @@ import { AlbumMediaRegistryProvider } from "@/src/context/AlbumMediaRegistryCont
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { isAccountDeletionRequestInProgress } from "@/src/lib/accountDeletion";
+import { getAlbumSnapshot } from "@/src/lib/albumSnapshotCache";
 import { getAuth } from "@react-native-firebase/auth";
 import { useMutation, useQuery } from "convex/react";
 import { Redirect } from "expo-router";
@@ -89,11 +90,12 @@ export default function HomeLayout() {
                 {/* Album screens live in this Stack (no nested navigator), so they get the native back button and the tile's zoom transition. */}
                 <Stack.Screen
                     name="album/[id]/index"
-                    options={{
-                        title: "Album",
+                    options={({ route }) => ({
+                        // Title from the home list's snapshot, so the header is right on the first frame of the zoom.
+                        title: albumTitleFor(route.params),
                         headerLargeTitleEnabled: false,
                         freezeOnBlur: true,
-                    }}
+                    })}
                 />
                 <Stack.Screen
                     name="album/[id]/media/[mediaId]"
@@ -142,6 +144,11 @@ export default function HomeLayout() {
             </Stack>
         </AlbumMediaRegistryProvider>
     );
+}
+
+function albumTitleFor(params: object | undefined): string {
+    const id = (params as { id?: unknown } | undefined)?.id;
+    return (typeof id === "string" && getAlbumSnapshot(id)?.title) || "";
 }
 
 /**
