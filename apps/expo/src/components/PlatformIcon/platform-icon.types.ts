@@ -56,6 +56,10 @@ import {
   Clock,
   Calendar,
   Type,
+  SunMoon,
+  Hand,
+  HardDrive,
+  Crown,
   type LucideIcon,
 } from "lucide-react-native";
 import type { SFSymbol } from "sf-symbols-typescript";
@@ -120,7 +124,11 @@ export type PlatformIconName =
   | "react"
   | "flag"
   | "move"
-  | "caption";
+  | "caption"
+  | "appearance"
+  | "permissions"
+  | "storage"
+  | "plan";
 
 
 export interface PlatformIconProps {
@@ -190,6 +198,10 @@ export const iosIconMap: Record<PlatformIconName, SFSymbol> = {
   flag: "flag",
   move: "folder",
   caption: "text.bubble",
+  appearance: "circle.lefthalf.filled",
+  permissions: "hand.raised",
+  storage: "internaldrive",
+  plan: "crown",
 };
 
 export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
@@ -253,4 +265,8 @@ export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
   flag: Flag,
   move: FolderInput,
   caption: MessageSquareText,
+  appearance: SunMoon,
+  permissions: Hand,
+  storage: HardDrive,
+  plan: Crown,
 };
