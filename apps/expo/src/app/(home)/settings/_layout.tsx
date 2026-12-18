@@ -29,6 +29,12 @@ export default function SettingsLayout() {
                 }}
             />
             <Stack.Screen
+                name="delete-account"
+                options={{
+                    title: "",
+                }}
+            />
+            <Stack.Screen
                 name="contact-us"
                 options={{
                     title: "Contact Us",
