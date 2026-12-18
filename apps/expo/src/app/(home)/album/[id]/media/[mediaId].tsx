@@ -1,5 +1,6 @@
 import { AlbumErrorBoundary, withAlbumGallery } from "@/src/components/albums/album-route";
 import { GalleryViewer } from "@/src/components/gallery";
+import { CommentsSheet } from "@/src/components/media-social/comments-sheet";
 import { MediaViewerOverlay } from "@/src/components/media-viewer/media-viewer-overlay";
 import { errorMessage } from "@/src/components/media-viewer/use-media-actions";
 import { useViewerChrome, ViewerChromeProvider } from "@/src/components/media-viewer/viewer-chrome";
@@ -33,6 +34,7 @@ function AlbumMediaViewer() {
     const setVideoPlaying = useViewerChrome()?.setVideoPlaying;
     /** Bumped when the pager must remount on a different item (after a delete or move). */
     const [viewerKey, setViewerKey] = useState(0);
+    const [commentsOpen, setCommentsOpen] = useState(false);
 
     const listIndex = useMemo(
         () => media.findIndex((item) => item._id === currentMediaId),
@@ -174,7 +176,9 @@ function AlbumMediaViewer() {
                 albumReadOnly={album ? isAlbumReadOnly(album) : false}
                 onClose={close}
                 onDelete={handleDelete}
+                onOpenComments={() => setCommentsOpen(true)}
             />
+            <CommentsSheet mediaId={current?._id} open={commentsOpen} onClose={() => setCommentsOpen(false)} />
         </View>
     );
 }

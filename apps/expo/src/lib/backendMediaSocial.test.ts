@@ -15,6 +15,7 @@ import {
     summarizeReactions,
 } from "@shutterspace/backend/convex/lib/mediaSocial";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
+import { isReactionEmoji } from "@shutterspace/backend/types/Reaction";
 import { QueryCtx } from "@shutterspace/backend/convex/_generated/server";
 
 type Doc = { _id: string; [field: string]: unknown };
@@ -282,5 +283,19 @@ describe("summarizeReactions", () => {
 
     it("is empty with no reactions", () => {
         expect(summarizeReactions([], me)).toEqual({ counts: [], total: 0, mine: null });
+    });
+});
+
+describe("isReactionEmoji", () => {
+    it("accepts any single standard emoji", () => {
+        for (const emoji of ["❤️", "😂", "🫠", "👍🏽", "👨‍👩‍👧", "🧑🏿‍🚀", "🇯🇵", "🏴󠁧󠁢󠁳󠁣󠁴󠁿", "1️⃣"]) {
+            expect(isReactionEmoji(emoji)).toBe(true);
+        }
+    });
+
+    it("rejects text, several emoji, and non-emoji presentation", () => {
+        for (const value of ["", "a", "lol", "😂😂", "❤️ ", "❤"]) {
+            expect(isReactionEmoji(value)).toBe(false);
+        }
     });
 });

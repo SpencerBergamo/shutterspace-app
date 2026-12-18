@@ -3,7 +3,6 @@ import { useAppTheme } from "@/src/context/AppThemeContext";
 import { MAX_COMMENT_LENGTH } from "@shutterspace/backend/types/Comment";
 import { forwardRef } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const SEND_SIZE = 32;
 
@@ -14,16 +13,14 @@ interface CommentComposerProps {
     sending: boolean;
     replyingTo: string | null;
     onCancelReply: () => void;
-    keyboardOpen: boolean;
 }
 
 /** Comment input pinned under the list; shows who you're replying to, if anyone. */
 export const CommentComposer = forwardRef<TextInput, CommentComposerProps>(function CommentComposer(
-    { value, onChangeText, onSend, sending, replyingTo, onCancelReply, keyboardOpen },
+    { value, onChangeText, onSend, sending, replyingTo, onCancelReply },
     ref,
 ) {
     const { colors } = useAppTheme();
-    const insets = useSafeAreaInsets();
     const canSend = value.trim().length > 0 && !sending;
 
     return (
@@ -33,8 +30,6 @@ export const CommentComposer = forwardRef<TextInput, CommentComposerProps>(funct
                 {
                     borderTopColor: colors.border,
                     backgroundColor: colors.background,
-                    // The home indicator only needs clearing while the keyboard is down.
-                    paddingBottom: keyboardOpen ? 8 : Math.max(insets.bottom, 8),
                 },
             ]}
         >
@@ -65,6 +60,7 @@ export const CommentComposer = forwardRef<TextInput, CommentComposerProps>(funct
                     multiline
                     maxLength={MAX_COMMENT_LENGTH}
                     submitBehavior="newline"
+                    autoCapitalize="sentences"
                 />
                 <Pressable
                     testID="comment-send"
@@ -94,7 +90,7 @@ const styles = StyleSheet.create({
     container: {
         borderTopWidth: StyleSheet.hairlineWidth,
         paddingHorizontal: 12,
-        paddingTop: 8,
+        paddingVertical: 8,
         gap: 6,
     },
     replyBanner: {
