@@ -1,49 +1,28 @@
 import {
+  buildUploadAsset,
   CameraButton,
   CameraControlButton,
   CameraLockTarget,
   CameraPlaceholder,
   CaptureReview,
+  formatDuration,
   UploadStatusPill,
+  useCameraCapture,
   type UploadJobSummary,
-  type MockCameraEvent,
-  type ReviewMedia,
 } from "@/src/components/Camera";
-import {
-  CameraView,
-  useCameraPermissions,
-  useMicrophonePermissions,
-  type CameraMode,
-  type CameraType,
-} from "expo-camera";
+import { CameraView } from "expo-camera";
 import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
-import { useMediaUpload, type UploadAsset } from "@/src/hooks/media/use-media-upload";
+import { useMediaUpload } from "@/src/hooks/media/use-media-upload";
 import { useUserAlbums } from "@/src/hooks/use-user-albums";
 import { useMediaStore } from "@/src/store/useMediaStore";
-import { EXTENSION_TO_MIME, MAX_SIZE } from "@/src/utils/mediaHelper";
 import type { Id } from "@shutterspace/backend/convex/_generated/dataModel";
-import Constants from "expo-constants";
-import * as Crypto from "expo-crypto";
-import { File } from "expo-file-system";
 import * as Haptics from "expo-haptics";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, BackHandler, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, FadeOut, ZoomIn, ZoomOut } from "react-native-reanimated";
-import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-
-/**
- * Switching `mode` reconfigures the native capture session (Android rebinds
- * CameraX use cases, iOS adds the movie/audio outputs). Give it a moment
- * before calling `recordAsync`, otherwise the call can fail.
- */
-const MODE_SWITCH_SETTLE_MS = 250;
-
-/** Simulated shutter latency so the mock feels like a real capture. */
-const MOCK_PHOTO_DELAY_MS = 150;
-const MOCK_EVENT_LIMIT = 6;
 
 /** Shutter row height (the recording shutter), used to keep the bar from jumping between modes. */
 const CONTROLS_ROW_HEIGHT = 88;
@@ -51,8 +30,6 @@ const BOTTOM_BAR_GAP = 16;
 /** Space below the safe-area top for the native header toolbar. */
 const TOOLBAR_CLEARANCE = 60;
 
-/** Matches the backend's Cloudflare Stream direct-upload limit (`maxDurationSeconds`). */
-const MAX_VIDEO_SECONDS = 60;
 /** Client mirror of the backend's `albumAllowsUploads` (archived/trashed/expired albums reject uploads). */
 function albumAcceptsUploads(album: {
   status?: string;
@@ -64,50 +41,6 @@ function albumAcceptsUploads(album: {
   return true;
 }
 
-function deleteCachedFile(uri: string) {
-  try {
-    const file = new File(uri);
-    if (file.exists) file.delete();
-  } catch (error) {
-    console.warn("[camera] failed to delete cached capture", error);
-  }
-}
-
-/** Builds the upload payload for a reviewed capture, or returns an error message. */
-function buildUploadAsset(media: ReviewMedia, isMock: boolean): UploadAsset | string {
-  const name = media.uri.split("/").pop() ?? "";
-  const dot = name.lastIndexOf(".");
-  const extension = (dot >= 0 ? name.slice(dot + 1) : media.type === "photo" ? "jpg" : "mov").toLowerCase();
-  const filename = dot >= 0 ? name.slice(0, dot) : name;
-  const mimeType =
-    EXTENSION_TO_MIME[extension] ?? (media.type === "photo" ? "image/jpeg" : "video/quicktime");
-  const kind = media.type === "photo" ? "image" : "video";
-
-  let size: number | undefined;
-  if (!isMock) {
-    const file = new File(media.uri);
-    if (!file.exists) return "The capture is no longer on this device.";
-    size = file.size ?? undefined;
-    if (size && size > MAX_SIZE[kind]) {
-      return `This ${kind} is too large to upload (max ${Math.round(MAX_SIZE[kind] / 1e6)} MB).`;
-    }
-  }
-
-  return {
-    assetId: Crypto.randomUUID(),
-    uri: media.uri,
-    filename: filename || `capture-${media.capturedAt}`,
-    extension,
-    mimeType,
-    type: kind,
-    width: media.width,
-    height: media.height,
-    duration: media.durationMs,
-    size,
-    dateTaken: new Date(media.capturedAt).toISOString(),
-  };
-}
-
 /** Native bar items don't truncate custom labels well, so cap the album title. */
 const ALBUM_LABEL_MAX_LENGTH = 18;
 
@@ -115,26 +48,28 @@ function truncate(text: string, max: number) {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
-function formatDuration(totalSeconds: number) {
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-}
-
 export default function CameraScreen() {
   const insets = useSafeAreaInsets();
   /** Optional: open the camera pre-targeted at an album, e.g. `/camera?albumId=…`. */
   const { albumId: initialAlbumId } = useLocalSearchParams<{ albumId?: string }>();
-  const cameraRef = useRef<CameraView>(null);
-  const [permission, requestPermission] = useCameraPermissions();
-  const [micPermission, requestMicPermission] = useMicrophonePermissions();
-  const [facing, setFacing] = useState<CameraType>("back");
-  const [flashEnabled, setFlashEnabled] = useState(false);
-  const [mode, setMode] = useState<CameraMode>("picture");
-  const [isRecording, setIsRecording] = useState(false);
-  /** Slid onto the lock while holding: recording continues after release until Stop is tapped. */
-  const [isLocked, setIsLocked] = useState(false);
-  const lockProgress = useSharedValue(0);
+  const capture = useCameraCapture();
+  const {
+    cameraRef,
+    isMock,
+    permission,
+    requestPermission,
+    cameraAvailable,
+    facing,
+    flashEnabled,
+    mode,
+    isRecording,
+    isLocked,
+    lockProgress,
+    isVideoActive,
+    elapsed,
+    pendingMedia,
+    logMockEvent,
+  } = capture;
 
   const { albums: allAlbums, status: albumsStatus, loadMore: loadMoreAlbums } = useUserAlbums();
   // Only albums that still accept uploads can be a destination.
@@ -161,82 +96,6 @@ export default function CameraScreen() {
         })),
     [pendingUploads],
   );
-  const [isCapturingPhoto, setIsCapturingPhoto] = useState(false);
-  /** Last capture, shown full-screen until the user saves or discards it. */
-  const [pendingMedia, setPendingMedia] = useState<ReviewMedia | null>(null);
-  const [elapsed, setElapsed] = useState(0);
-
-  /** True while the user's finger is down on the shutter after the hold delay. */
-  const holdingRef = useRef(false);
-
-  /**
-   * The simulator has no camera hardware, so every capture is faked there.
-   * The controls and flow stay identical so features can be tested end-to-end.
-   */
-  const isMock = !Constants.isDevice;
-  const cameraAvailable = isMock || !!permission?.granted;
-
-  const [mockEvents, setMockEvents] = useState<MockCameraEvent[]>([]);
-  const [shutterCount, setShutterCount] = useState(0);
-  const mockEventId = useRef(0);
-  /** Resolves the in-flight mock recording, standing in for `stopRecording()`. */
-  const mockStopRef = useRef<(() => void) | null>(null);
-  const recordingStartedAt = useRef(0);
-
-  const logMockEvent = useCallback(
-    (label: string) => {
-      if (!isMock) return;
-      const event = { id: ++mockEventId.current, label, at: new Date() };
-      setMockEvents((current) => [event, ...current].slice(0, MOCK_EVENT_LIMIT));
-    },
-    [isMock],
-  );
-
-  const takePicture = useCallback(async () => {
-    if (!isMock) return cameraRef.current?.takePictureAsync();
-    await new Promise((resolve) => setTimeout(resolve, MOCK_PHOTO_DELAY_MS));
-    setShutterCount((count) => count + 1);
-    return { uri: `mock://photo-${Date.now()}.jpg`, width: 1080, height: 1920 };
-  }, [isMock]);
-
-  const recordVideo = useCallback(async () => {
-    if (!isMock) return cameraRef.current?.recordAsync({ maxDuration: MAX_VIDEO_SECONDS });
-    return new Promise<{ uri: string }>((resolve) => {
-      const finish = () => {
-        clearTimeout(limit);
-        mockStopRef.current = null;
-        resolve({ uri: `mock://video-${Date.now()}.mov` });
-      };
-      // Same cap as the real recorder.
-      const limit = setTimeout(finish, MAX_VIDEO_SECONDS * 1000);
-      mockStopRef.current = finish;
-    });
-  }, [isMock]);
-
-  const stopRecording = useCallback(() => {
-    if (!isMock) {
-      cameraRef.current?.stopRecording();
-      return;
-    }
-    mockStopRef.current?.();
-    mockStopRef.current = null;
-  }, [isMock]);
-
-  /** Capture finished → hold it for review. Nothing leaves the device until Save. */
-  const handleCaptured = useCallback(
-    ({ type, uri, width, height }: { type: ReviewMedia["type"]; uri: string; width?: number; height?: number }) => {
-      const capturedAt = Date.now();
-      const durationMs = type === "video" ? capturedAt - recordingStartedAt.current : undefined;
-      setPendingMedia({ type, uri, durationMs, facing, flash: flashEnabled, width, height, capturedAt });
-
-      if (type === "photo") {
-        logMockEvent(`📸 Photo captured${flashEnabled ? " (flash)" : ""}`);
-      } else {
-        logMockEvent(`🎥 Video recorded (${formatDuration(Math.round((durationMs ?? 0) / 1000))})`);
-      }
-    },
-    [logMockEvent, flashEnabled, facing],
-  );
 
   const handleSave = useCallback(() => {
     if (!pendingMedia || !selectedAlbum) return;
@@ -258,15 +117,10 @@ export default function CameraScreen() {
 
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     logMockEvent(`💾 ${pendingMedia.type === "photo" ? "Photo" : "Video"} saving → ${selectedAlbum.title}`);
-    setPendingMedia(null);
-  }, [pendingMedia, selectedAlbum, isMock, enqueue, logMockEvent]);
+    capture.clearPending();
+  }, [pendingMedia, selectedAlbum, isMock, enqueue, logMockEvent, capture]);
 
-  const handleDiscard = useCallback(() => {
-    if (!pendingMedia) return;
-    if (!isMock) deleteCachedFile(pendingMedia.uri);
-    logMockEvent(`🗑 ${pendingMedia.type === "photo" ? "Photo" : "Video"} discarded`);
-    setPendingMedia(null);
-  }, [pendingMedia, isMock, logMockEvent]);
+  const handleDiscard = capture.discard;
 
   const handleSelectAlbum = (albumId: Id<"albums">, title: string) => {
     setSelectedAlbumId(albumId);
@@ -278,122 +132,6 @@ export default function CameraScreen() {
     else router.replace("/(home)");
   }, []);
 
-  const handleTakePhoto = useCallback(async () => {
-    if (!cameraAvailable || isCapturingPhoto || pendingMedia || mode !== "picture") return;
-    setIsCapturingPhoto(true);
-    try {
-      const photo = await takePicture();
-      if (photo) {
-        handleCaptured({ type: "photo", uri: photo.uri, width: photo.width, height: photo.height });
-      }
-    } catch (error) {
-      console.warn("[camera] takePictureAsync failed", error);
-    } finally {
-      setIsCapturingPhoto(false);
-    }
-  }, [cameraAvailable, isCapturingPhoto, pendingMedia, mode, takePicture, handleCaptured]);
-
-  const handleHoldStart = useCallback(async () => {
-    if (!cameraAvailable || isCapturingPhoto || pendingMedia) return;
-    holdingRef.current = true;
-
-    if (!isMock && !micPermission?.granted) {
-      const result = await requestMicPermission();
-      // The permission prompt steals the touch, so don't auto-start after it.
-      holdingRef.current = false;
-      if (!result.granted) console.warn("[camera] microphone permission denied");
-      return;
-    }
-
-    setMode("video");
-  }, [cameraAvailable, isCapturingPhoto, pendingMedia, isMock, micPermission?.granted, requestMicPermission]);
-
-  const handleHoldEnd = useCallback(() => {
-    if (!holdingRef.current) return;
-    holdingRef.current = false;
-    stopRecording();
-  }, [stopRecording]);
-
-  const handleLock = useCallback(() => {
-    // Ignore if the hold was already abandoned (e.g. the mic prompt interrupted it).
-    if (!holdingRef.current) return;
-    setIsLocked(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    logMockEvent("🔒 Recording locked");
-  }, [logMockEvent]);
-
-  const handleStopPress = useCallback(() => {
-    holdingRef.current = false;
-    setIsLocked(false);
-    stopRecording();
-  }, [stopRecording]);
-
-  // Once the session is in video mode, start recording (if the user is still holding).
-  useEffect(() => {
-    if (mode !== "video") return;
-
-    const timeout = setTimeout(async () => {
-      if (!holdingRef.current || (!isMock && !cameraRef.current)) {
-        setIsLocked(false);
-        setMode("picture");
-        return;
-      }
-      recordingStartedAt.current = Date.now();
-      setIsRecording(true);
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      logMockEvent(`⏺ Recording started${flashEnabled && facing === "back" ? " (torch)" : ""}`);
-      try {
-        const video = await recordVideo();
-        if (video) handleCaptured({ type: "video", uri: video.uri });
-      } catch (error) {
-        console.warn("[camera] recordAsync failed", error);
-      } finally {
-        holdingRef.current = false;
-        setIsRecording(false);
-        setIsLocked(false);
-        setMode("picture");
-      }
-      // The simulator has no capture session to reconfigure, so start immediately there.
-    }, isMock ? 0 : MODE_SWITCH_SETTLE_MS);
-
-    return () => clearTimeout(timeout);
-    // flashEnabled/facing are only read for the log label; changing them mustn't restart recording.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, isMock, recordVideo, handleCaptured, logMockEvent]);
-
-  // Recording timer.
-  useEffect(() => {
-    if (!isRecording) {
-      setElapsed(0);
-      return;
-    }
-    const startedAt = Date.now();
-    const interval = setInterval(() => {
-      setElapsed(Math.floor((Date.now() - startedAt) / 1000));
-    }, 250);
-    return () => clearInterval(interval);
-  }, [isRecording]);
-
-  // Never leave a recording running if the screen goes away.
-  useEffect(() => {
-    return () => {
-      holdingRef.current = false;
-      stopRecording();
-    };
-  }, [stopRecording]);
-
-  const handleToggleFlash = () => {
-    const next = !flashEnabled;
-    setFlashEnabled(next);
-    logMockEvent(next ? "⚡️ Flash on" : "⚡️ Flash off");
-  };
-  const handleFlipCamera = () => {
-    const next = facing === "back" ? "front" : "back";
-    setFacing(next);
-    logMockEvent(`🔄 Switched to ${next} camera`);
-  };
-
-  const isVideoActive = mode === "video" || isRecording;
   const isReviewing = pendingMedia !== null;
   const bottomInset = insets.bottom + 24;
 
@@ -491,8 +229,8 @@ export default function CameraScreen() {
             facing={facing}
             flashEnabled={flashEnabled}
             isRecording={isRecording}
-            events={mockEvents}
-            shutterCount={shutterCount}
+            events={capture.mockEvents}
+            shutterCount={capture.shutterCount}
           />
         ) : permission?.granted ? (
           <CameraView
@@ -555,7 +293,7 @@ export default function CameraScreen() {
                     accessibilityLabel={flashEnabled ? "Turn flash off" : "Turn flash on"}
                     active={flashEnabled}
                     disabled={!cameraAvailable}
-                    onPress={handleToggleFlash}
+                    onPress={capture.toggleFlash}
                   />
                 )}
               </Animated.View>
@@ -566,17 +304,7 @@ export default function CameraScreen() {
                 entering={ZoomIn.duration(180)}
                 exiting={ZoomOut.duration(120)}
               >
-                <CameraButton
-                  onPress={handleTakePhoto}
-                  onHoldStart={handleHoldStart}
-                  onHoldEnd={handleHoldEnd}
-                  onLock={handleLock}
-                  onStopPress={handleStopPress}
-                  recording={isRecording}
-                  locked={isLocked}
-                  lockProgress={lockProgress}
-                  disabled={!cameraAvailable}
-                />
+                <CameraButton {...capture.shutter} />
               </Animated.View>
 
               <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)}>
@@ -584,7 +312,7 @@ export default function CameraScreen() {
                   icon="flipCamera"
                   accessibilityLabel="Flip camera"
                   disabled={!cameraAvailable || isVideoActive}
-                  onPress={handleFlipCamera}
+                  onPress={capture.flipCamera}
                 />
               </Animated.View>
             </View>

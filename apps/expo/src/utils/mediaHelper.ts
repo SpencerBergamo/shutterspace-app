@@ -30,6 +30,16 @@ const ALLOWED_EXTENSIONS = new Set<Extensions>([
     'heic',
 ]);
 
+export function isAllowedExtension(extension: string): extension is Extensions {
+    return ALLOWED_EXTENSIONS.has(extension as Extensions);
+}
+
+/** Base name without its extension: "IMG_0001.HEIC" → "IMG_0001". */
+export function baseFilename(name: string): string {
+    const dot = name.lastIndexOf('.');
+    return dot > 0 ? name.slice(0, dot) : name;
+}
+
 export const EXTENSION_TO_MIME: Record<string, MimeType> = {
     mp4: 'video/mp4',
     mov: 'video/quicktime',
@@ -76,7 +86,11 @@ export async function validateAssets(assets: ImagePickerAsset[]): Promise<{ vali
         }
 
         const assetId = asset.assetId ?? Crypto.randomUUID();
-        const filename = fileInfo.uri?.split('/').pop()?.split('.').shift() ?? asset.fileName ?? assetId;
+        // The picker's copy lives in the cache under a random UUID name, so prefer the
+        // library's own name ("IMG_0001.HEIC"), which the album shows and dedupe can use.
+        const filename = asset.fileName
+            ? baseFilename(asset.fileName)
+            : fileInfo.uri?.split('/').pop()?.split('.').shift() ?? assetId;
         const type = asset.type === 'video' ? 'video' : 'image';
         const extension = fileInfo.uri?.split('.').pop()?.toLowerCase() ?? asset.uri.split('.').pop()?.toLowerCase();
         if (!extension || !ALLOWED_EXTENSIONS.has(extension as Extensions)) {

@@ -1,0 +1,65 @@
+import type { UploadAsset } from "@/src/lib/uploads/types";
+import { baseFilename, EXTENSION_TO_MIME, isAllowedExtension, MAX_SIZE } from "@/src/utils/mediaHelper";
+import { File } from "expo-file-system";
+import { Asset, MediaType } from "expo-media-library";
+
+/**
+ * The key an upload is stored under (`media.assetId`), from an `expo-media-library`
+ * id. iOS ids are `ph://<localIdentifier>`; expo-image-picker reports the bare
+ * localIdentifier, and existing rows hold that, so drop the scheme. Android ids
+ * (MediaStore content URIs) are used as they are.
+ */
+export function libraryAssetKey(id: string): string {
+    return id.startsWith("ph://") ? id.slice("ph://".length) : id;
+}
+
+export type PreparedLibraryAsset =
+    | { ok: true; asset: UploadAsset }
+    | { ok: false; id: string; filename?: string; reason: string };
+
+/**
+ * Resolves a photo-library asset to a local file and shapes it for the upload queue,
+ * with the same type and size rules as the image picker path (`validateAssets`).
+ * On iOS this may download the original from iCloud first.
+ */
+export async function prepareLibraryAsset(id: string): Promise<PreparedLibraryAsset> {
+    try {
+        const info = await new Asset(id).getInfo();
+        const type = info.mediaType === MediaType.VIDEO ? "video" : info.mediaType === MediaType.IMAGE ? "image" : null;
+        if (!type) return { ok: false, id, filename: info.filename, reason: "Only photos and videos can be added." };
+
+        const extension = (info.filename.split(".").pop() ?? info.uri.split(".").pop() ?? "").toLowerCase();
+        if (!isAllowedExtension(extension)) {
+            return { ok: false, id, filename: info.filename, reason: `.${extension} files aren't supported.` };
+        }
+
+        const file = new File(info.uri).info();
+        const size = file.size ?? undefined;
+        if (!file.exists || !size) return { ok: false, id, filename: info.filename, reason: "The file couldn't be read." };
+        if (size > MAX_SIZE[type]) {
+            const limit = Math.round(MAX_SIZE[type] / 1e6);
+            return { ok: false, id, filename: info.filename, reason: `Larger than the ${limit} MB limit for ${type}s.` };
+        }
+
+        return {
+            ok: true,
+            asset: {
+                assetId: libraryAssetKey(info.id),
+                uri: info.uri,
+                filename: baseFilename(info.filename),
+                extension,
+                mimeType: EXTENSION_TO_MIME[extension],
+                type,
+                width: info.width,
+                height: info.height,
+                // expo-media-library reports milliseconds, the app-wide unit.
+                duration: info.duration ?? undefined,
+                size,
+                dateTaken: info.creationTime != null ? new Date(info.creationTime).toISOString() : undefined,
+            },
+        };
+    } catch (error) {
+        console.warn("Couldn't prepare library asset", id, error);
+        return { ok: false, id, reason: "The file couldn't be read." };
+    }
+}

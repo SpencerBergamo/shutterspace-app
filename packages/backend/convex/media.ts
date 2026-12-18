@@ -4,7 +4,7 @@ import { Media } from "../types/Media";
 import { api, internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { action, internalMutation, internalQuery, mutation, MutationCtx, query, QueryCtx } from "./_generated/server";
-import { deriveEffectiveRole, getCurrentProfile, getMembershipRole } from "./lib/auth";
+import { deriveEffectiveRole, getCurrentProfile, getMembershipRole, requireMembership } from "./lib/auth";
 import { canMoveMedia, deleteMediaSocialRows, requireMediaSocialAccess } from "./lib/mediaSocial";
 import { parseExifToEpoch } from "./lib/dates";
 import { albumAllowsUploads, albumIsLive } from "./lib/albumLifecycle";
@@ -126,6 +126,23 @@ export const getMediaForAlbum = query({
             .order('desc')
             .collect();
     }
+});
+
+/**
+ * The device asset ids (`assetId`: PHAsset localIdentifier on iOS, MediaStore URI on
+ * Android) of everything the caller has uploaded to this album. The upload picker
+ * marks these "Uploaded" so people don't add the same photo twice from one device.
+ */
+export const myAssetIdsInAlbum = query({
+    args: { albumId: v.id("albums") },
+    handler: async (ctx, { albumId }): Promise<string[]> => {
+        const { profile } = await requireMembership(ctx, albumId);
+        const rows = await ctx.db
+            .query("media")
+            .withIndex("by_album_createdBy", q => q.eq("albumId", albumId).eq("createdBy", profile._id))
+            .collect();
+        return rows.filter(m => m.isDeleted !== true).map(m => m.assetId);
+    },
 });
 
 export const createMedia = mutation({
