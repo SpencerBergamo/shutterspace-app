@@ -414,16 +414,11 @@ export const deleteMediaDoc = internalMutation({
         // ADR-0004: decrement global storage usage on hard delete (original + thumbnail).
         await adjustStorageUsed(ctx, media.createdBy, -mediaStorageBytes(media));
 
-        // Clear comments, likes, reactions and reports referencing this media.
+        // Clear comments, reactions and reports referencing this media.
         const comments = await ctx.db.query('comments')
             .withIndex('by_mediaId', q => q.eq('mediaId', mediaId))
             .collect();
         for (const c of comments) await ctx.db.delete(c._id);
-
-        const likes = await ctx.db.query('likes')
-            .withIndex('by_mediaId', q => q.eq('mediaId', mediaId))
-            .collect();
-        for (const l of likes) await ctx.db.delete(l._id);
 
         const reactions = await ctx.db.query('reactions')
             .withIndex('by_mediaId', q => q.eq('mediaId', mediaId))

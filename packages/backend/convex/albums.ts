@@ -600,11 +600,6 @@ export const purgeAlbumDocs = internalMutation({
                 .collect();
             for (const c of comments) await ctx.db.delete(c._id);
 
-            const likes = await ctx.db.query('likes')
-                .withIndex('by_mediaId', q => q.eq('mediaId', m._id))
-                .collect();
-            for (const l of likes) await ctx.db.delete(l._id);
-
             const reactions = await ctx.db.query('reactions')
                 .withIndex('by_mediaId', q => q.eq('mediaId', m._id))
                 .collect();

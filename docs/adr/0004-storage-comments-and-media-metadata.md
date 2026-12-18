@@ -50,6 +50,9 @@ features needed a moderation model consistent with ADR-0001.
 
 ### Likes
 
+> Superseded (2026-12): a like is now a ❤️ in the `reactions` table, one
+> emoji reaction per member per media; the `likes` table was dropped.
+
 8. Any member may **toggle** one like per media (like/unlike).
 
 9. Likes are **not moderatable** — only the liker can unlike. Allowed on any
