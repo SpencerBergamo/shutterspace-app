@@ -1,5 +1,7 @@
 import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
 import { AlbumAboutSheet, type AlbumSheetAction } from "@/src/components/albums/album-about-sheet";
+import { AlbumUploadSheet } from "@/src/components/albums/upload/album-upload-sheet";
+import { useSystemPickerUpload } from "@/src/components/albums/upload/use-system-picker-upload";
 import { AlbumDeletionBanner } from "@/src/components/albums/album-deletion-banner";
 import { AlbumErrorBoundary, withAlbumGallery } from "@/src/components/albums/album-route";
 import { useAlbumActions } from "@/src/components/albums/use-album-actions";
@@ -25,6 +27,8 @@ function AlbumDetailScreen() {
     const role = useQuery(api.albumMembers.getMembership, { albumId });
     const actions = useAlbumActions(album, role);
     const [aboutOpen, setAboutOpen] = useState(false);
+    const [uploadOpen, setUploadOpen] = useState(false);
+    const pickWithSystemPicker = useSystemPickerUpload(albumId, album?.title);
     const [queuedAction, setQueuedAction] = useState<(() => void) | null>(null);
 
     // Alerts, the share sheet and the Edit form can't present over the native
@@ -32,16 +36,17 @@ function AlbumDetailScreen() {
     const fromSheet = (run: () => void) => () => {
         setQueuedAction(() => run);
         setAboutOpen(false);
+        setUploadOpen(false);
     };
 
     useEffect(() => {
-        if (aboutOpen || !queuedAction) return;
+        if (aboutOpen || uploadOpen || !queuedAction) return;
         const timer = setTimeout(() => {
             setQueuedAction(null);
             queuedAction();
         }, SHEET_DISMISS_MS);
         return () => clearTimeout(timer);
-    }, [aboutOpen, queuedAction]);
+    }, [aboutOpen, uploadOpen, queuedAction]);
 
     // ADR-0003 (invite) and the permission model (edit) gate the first group;
     // ADR-0005 the second: the Host deletes or restores, members manage their own data.
@@ -137,6 +142,20 @@ function AlbumDetailScreen() {
                 />
             </Stack.Toolbar>
 
+            {/* The album's main action: add photos and videos from the device. */}
+            <Stack.Toolbar placement="bottom">
+                <Stack.Toolbar.Spacer />
+                <Stack.Toolbar.Button
+                    icon={toolbarIcon("add")}
+                    accessibilityLabel="Add Photos and Videos"
+                    variant="prominent"
+
+                    tintColor={colors.primary}
+                    hidden={!actions.canUpload}
+                    onPress={() => setUploadOpen(true)}
+                />
+            </Stack.Toolbar>
+
             <GalleryGrid
                 albumId={albumId}
                 cover={album.cover}
@@ -153,6 +172,14 @@ function AlbumDetailScreen() {
                 isPresented={aboutOpen}
                 onDismiss={() => setAboutOpen(false)}
                 actionGroups={actionGroups}
+            />
+
+            <AlbumUploadSheet
+                albumId={albumId}
+                albumTitle={album.title}
+                isPresented={uploadOpen}
+                onDismiss={() => setUploadOpen(false)}
+                onUseSystemPicker={fromSheet(() => void pickWithSystemPicker())}
             />
 
             {actions.pendingDeletion ? (

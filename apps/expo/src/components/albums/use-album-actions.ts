@@ -43,6 +43,8 @@ export function useAlbumActions(album: Album | null | undefined, role: MemberRol
     const pendingDeletion = album ? isAlbumPendingDeletion(album) : false;
     const readOnly = album ? isAlbumReadOnly(album) : true;
     const canEdit = !readOnly && (isHost || isModerator);
+    // Everyone in the album may upload while it's active (CONTEXT.md permission model).
+    const canUpload = !readOnly && (isHost || isMember);
     const canInvite = !readOnly && (isHost || isModerator || (role === "member" && !!album?.openInvites));
 
     const showEdit = () => {
@@ -145,6 +147,7 @@ export function useAlbumActions(album: Album | null | undefined, role: MemberRol
         pendingDeletion,
         canEdit,
         canInvite,
+        canUpload,
         showEdit,
         invite,
         confirmDeleteAlbum,
