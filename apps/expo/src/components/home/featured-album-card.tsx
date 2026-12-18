@@ -1,4 +1,4 @@
-import { AlbumCoverImage, ArchivedBadge } from "@/src/components/albums/album-list-card";
+import { AlbumCoverImage, AlbumStatusBadge } from "@/src/components/albums/album-list-card";
 import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
 import { isAlbumReadOnly } from "@/src/lib/albumSort";
 import { formatRelativeTime } from "@/src/utils/formatters";
@@ -54,7 +54,7 @@ export function FeaturedAlbumCard({ album }: FeaturedAlbumCardProps) {
                                 <View style={styles.eyebrow}>
                                     <Text style={styles.eyebrowText}>JUMP BACK IN</Text>
                                 </View>
-                                {readOnly ? <ArchivedBadge /> : null}
+                                {readOnly ? <AlbumStatusBadge album={album} /> : null}
                             </View>
 
                             <View style={[styles.bottom, !readOnly && styles.bottomWithAction]} pointerEvents="none">

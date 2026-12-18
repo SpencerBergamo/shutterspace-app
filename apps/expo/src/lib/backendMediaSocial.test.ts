@@ -116,9 +116,9 @@ describe("getMediaSocialAccess", () => {
         await expect(access(null)).resolves.toBeNull();
     });
 
-    it("stays social in archived albums but not trashed ones", async () => {
+    it("stays readable in archived and trashed albums (ADR-0005)", async () => {
         await expect(access("uid_member", "m_archived")).resolves.toMatchObject({ role: "member" });
-        await expect(access("uid_member", "m_trashed")).resolves.toBeNull();
+        await expect(access("uid_member", "m_trashed")).resolves.toMatchObject({ role: "member" });
     });
 
     it("treats missing or soft-deleted media as unavailable", async () => {
@@ -141,11 +141,27 @@ describe("requireMediaSocialAccess", () => {
     it("throws for trashed albums and missing media", async () => {
         const ctx = fakeCtx(world(), "uid_member");
         await expect(requireMediaSocialAccess(ctx, "m_trashed" as Id<"media">)).rejects.toMatchObject({
-            data: "Album not found",
+            data: "This album is scheduled for deletion",
         });
         await expect(requireMediaSocialAccess(ctx, "m_missing" as Id<"media">)).rejects.toMatchObject({
             data: "Media not found",
         });
+    });
+});
+
+describe("requireMediaSocialAccess with allowTrashed", () => {
+    it("lets removals through in a trashed album", async () => {
+        const ctx = fakeCtx(world(), "uid_member");
+        await expect(
+            requireMediaSocialAccess(ctx, "m_trashed" as Id<"media">, { allowTrashed: true }),
+        ).resolves.toMatchObject({ role: "member" });
+    });
+
+    it("still requires membership", async () => {
+        const ctx = fakeCtx(world(), "uid_outsider");
+        await expect(
+            requireMediaSocialAccess(ctx, "m_trashed" as Id<"media">, { allowTrashed: true }),
+        ).rejects.toMatchObject({ data: "You are not a member of this album" });
     });
 });
 

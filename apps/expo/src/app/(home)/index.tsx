@@ -4,6 +4,7 @@ import { FeaturedAlbumCard } from "@/src/components/home/featured-album-card";
 import { HomeBottomToolbar, HomeHeaderToolbar, useBottomToolbarClearance } from "@/src/components/home/home-toolbars";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { useAllUserAlbums } from "@/src/hooks/use-all-user-albums";
+import { isAlbumPendingDeletion } from "@/src/lib/albumDeletion";
 import { arrangeAlbums, sortAlbums } from "@/src/lib/albumSort";
 import { useHomePreferences } from "@/src/store/useHomePreferences";
 import { api } from "@shutterspace/backend/convex/_generated/api";
@@ -41,7 +42,8 @@ export default function HomeScreen() {
 
     const featuredAlbum = useMemo(() => {
         if (searchActive || !albums || albums.length < FEATURED_MIN_ALBUMS) return undefined;
-        return sortAlbums(albums, "updated")[0];
+        // An album awaiting deletion isn't somewhere to jump back into.
+        return sortAlbums(albums.filter((album) => !isAlbumPendingDeletion(album)), "updated")[0];
     }, [albums, searchActive]);
 
     const startSearch = useCallback(() => setSearchActive(true), []);

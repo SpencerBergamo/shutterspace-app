@@ -5,9 +5,9 @@ import { api, internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { action, internalMutation, internalQuery, mutation, MutationCtx, query, QueryCtx } from "./_generated/server";
 import { deriveEffectiveRole, getCurrentProfile, getMembershipRole } from "./lib/auth";
-import { canMoveMedia, requireMediaSocialAccess } from "./lib/mediaSocial";
+import { canMoveMedia, deleteMediaSocialRows, requireMediaSocialAccess } from "./lib/mediaSocial";
 import { parseExifToEpoch } from "./lib/dates";
-import { albumAllowsUploads, albumIsVisible } from "./lib/albumLifecycle";
+import { albumAllowsUploads, albumIsLive } from "./lib/albumLifecycle";
 import {
     coverFromMedia,
     galleryObjectKeysForMedia,
@@ -49,8 +49,9 @@ export const paginateMedia = query({
         const membership = await getMembershipRole(ctx, albumId);
         if (!membership || membership === 'not-a-member') throw new ConvexError('You are not a member of this album');
 
+        // ADR-0005: a trashed album's gallery stays readable until purge.
         const album = await ctx.db.get(albumId);
-        if (!album || !albumIsVisible(album)) throw new ConvexError('Album not found');
+        if (!album) throw new ConvexError('Album not found');
 
         // Index range excludes soft-deleted rows, so pages are always full.
         return await ctx.db.query('media')
@@ -92,8 +93,9 @@ export const resolveMediaForDelivery = internalQuery({
             );
         }
 
+        // Trashed albums still deliver media, so members can save it (ADR-0005).
         const album = await ctx.db.get(albumId);
-        if (!album || !albumIsVisible(album)) {
+        if (!album) {
             throw new ConvexError("Album not found");
         }
 
@@ -183,7 +185,7 @@ export const createMedia = mutation({
         if (!membership || membership === 'not-a-member') throw new Error('You are not a member of this album');
 
         const album = await ctx.db.get(args.albumId);
-        if (!album || !albumIsVisible(album)) throw new Error('Album not found');
+        if (!album || !albumIsLive(album)) throw new Error('Album not found');
         if (!albumAllowsUploads(album)) {
             throw new Error('Album is archived and no longer accepts uploads');
         }
@@ -415,20 +417,7 @@ export const deleteMediaDoc = internalMutation({
         await adjustStorageUsed(ctx, media.createdBy, -mediaStorageBytes(media));
 
         // Clear comments, reactions and reports referencing this media.
-        const comments = await ctx.db.query('comments')
-            .withIndex('by_mediaId', q => q.eq('mediaId', mediaId))
-            .collect();
-        for (const c of comments) await ctx.db.delete(c._id);
-
-        const reactions = await ctx.db.query('reactions')
-            .withIndex('by_mediaId', q => q.eq('mediaId', mediaId))
-            .collect();
-        for (const r of reactions) await ctx.db.delete(r._id);
-
-        const reports = await ctx.db.query('mediaReports')
-            .withIndex('by_mediaId', q => q.eq('mediaId', mediaId))
-            .collect();
-        for (const r of reports) await ctx.db.delete(r._id);
+        await deleteMediaSocialRows(ctx, mediaId);
 
         await ctx.db.delete(mediaId);
         await releaseAlbumCover(ctx, album, media);
@@ -563,15 +552,16 @@ async function releaseAlbumCover(ctx: MutationCtx, album: Doc<'albums'> | null, 
 /**
  * Checks for moving media to another album; shared by the plan (before any R2
  * copy) and the commit (which re-checks, since the action isn't one transaction).
- * Uploader only, into an active album they're a member of.
+ * Uploader only, into an active album they're a member of. The source may be
+ * trashed: moving out is one way to keep media before a purge (ADR-0005).
  */
 async function assertCanMoveMedia(ctx: QueryCtx, mediaId: Id<'media'>, targetAlbumId: Id<'albums'>) {
-    const access = await requireMediaSocialAccess(ctx, mediaId);
+    const access = await requireMediaSocialAccess(ctx, mediaId, { allowTrashed: true });
     if (!canMoveMedia(access)) throw new ConvexError("You can only move your own uploads");
     if (access.media.albumId === targetAlbumId) throw new ConvexError("It's already in that album");
 
     const target = await ctx.db.get(targetAlbumId);
-    if (!target || !albumIsVisible(target)) throw new ConvexError("Album not found");
+    if (!target || !albumIsLive(target)) throw new ConvexError("Album not found");
     if (!albumAllowsUploads(target)) throw new ConvexError("That album is archived");
     const role = await deriveEffectiveRole(ctx, targetAlbumId, access.profile._id);
     if (role === 'not-a-member') throw new ConvexError("You are not a member of that album");

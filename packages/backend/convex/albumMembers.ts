@@ -1,9 +1,9 @@
 import { ConvexError, v } from "convex/values";
 import { MemberRole, Membership } from "../types/Album";
-import { Id } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
 import { internalMutation, mutation, query } from "./_generated/server";
 import { albumAllowsEdits } from "./lib/albumLifecycle";
-import { deriveEffectiveRole, getMembershipRole, requireProfile } from "./lib/auth";
+import { deriveEffectiveRole, getMembershipRole, requireMembership, requireProfile } from "./lib/auth";
 
 
 // ADR-0001 helpers now live in lib/auth.ts; re-exported for existing importers.
@@ -136,26 +136,82 @@ export const addMember = internalMutation({
     }
 })
 
+/**
+ * Leave an album (ADR-0005). The Host can't leave: they delete the album instead.
+ * With `removeData`, the member's media, comments, reactions and reports in the
+ * album are purged too; otherwise they stay. Allowed in any album status,
+ * including trashed. A pending member leaving just withdraws their request.
+ */
 export const leaveAlbum = mutation({
+    args: { albumId: v.id('albums'), removeData: v.optional(v.boolean()) },
+    handler: async (ctx, { albumId, removeData }) => {
+        const profile = await requireProfile(ctx);
+        const album = await ctx.db.get(albumId);
+        if (!album) throw new ConvexError("Album not found");
+        if (album.hostId === profile._id) {
+            throw new ConvexError("The host can't leave an album. Delete it instead.");
+        }
+
+        const membership = await ctx.db.query('albumMembers')
+            .withIndex('by_album_profileId', q => q.eq('albumId', albumId)
+                .eq('profileId', profile._id))
+            .first();
+        if (!membership) throw new ConvexError("You are not a member of this album");
+
+        await ctx.db.delete(membership._id);
+        if (removeData) {
+            await ctx.scheduler.runAfter(0, internal.memberData.purgeMemberAlbumData, {
+                albumId,
+                profileId: profile._id,
+            });
+        }
+    }
+})
+
+/**
+ * "Delete My Data" (ADR-0005): purge the caller's media, comments, reactions and
+ * reports from an album while staying a member. Not for the Host, who deletes the
+ * album instead. Allowed in any album status, including archived and trashed.
+ */
+export const deleteMyAlbumData = mutation({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }) => {
-        const identity = await ctx.auth.getUserIdentity();
-        if (!identity) throw new Error("Not Authenticated");
-        const profileId = identity.user_id as Id<'profiles'>;
+        const { profile, role } = await requireMembership(ctx, albumId);
+        if (role === 'host') throw new ConvexError("The host can't do this. Delete the album instead.");
+
+        await ctx.scheduler.runAfter(0, internal.memberData.purgeMemberAlbumData, {
+            albumId,
+            profileId: profile._id,
+        });
+    }
+})
+
+/**
+ * Remove someone from an album (ADR-0001, people removal is ranked): the Host
+ * may remove anyone; a Moderator may remove only Members (or decline a pending
+ * request). Their content stays. To remove yourself, use `leaveAlbum`.
+ */
+export const removeMember = mutation({
+    args: { albumId: v.id('albums'), profileId: v.id('profiles') },
+    handler: async (ctx, { albumId, profileId }) => {
+        const { profile, role } = await requireMembership(ctx, albumId);
+        if (profileId === profile._id) throw new ConvexError("Use Leave Album to remove yourself");
+        if (role !== 'host' && role !== 'moderator') throw new ConvexError("You don't have permission to remove people");
 
         const membership = await ctx.db.query('albumMembers')
             .withIndex('by_album_profileId', q => q.eq('albumId', albumId)
                 .eq('profileId', profileId))
             .first();
+        if (!membership) throw new ConvexError("They aren't in this album");
 
-        if (!membership) throw new Error("You are not a member of this album");
+        // Legacy role:'host' rows (pre phase-2) are the Host, who can't be removed.
+        const targetRole = membership.role as string;
+        const targetIsPending = targetRole === 'pending' || membership.status === 'pending';
+        if (targetRole === 'host') throw new ConvexError("The host can't be removed");
+        if (role === 'moderator' && targetRole !== 'member' && !targetIsPending) {
+            throw new ConvexError("Moderators can only remove members");
+        }
+
         await ctx.db.delete(membership._id);
-    }
-})
-
-export const removeMember = mutation({
-    args: { albumId: v.id('albums') },
-    handler: async (ctx, { albumId }) => {
-
     }
 })

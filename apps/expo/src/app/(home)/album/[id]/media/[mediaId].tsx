@@ -178,7 +178,12 @@ function AlbumMediaViewer() {
                 onDelete={handleDelete}
                 onOpenComments={() => setCommentsOpen(true)}
             />
-            <CommentsSheet mediaId={current?._id} open={commentsOpen} onClose={() => setCommentsOpen(false)} />
+            <CommentsSheet
+                mediaId={current?._id}
+                open={commentsOpen}
+                onClose={() => setCommentsOpen(false)}
+                canComment={details?.permissions.interact ?? true}
+            />
         </View>
     );
 }

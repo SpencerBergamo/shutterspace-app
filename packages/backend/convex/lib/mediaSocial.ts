@@ -2,7 +2,7 @@ import { ConvexError } from "convex/values";
 import { MemberRole } from "../../types/Album";
 import { Doc, Id } from "../_generated/dataModel";
 import { MutationCtx, QueryCtx } from "../_generated/server";
-import { albumIsVisible } from "./albumLifecycle";
+import { albumIsLive } from "./albumLifecycle";
 import { deriveEffectiveRole, getCurrentProfile } from "./auth";
 
 type Ctx = QueryCtx | MutationCtx;
@@ -15,10 +15,10 @@ export interface MediaSocialAccess {
 }
 
 /**
- * Who may like or comment on a media item: any active member (or the Host) of a
- * visible album, whatever its status — archived albums stay social (ADR-0004).
- * Returns null when signed out, the media is gone, the album is trashed, or the
- * caller isn't a member; queries use that to render nothing instead of throwing.
+ * Who may see a media item's comments and reactions: any active member (or the
+ * Host), whatever the album's status — trashed albums stay readable during their
+ * deletion notice (ADR-0005). Returns null when signed out, the media is gone, or
+ * the caller isn't a member; queries use that to render nothing instead of throwing.
  */
 export async function getMediaSocialAccess(
     ctx: Ctx,
@@ -31,7 +31,7 @@ export async function getMediaSocialAccess(
     if (!media || media.isDeleted === true) return null;
 
     const album = await ctx.db.get(media.albumId);
-    if (!album || !albumIsVisible(album)) return null;
+    if (!album) return null;
 
     const role = await deriveEffectiveRole(ctx, media.albumId, profile._id);
     if (role === "not-a-member") return null;
@@ -39,10 +39,15 @@ export async function getMediaSocialAccess(
     return { profile, media, album, role };
 }
 
-/** Same as `getMediaSocialAccess`, for mutations: throws a user-facing error instead. */
+/**
+ * For mutations: throws a user-facing error instead of returning null. Trashed
+ * albums are read-only (ADR-0005), so they're refused unless `allowTrashed` is
+ * set, which only removals (deleting a comment, clearing a reaction) pass.
+ */
 export async function requireMediaSocialAccess(
     ctx: Ctx,
     mediaId: Id<"media">,
+    { allowTrashed = false }: { allowTrashed?: boolean } = {},
 ): Promise<MediaSocialAccess> {
     const profile = await getCurrentProfile(ctx);
     if (!profile) throw new ConvexError("User Not Found");
@@ -51,7 +56,10 @@ export async function requireMediaSocialAccess(
     if (!media || media.isDeleted === true) throw new ConvexError("Media not found");
 
     const album = await ctx.db.get(media.albumId);
-    if (!album || !albumIsVisible(album)) throw new ConvexError("Album not found");
+    if (!album) throw new ConvexError("Album not found");
+    if (!allowTrashed && !albumIsLive(album)) {
+        throw new ConvexError("This album is scheduled for deletion");
+    }
 
     const role = await deriveEffectiveRole(ctx, media.albumId, profile._id);
     if (role === "not-a-member") throw new ConvexError("You are not a member of this album");
@@ -181,4 +189,22 @@ export function summarizeReactions(
         .sort(([, a], [, b]) => b.count - a.count || a.first - b.first)
         .map(([emoji, { count }]) => ({ emoji, count }));
     return { counts, total: reactions.length, mine };
+}
+
+/** Delete every comment, reaction and report on one media item (before deleting the media). */
+export async function deleteMediaSocialRows(ctx: MutationCtx, mediaId: Id<"media">): Promise<void> {
+    const comments = await ctx.db.query("comments")
+        .withIndex("by_mediaId", q => q.eq("mediaId", mediaId))
+        .collect();
+    for (const c of comments) await ctx.db.delete(c._id);
+
+    const reactions = await ctx.db.query("reactions")
+        .withIndex("by_mediaId", q => q.eq("mediaId", mediaId))
+        .collect();
+    for (const r of reactions) await ctx.db.delete(r._id);
+
+    const reports = await ctx.db.query("mediaReports")
+        .withIndex("by_mediaId", q => q.eq("mediaId", mediaId))
+        .collect();
+    for (const r of reports) await ctx.db.delete(r._id);
 }
