@@ -30,7 +30,6 @@ import {
  *   3b. backfillStorageUsage             (copies profiles.storageUsedBytes → storageUsage)
  *   4. backfillAlbumCovers
  *   4b. backfillPublicCovers             (issue #13; run after 4, re-runnable)
- *   4c. backfillReactionsFromLikes       (likes → ❤️ reactions; re-runnable)
  *   … later, after rollout verification …
  *   5. dropLegacyHostAlbumMemberRows
  *   6. dropLegacyAlbumLifecycleFields
@@ -642,41 +641,5 @@ export const repairDynamicVideoCovers = internalMutation({
             await syncPublicCover(ctx, album._id, cover);
         }
         return { dryRun: !!dryRun, count: repaired.length, repaired };
-    },
-});
-
-// -----------------------------------------------------------------------------
-// Reactions (likes → ❤️)
-// -----------------------------------------------------------------------------
-
-/**
- * Copy each legacy `likes` row into `reactions` as a ❤️. Skips anyone who
- * already has a reaction on that media, so it's safe to re-run. Leaves `likes`
- * in place; drop the table from schema.ts once this has run on every deployment.
- */
-export const backfillReactionsFromLikes = internalMutation({
-    args: {},
-    returns: v.object({ copied: v.number(), skipped: v.number() }),
-    handler: async (ctx) => {
-        let copied = 0;
-        let skipped = 0;
-        const likes = await ctx.db.query("likes").collect();
-        for (const like of likes) {
-            const existing = await ctx.db.query("reactions")
-                .withIndex("by_mediaId_profileId", q => q.eq("mediaId", like.mediaId).eq("profileId", like.profileId))
-                .first();
-            if (existing || !(await ctx.db.get(like.mediaId))) {
-                skipped++;
-                continue;
-            }
-            await ctx.db.insert("reactions", {
-                mediaId: like.mediaId,
-                profileId: like.profileId,
-                emoji: "❤️",
-                createdAt: like.createdAt,
-            });
-            copied++;
-        }
-        return { copied, skipped };
     },
 });

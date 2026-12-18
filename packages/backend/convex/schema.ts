@@ -240,18 +240,8 @@ export default defineSchema({
         .index("by_parentCommentId", ["parentCommentId"])
         .index('by_mediaId_createdAt', ['mediaId', 'createdAt']),
 
-    // Legacy: superseded by `reactions` (a like is a ❤️ reaction). Copied over by
-    // `migrations:backfillReactionsFromLikes`; drop once that has run everywhere.
-    likes: defineTable({
-        mediaId: v.id("media"),
-        profileId: v.id("profiles"),
-        createdAt: v.number(),
-    }).index("by_mediaId", ["mediaId"])
-        .index("by_profileId", ["profileId"])
-        .index("by_mediaId_profileId", ["mediaId", "profileId"]),
-
     // One emoji reaction per profile per media: any single standard emoji (isReactionEmoji in types/Reaction.ts).
-    // Like likes, reactions aren't moderatable: only the reactor can change or remove one.
+    // A like is a ❤️ reaction. Reactions aren't moderatable: only the reactor can change or remove one.
     reactions: defineTable({
         mediaId: v.id("media"),
         profileId: v.id("profiles"),
