@@ -1,6 +1,7 @@
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import useMediaDelivery from "@/src/hooks/media/use-media-delivery";
 import { formatVideoDuration } from "@/src/utils/formatters";
+import { GalleryVideoBadge } from "./gallery-video-badge";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { Media } from "@shutterspace/backend/types/Media";
 import { Image } from "expo-image";
@@ -10,7 +11,6 @@ import {
     ActivityIndicator,
     Pressable,
     StyleSheet,
-    Text,
     View,
 } from "react-native";
 
@@ -68,21 +68,8 @@ function GalleryTileComponent({ media, albumId }: GalleryTileProps) {
                 <ActivityIndicator size="small" color={colors.caption} />
             ) : null}
 
-            {isVideo && isReady ? (
-                <View style={styles.videoBadge} pointerEvents="none">
-                    {duration != null ? (
-                        <Text style={styles.durationText}>
-                            {formatVideoDuration(duration)}
-                        </Text>
-                    ) : (
-                        <Image
-                            source="sf:play.fill"
-                            style={styles.playIcon}
-                            tintColor="white"
-                        />
-                    )}
-                </View>
-            ) : null}
+            {/* Also while Stream is still processing, so a video never reads as a photo. */}
+            {isVideo ? <GalleryVideoBadge durationMs={duration} /> : null}
         </View>
     );
 
@@ -92,7 +79,16 @@ function GalleryTileComponent({ media, albumId }: GalleryTileProps) {
 
     return (
         <Link href={`/album/${albumId}/media/${media._id}`} asChild>
-            <Pressable>{content}</Pressable>
+            <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                    isVideo
+                        ? duration ? `Video, ${formatVideoDuration(duration)}` : "Video"
+                        : "Photo"
+                }
+            >
+                {content}
+            </Pressable>
         </Link>
     );
 }
@@ -111,24 +107,6 @@ const styles = StyleSheet.create({
     image: {
         width: "100%",
         height: "100%",
-    },
-    videoBadge: {
-        position: "absolute",
-        bottom: 0,
-        right: 0,
-        padding: 8,
-    },
-    durationText: {
-        color: "white",
-        fontSize: 12,
-        fontWeight: "700",
-        textShadowColor: "rgba(0,0,0,0.5)",
-        textShadowOffset: { width: 0, height: 1 },
-        textShadowRadius: 2,
-    },
-    playIcon: {
-        width: 18,
-        height: 18,
     },
     errorIcon: {
         width: 24,

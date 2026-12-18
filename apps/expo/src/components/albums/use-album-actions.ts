@@ -1,11 +1,15 @@
 import { isAlbumPendingDeletion } from "@/src/lib/albumDeletion";
+import { isAlbumReadOnly } from "@/src/lib/albumSort";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import type { Album, MemberRole } from "@shutterspace/backend/types/Album";
 import { useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import { Alert } from "react-native";
+import { useState } from "react";
+import { Alert, Platform, Share } from "react-native";
+
+const INVITE_BASE_URL = "https://shutterspace.app/invite/";
 
 function errorMessage(error: unknown) {
     return error instanceof ConvexError ? String(error.data) : "Please try again.";
@@ -17,19 +21,53 @@ function leaveScreen() {
 }
 
 /**
- * The album's ••• lifecycle actions (ADR-0005), each behind a confirmation:
- * the Host deletes (30-day notice to members) or restores; everyone else can
- * delete their own data or leave, keeping or removing it.
+ * The album's actions (shown in the info sheet) and who gets them:
+ * - Invite: Host and Moderators, and Members when the album has `openInvites` (ADR-0003).
+ * - Edit: Host and Moderators (CONTEXT.md permission model).
+ * - Lifecycle (ADR-0005), each behind a confirmation: the Host deletes (30-day
+ *   notice to members) or restores; everyone else can delete their own data or
+ *   leave, keeping or removing it.
+ * Invite and Edit are hidden once the album is read-only (archived or pending deletion).
  */
 export function useAlbumActions(album: Album | null | undefined, role: MemberRole | undefined) {
     const deleteAlbum = useMutation(api.albums.deleteAlbum);
     const restoreAlbum = useMutation(api.albums.restoreAlbum);
     const leaveAlbum = useMutation(api.albumMembers.leaveAlbum);
     const deleteMyAlbumData = useMutation(api.albumMembers.deleteMyAlbumData);
+    const getOrCreateInviteCode = useMutation(api.inviteCodes.getOrCreateInviteCode);
+    const [inviting, setInviting] = useState(false);
 
     const isHost = role === "host";
+    const isModerator = role === "moderator";
     const isMember = role === "member" || role === "moderator";
     const pendingDeletion = album ? isAlbumPendingDeletion(album) : false;
+    const readOnly = album ? isAlbumReadOnly(album) : true;
+    const canEdit = !readOnly && (isHost || isModerator);
+    const canInvite = !readOnly && (isHost || isModerator || (role === "member" && !!album?.openInvites));
+
+    const showEdit = () => {
+        if (!album) return;
+        router.push(`/(home)/album/${album._id}/settings`);
+    };
+
+    const invite = async () => {
+        if (!album || inviting) return;
+        setInviting(true);
+        try {
+            const code = await getOrCreateInviteCode({ albumId: album._id });
+            const url = `${INVITE_BASE_URL}${code}`;
+            const message = `Join "${album.title}" on Shutterspace`;
+            // iOS shares `url` as its own item; Android only sends `message`.
+            await Share.share(
+                Platform.OS === "ios" ? { message, url } : { message: `${message}: ${url}` },
+                { subject: message },
+            );
+        } catch (error) {
+            Alert.alert("Couldn't Create Invite", errorMessage(error));
+        } finally {
+            setInviting(false);
+        }
+    };
 
     const confirmDeleteAlbum = () => {
         if (!album) return;
@@ -105,6 +143,10 @@ export function useAlbumActions(album: Album | null | undefined, role: MemberRol
         isHost,
         isMember,
         pendingDeletion,
+        canEdit,
+        canInvite,
+        showEdit,
+        invite,
         confirmDeleteAlbum,
         restore,
         confirmDeleteMyData,
