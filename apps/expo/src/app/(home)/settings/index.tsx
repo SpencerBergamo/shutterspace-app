@@ -1,9 +1,7 @@
 import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
-import Avatar from "@/src/components/Avatar";
-import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
-import type { PlatformIconName } from "@/src/components/PlatformIcon/platform-icon.types";
-import { ASSETS } from "@/src/constants/assets";
+import { SettingsProfileRow, SettingsRow } from "@/src/components/Settings/settings-rows";
 import { useAppTheme } from "@/src/context/AppThemeContext";
+import { FieldGroup, Host, Text } from "@expo/ui";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getAuth } from "@react-native-firebase/auth";
 import { api } from "@shutterspace/backend/convex/_generated/api";
@@ -13,21 +11,15 @@ import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
 import * as StoreReview from "expo-store-review";
-import { type ReactNode } from "react";
-import {
-    Alert,
-    Linking,
-    Pressable,
-    ScrollView,
-    Share,
-    StyleSheet,
-    Text,
-    View
-} from "react-native";
+import { Alert, Linking, Share, StyleSheet } from "react-native";
 
+/**
+ * Settings, as a native grouped list: SwiftUI `Form` on iOS, Material 3 grouped
+ * `ListItem`s on Android (via the universal `FieldGroup`).
+ */
 export default function SettingsScreen() {
     const auth = getAuth();
-    const { colors } = useAppTheme();
+    const { colors, colorScheme } = useAppTheme();
     const profile = useQuery(api.profile.getUserProfile);
 
     const handleOpenUrl = async (url: string) => {
@@ -54,34 +46,21 @@ export default function SettingsScreen() {
         ]);
     };
 
-    const handleDeleteAccount = () => {
-        Alert.alert(
-            "Delete Account",
-            "Are you sure you want to delete your account? This action cannot be undone and all your data will be permanently removed.",
-            [
-                { text: "Cancel", style: "cancel" },
-                {
-                    text: "Delete Account",
-                    style: "destructive",
-                    onPress: () => {
-                        console.log("Delete Account");
-                    },
-                },
-            ],
-        );
-    };
-
     const handleClearCache = () => {
         Alert.alert(
             "Clear Cache",
-            "Are you sure you want to clear the cache? This action will clear the cache from your device. All of your data will still be available in your account.",
+            "This removes cached photos and data from this device. Everything in your account stays available.",
             [
                 { text: "Cancel", style: "cancel" },
                 {
                     text: "Clear",
                     style: "destructive",
                     onPress: async () => {
-                        await AsyncStorage.clear();
+                        await Promise.all([
+                            AsyncStorage.clear(),
+                            Image.clearDiskCache(),
+                            Image.clearMemoryCache(),
+                        ]);
                         Alert.alert("Cache Cleared", "The cache has been cleared successfully.");
                     },
                 },
@@ -112,293 +91,77 @@ export default function SettingsScreen() {
                 <Stack.Toolbar.Button icon={toolbarIcon("close")} accessibilityLabel="Close" onPress={() => router.dismiss()} />
             </Stack.Toolbar>
 
-            <ScrollView
-                style={[styles.screen, { backgroundColor: colors.background }]}
-                contentInsetAdjustmentBehavior="automatic"
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={styles.content}
-            >
-                <Pressable
-                    onPress={() => router.push("/(home)/settings/edit-profile")}
-                    style={({ pressed }) => [
-                        styles.card,
-                        styles.profileCard,
-                        { backgroundColor: colors.surface },
-                        pressed && styles.pressed,
-                    ]}
-                >
-                    <Avatar
-                        nickname={profile?.nickname ?? "No User"}
-                        avatarKey={profile?.avatarKey}
-                        size={52}
-                    />
-                    <View style={styles.profileContent}>
-                        <Text style={[styles.profileName, { color: colors.text }]} numberOfLines={1}>
-                            {profile?.nickname ?? "Your profile"}
-                        </Text>
-                        <Text style={[styles.profileSubtitle, { color: colors.caption }]} numberOfLines={1}>
-                            {profile?.email ?? "Add your details"}
-                        </Text>
-                    </View>
-                    <PlatformIcon name="chevronRight" size={16} color={colors.caption} />
-                </Pressable>
+            <Host style={styles.host} colorScheme={colorScheme} seedColor={colors.primary}>
+                <FieldGroup>
+                    <FieldGroup.Section>
+                        <SettingsProfileRow
+                            nickname={profile?.nickname}
+                            email={profile?.email}
+                            avatarKey={profile?.avatarKey}
+                            onPress={() => router.push("/(home)/settings/edit-profile")}
+                            colors={colors}
+                        />
+                    </FieldGroup.Section>
 
-                <Text style={[styles.sectionLabel, { color: colors.caption }]}>Account</Text>
-                <SettingsCard colors={colors}>
-                    <SettingsRow
-                        colors={colors}
-                        title="Share Profile"
-                        iconName="share"
-                        onPress={handleShareProfile}
-                    />
-                    <SettingsRow
-                        colors={colors}
-                        title="Shutterspace Plan"
-                        icon={
-                            <Image
-                                source={ASSETS.logo}
-                                style={styles.logoIcon}
-                                contentFit="contain"
-                            />
-                        }
-                        disabled
-                        trailing={
-                            <Text style={[styles.comingSoon, { color: colors.caption }]}>Coming soon</Text>
-                        }
-                        isLast
-                    />
-                </SettingsCard>
+                    <FieldGroup.Section title="Account">
+                        <SettingsRow colors={colors} title="Share Profile" icon="share" onPress={handleShareProfile} />
+                        <SettingsRow colors={colors} title="Shutterspace Plan" icon="plan" comingSoon />
+                    </FieldGroup.Section>
 
-                <Text style={[styles.sectionLabel, { color: colors.caption }]}>Support</Text>
-                <SettingsCard colors={colors}>
-                    <SettingsRow
-                        colors={colors}
-                        title="Rate Shutterspace"
-                        iconName="star"
-                        onPress={handleReviewApp}
-                    />
-                    <SettingsRow
-                        colors={colors}
-                        title="Report a Problem"
-                        iconName="help"
-                        onPress={() => router.push("/(home)/settings/contact-us")}
-                        isLast
-                    />
-                </SettingsCard>
+                    <FieldGroup.Section title="Preferences">
+                        <SettingsRow colors={colors} title="Notifications" icon="notifications" comingSoon />
+                        <SettingsRow colors={colors} title="Appearance" icon="appearance" comingSoon />
+                        <SettingsRow
+                            colors={colors}
+                            title="App Permissions"
+                            icon="permissions"
+                            onPress={() => Linking.openSettings()}
+                        />
+                        <SettingsRow colors={colors} title="Clear Cache" icon="storage" onPress={handleClearCache} />
+                    </FieldGroup.Section>
 
-                <Text style={[styles.sectionLabel, { color: colors.caption }]}>Legal</Text>
-                <SettingsCard colors={colors}>
-                    <SettingsRow
-                        colors={colors}
-                        title="Terms of Service"
-                        iconName="document"
-                        onPress={() => handleOpenUrl("https://shutterspace.app/terms")}
-                    />
-                    <SettingsRow
-                        colors={colors}
-                        title="Privacy Policy"
-                        iconName="shield"
-                        onPress={() => handleOpenUrl("https://shutterspace.app/privacy")}
-                        isLast
-                    />
-                </SettingsCard>
+                    <FieldGroup.Section title="Support">
+                        <SettingsRow colors={colors} title="Rate Shutterspace" icon="star" onPress={handleReviewApp} />
+                        <SettingsRow
+                            colors={colors}
+                            title="Report a Problem"
+                            icon="help"
+                            onPress={() => router.push("/(home)/settings/contact-us")}
+                        />
+                    </FieldGroup.Section>
 
-                <SettingsCard colors={colors}>
-                    <SettingsRow
-                        colors={colors}
-                        title="Sign Out"
-                        iconName="logout"
-                        onPress={handleLogout}
-                    />
-                    <SettingsRow
-                        colors={colors}
-                        title="Delete Account"
-                        iconName="delete"
-                        onPress={handleDeleteAccount}
-                        destructive
-                        isLast
-                    />
-                </SettingsCard>
+                    <FieldGroup.Section title="Legal">
+                        <SettingsRow
+                            colors={colors}
+                            title="Terms of Service"
+                            icon="document"
+                            onPress={() => handleOpenUrl("https://shutterspace.app/terms")}
+                        />
+                        <SettingsRow
+                            colors={colors}
+                            title="Privacy Policy"
+                            icon="shield"
+                            onPress={() => handleOpenUrl("https://shutterspace.app/privacy")}
+                        />
+                    </FieldGroup.Section>
 
-                <Pressable onPress={handleClearCache} style={styles.clearCacheButton}>
-                    <Text style={[styles.clearCacheText, { color: colors.caption }]}>Clear Cache</Text>
-                </Pressable>
-
-                <View style={styles.footer}>
-                    <Text style={[styles.footerTitle, { color: colors.caption }]}>Shutterspace</Text>
-                    <Text style={[styles.footerVersion, { color: colors.caption }]}>
-                        Version {Constants.expoConfig?.version ?? "—"}
-                    </Text>
-                </View>
-            </ScrollView>
+                    <FieldGroup.Section>
+                        <SettingsRow colors={colors} title="Sign Out" icon="logout" onPress={handleLogout} destructive />
+                        <SettingsRow colors={colors} title="Delete Account" icon="delete" destructive comingSoon />
+                        <FieldGroup.SectionFooter>
+                            <Text textStyle={{ fontSize: 12, color: colors.caption }}>
+                                {`Shutterspace ${Constants.expoConfig?.version ?? "—"}`}
+                            </Text>
+                        </FieldGroup.SectionFooter>
+                    </FieldGroup.Section>
+                </FieldGroup>
+            </Host>
         </>
     );
 }
 
-function SettingsCard({
-    colors,
-    children,
-}: {
-    colors: ReturnType<typeof useAppTheme>["colors"];
-    children: ReactNode;
-}) {
-    return (
-        <View style={[styles.card, { backgroundColor: colors.surface }]}>
-            {children}
-        </View>
-    );
-}
-
-function SettingsRow({
-    title,
-    iconName,
-    icon,
-    onPress,
-    trailing,
-    destructive,
-    disabled,
-    isLast,
-    colors,
-}: {
-    title: string;
-    iconName?: PlatformIconName;
-    icon?: ReactNode;
-    onPress?: () => void;
-    trailing?: ReactNode;
-    destructive?: boolean;
-    disabled?: boolean;
-    isLast?: boolean;
-    colors: ReturnType<typeof useAppTheme>["colors"];
-}) {
-    const labelColor = destructive ? colors.danger : colors.text;
-    const iconColor = destructive ? colors.danger : colors.text;
-
-    return (
-        <Pressable
-            onPress={onPress}
-            disabled={disabled || !onPress}
-            style={({ pressed }) => [
-                styles.row,
-                !isLast && [styles.rowDivider, { borderBottomColor: colors.border }],
-                pressed && !disabled && styles.pressed,
-                disabled && styles.disabled,
-            ]}
-        >
-            {icon ?? (
-                iconName ? (
-                    <PlatformIcon name={iconName} size={20} color={iconColor} />
-                ) : null
-            )}
-            <Text
-                style={[styles.rowTitle, { color: labelColor }]}
-                numberOfLines={1}
-            >
-                {title}
-            </Text>
-            {trailing ?? (
-                !disabled && onPress ? (
-                    <PlatformIcon name="chevronRight" size={16} color={colors.caption} />
-                ) : null
-            )}
-        </Pressable>
-    );
-}
-
 const styles = StyleSheet.create({
-    screen: {
+    host: {
         flex: 1,
-    },
-    content: {
-        paddingHorizontal: 16,
-        paddingBottom: 32,
-        gap: 8,
-    },
-    headerButton: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
-        justifyContent: "center",
-        alignItems: "center",
-        marginLeft: 4,
-    },
-    card: {
-        borderRadius: 16,
-        borderCurve: "continuous",
-        overflow: "hidden",
-    },
-    profileCard: {
-        flexDirection: "row",
-        alignItems: "center",
-        padding: 16,
-        marginBottom: 8,
-    },
-    profileContent: {
-        flex: 1,
-        gap: 2,
-        marginLeft: 12,
-    },
-    profileName: {
-        fontSize: 17,
-        fontWeight: "600",
-    },
-    profileSubtitle: {
-        fontSize: 14,
-    },
-    sectionLabel: {
-        fontSize: 13,
-        fontWeight: "500",
-        marginLeft: 4,
-        marginTop: 8,
-        marginBottom: 4,
-    },
-    row: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 14,
-        paddingHorizontal: 16,
-        paddingVertical: 14,
-    },
-    rowDivider: {
-        borderBottomWidth: StyleSheet.hairlineWidth,
-    },
-    rowTitle: {
-        flex: 1,
-        fontSize: 16,
-        fontWeight: "500",
-    },
-    comingSoon: {
-        fontSize: 13,
-        fontWeight: "500",
-    },
-    logoIcon: {
-        width: 20,
-        height: 20,
-    },
-    clearCacheButton: {
-        alignItems: "center",
-        paddingVertical: 12,
-        marginTop: 4,
-    },
-    clearCacheText: {
-        fontSize: 15,
-        fontWeight: "500",
-    },
-    footer: {
-        alignItems: "center",
-        gap: 2,
-        paddingTop: 4,
-    },
-    footerTitle: {
-        fontSize: 14,
-        fontWeight: "500",
-    },
-    footerVersion: {
-        fontSize: 12,
-    },
-    pressed: {
-        opacity: 0.7,
-    },
-    disabled: {
-        opacity: 0.5,
     },
 });
