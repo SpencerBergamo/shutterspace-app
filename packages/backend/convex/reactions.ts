@@ -5,7 +5,8 @@ import { requireMediaSocialAccess } from "./lib/mediaSocial";
 
 /**
  * React to media with one emoji, replace your reaction, or remove it (`emoji: null`).
- * Any member, on any album status but trashed (ADR-0004: social, not uploads).
+ * Any member, on any album status but trashed (ADR-0004: social, not uploads);
+ * in a trashed album a reaction can still be removed (ADR-0005).
  * Counts are read through `mediaDetails.getMediaDetails`.
  */
 export const setReaction = mutation({
@@ -13,7 +14,7 @@ export const setReaction = mutation({
     returns: v.union(v.string(), v.null()),
     handler: async (ctx, { mediaId, emoji }) => {
         if (emoji !== null && !isReactionEmoji(emoji)) throw new ConvexError("Unsupported reaction");
-        const { profile } = await requireMediaSocialAccess(ctx, mediaId);
+        const { profile } = await requireMediaSocialAccess(ctx, mediaId, { allowTrashed: emoji === null });
 
         const existing = await ctx.db.query("reactions")
             .withIndex("by_mediaId_profileId", q => q.eq("mediaId", mediaId).eq("profileId", profile._id))

@@ -165,7 +165,9 @@ export const deleteVideo = internalAction({
         await axios.delete(url, {
             headers: {
                 Authorization: `Bearer ${API_TOKEN}`,
-            }
+            },
+            // Already gone counts as deleted, so purges can be retried.
+            validateStatus: (status) => (status >= 200 && status < 300) || status === 404,
         }).catch(e => {
             console.error('Failed to delete video from Cloudflare Stream', e);
             throw new ConvexError('Failed to delete video');

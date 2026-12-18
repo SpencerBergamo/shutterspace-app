@@ -115,7 +115,7 @@ function details(overrides: Partial<MediaDetails> = {}): MediaDetails {
         reactions: { counts: [], total: 0, mine: null },
         commentCount: 2,
         reportedByMe: false,
-        permissions: { delete: true, editCaption: true, move: true, report: true },
+        permissions: { delete: true, editCaption: true, move: true, report: true, interact: true },
         ...overrides,
     } as MediaDetails;
 }
@@ -151,7 +151,7 @@ describe("••• menu", () => {
     });
 
     it("hides what a plain member can't do", async () => {
-        await renderOverlay({ details: details({ permissions: { delete: false, editCaption: false, move: false, report: true } }) });
+        await renderOverlay({ details: details({ permissions: { delete: false, editCaption: false, move: false, report: true, interact: true } }) });
         expect(menuItems()).toEqual(["Save to Photos", "Flag Inappropriate"]);
     });
 

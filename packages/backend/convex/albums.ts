@@ -7,19 +7,20 @@ import { action, internalAction, internalMutation, internalQuery, mutation, quer
 import {
     albumAllowsEdits,
     albumAllowsUploads,
-    albumIsVisible,
+    albumIsLive,
     defaultExpiresAt,
     getEffectiveStatus,
-    PURGE_DELAY_MS,
     rescheduleArchiveJob,
-    statusAfterRestore,
+    restoreTrashedAlbum,
+    trashAlbum,
 } from "./lib/albumLifecycle";
+import { deleteMediaAssets } from "./lib/mediaAssets";
+import { deleteMediaSocialRows } from "./lib/mediaSocial";
 import { getCurrentProfile, getMembershipRole } from "./lib/auth";
 import {
     albumCoverValidator,
     coverFromMedia,
     CUSTOM_COVER_IMAGE_ID,
-    galleryObjectKeysForMedia,
     isCustomCoverObject,
     patchCoverFromLatestReady,
 } from "./lib/albumCover";
@@ -116,9 +117,10 @@ async function getAccessibleAlbumsForProfile(
         .withIndex('by_hostId', q => q.eq('hostId', profileId))
         .collect();
 
+    // ADR-0005: trashed albums stay listed for their deletion notice period.
     const byId = new Map<string, Doc<'albums'>>();
     for (const album of [...hosted, ...memberAlbums]) {
-        if (album && albumIsVisible(album)) {
+        if (album) {
             byId.set(album._id, album);
         }
     }
@@ -136,9 +138,9 @@ export const queryAlbum = query({
         const membership = await getMembershipRole(ctx, albumId);
         if (!membership || membership === 'not-a-member') return null;
 
+        // ADR-0005: a trashed album stays readable by its roster until purge.
         const album = await ctx.db.get(albumId);
-        // ADR-0002: trashed albums are hidden from everyone.
-        if (!album || !albumIsVisible(album)) return null;
+        if (!album) return null;
 
         return album;
     }
@@ -274,7 +276,7 @@ export const joinViaInviteCode = mutation({
 
         const role = invite.role;
         const album = await ctx.db.get(invite.albumId);
-        if (!album || !albumIsVisible(album)) throw new Error('Album not found');
+        if (!album || !albumIsLive(album)) throw new Error('Album not found');
         if (!albumAllowsEdits(album)) throw new Error('Album is no longer accepting new members');
 
         // ADR-0001: the Host is never a member row.
@@ -346,7 +348,10 @@ export const updateAlbum = mutation({
     },
 });
 
-/** Host-only: move album to trash and schedule a hard purge (ADR-0002). */
+/**
+ * Host-only: move the album to trash and schedule its hard purge (ADR-0002).
+ * Members keep read-only access for the notice period (ADR-0005).
+ */
 export const deleteAlbum = mutation({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }) => {
@@ -355,31 +360,7 @@ export const deleteAlbum = mutation({
 
         const album = await ctx.db.get(albumId);
         if (!album) throw new ConvexError('Album not found');
-        if (getEffectiveStatus(album) === 'trashed') return;
-
-        if (album.scheduledArchiveId) {
-            await ctx.scheduler.cancel(album.scheduledArchiveId);
-        }
-        if (album.scheduledDeletionId) {
-            await ctx.scheduler.cancel(album.scheduledDeletionId);
-        }
-
-        const now = Date.now();
-        const deletionScheduledAt = now + PURGE_DELAY_MS;
-        const scheduledDeletionId = await ctx.scheduler.runAt(
-            deletionScheduledAt,
-            internal.albums.purgeAlbum,
-            { albumId },
-        );
-
-        await ctx.db.patch(albumId, {
-            status: 'trashed',
-            isDeleted: true,
-            deletionScheduledAt,
-            scheduledDeletionId,
-            scheduledArchiveId: undefined,
-            updatedAt: now,
-        });
+        await trashAlbum(ctx, album);
     },
 });
 
@@ -394,24 +375,7 @@ export const restoreAlbum = mutation({
         if (!album) throw new ConvexError('Album not found');
         if (getEffectiveStatus(album) !== 'trashed') throw new ConvexError('Album is not in trash');
 
-        if (album.scheduledDeletionId) {
-            await ctx.scheduler.cancel(album.scheduledDeletionId);
-        }
-
-        const restoredStatus = statusAfterRestore(album);
-        const now = Date.now();
-        await ctx.db.patch(albumId, {
-            status: restoredStatus,
-            isDeleted: false,
-            deletionScheduledAt: undefined,
-            scheduledDeletionId: undefined,
-            updatedAt: now,
-        });
-
-        const updated = await ctx.db.get(albumId);
-        if (updated && restoredStatus === 'active') {
-            await rescheduleArchiveJob(ctx, albumId, updated, updated.expiresAt);
-        }
+        await restoreTrashedAlbum(ctx, album);
     },
 });
 
@@ -583,37 +547,45 @@ export const archiveAlbumAtExpiry = internalMutation({
     },
 });
 
-/** Hard-delete all Convex docs for a trashed album (called after R2/Stream purge). */
+/** Media rows deleted per purge batch; keeps each mutation well under Convex limits. */
+const PURGE_BATCH_SIZE = 50;
+
+/** The next batch of a trashed album's media, or null when the album isn't trashed. */
+export const nextAlbumPurgeBatch = internalQuery({
+    args: { albumId: v.id('albums') },
+    handler: async (ctx, { albumId }) => {
+        const album = await ctx.db.get(albumId);
+        if (!album || getEffectiveStatus(album) !== 'trashed') return null;
+        return await ctx.db.query('media')
+            .withIndex('by_albumId', q => q.eq('albumId', albumId))
+            .take(PURGE_BATCH_SIZE);
+    },
+});
+
+/**
+ * Delete media docs whose assets are already gone, with their comments, reactions
+ * and reports, and free their uploaders' storage (ADR-0004). No cover fallback:
+ * the album itself is being purged.
+ */
+export const purgeAlbumMediaDocs = internalMutation({
+    args: { mediaIds: v.array(v.id('media')) },
+    handler: async (ctx, { mediaIds }) => {
+        for (const mediaId of mediaIds) {
+            const m = await ctx.db.get(mediaId);
+            if (!m) continue;
+            await deleteMediaSocialRows(ctx, mediaId);
+            await adjustStorageUsed(ctx, m.createdBy, -mediaStorageBytes(m));
+            await ctx.db.delete(mediaId);
+        }
+    },
+});
+
+/** Last purge step: memberships, invites, cover bytes and the album doc. Media is already gone. */
 export const purgeAlbumDocs = internalMutation({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }) => {
         const album = await ctx.db.get(albumId);
         if (!album || getEffectiveStatus(album) !== 'trashed') return;
-
-        const media = await ctx.db.query('media')
-            .withIndex('by_albumId', q => q.eq('albumId', albumId))
-            .collect();
-
-        for (const m of media) {
-            const comments = await ctx.db.query('comments')
-                .withIndex('by_mediaId', q => q.eq('mediaId', m._id))
-                .collect();
-            for (const c of comments) await ctx.db.delete(c._id);
-
-            const reactions = await ctx.db.query('reactions')
-                .withIndex('by_mediaId', q => q.eq('mediaId', m._id))
-                .collect();
-            for (const r of reactions) await ctx.db.delete(r._id);
-
-            const reports = await ctx.db.query('mediaReports')
-                .withIndex('by_mediaId', q => q.eq('mediaId', m._id))
-                .collect();
-            for (const r of reports) await ctx.db.delete(r._id);
-
-            // ADR-0004: purge frees the owner's storage too.
-            await adjustStorageUsed(ctx, m.createdBy, -mediaStorageBytes(m));
-            await ctx.db.delete(m._id);
-        }
 
         // Cover-only / custom cover.jpg bytes.
         if (album.cover && isCustomCoverObject(album.cover)) {
@@ -634,10 +606,26 @@ export const purgeAlbumDocs = internalMutation({
     },
 });
 
-/** ADR-0002: purge backing assets then delete all Convex docs. */
+/**
+ * ADR-0002: purge a trashed album. Deletes media in batches (assets first, then
+ * docs), rescheduling itself until none are left, then removes covers and the
+ * remaining docs. Safe to re-run; a restored album stops the purge.
+ */
 export const purgeAlbum = internalAction({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }) => {
+        const batch = await ctx.runQuery(internal.albums.nextAlbumPurgeBatch, { albumId });
+        if (batch === null) return;
+
+        for (const m of batch) await deleteMediaAssets(ctx, m);
+        if (batch.length > 0) {
+            await ctx.runMutation(internal.albums.purgeAlbumMediaDocs, { mediaIds: batch.map(m => m._id) });
+        }
+        if (batch.length === PURGE_BATCH_SIZE) {
+            await ctx.scheduler.runAfter(0, internal.albums.purgeAlbum, { albumId });
+            return;
+        }
+
         const album = await ctx.runQuery(internal.albums.getTrashedAlbum, { albumId });
         if (!album) return;
 
@@ -654,19 +642,6 @@ export const purgeAlbum = internalAction({
         } catch (e) {
             // Best-effort orphan sweep; never block the purge on it.
             console.error(`Failed to sweep public covers for album ${albumId}`, e);
-        }
-
-        const media = await ctx.runQuery(internal.media.listMediaForAlbum, { albumId });
-        for (const m of media) {
-            if (m.identifier.type === 'image') {
-                for (const objectKey of galleryObjectKeysForMedia(m)) {
-                    await ctx.runAction(internal.r2.deleteObject, { objectKey });
-                }
-            } else if (m.identifier.type === 'video') {
-                await ctx.runAction(internal.cloudflare.deleteVideo, {
-                    videoUID: m.identifier.videoUid,
-                });
-            }
         }
 
         await ctx.runMutation(internal.albums.purgeAlbumDocs, { albumId });
@@ -687,7 +662,7 @@ export const assertAlbumAcceptsUploads = internalQuery({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }) => {
         const album = await ctx.db.get(albumId);
-        if (!album || !albumIsVisible(album)) throw new Error('Album not found');
+        if (!album || !albumIsLive(album)) throw new Error('Album not found');
         if (!albumAllowsUploads(album)) {
             throw new Error('Album is archived and no longer accepts uploads');
         }
@@ -699,7 +674,7 @@ export const assertAlbumAcceptsEdits = internalQuery({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }) => {
         const album = await ctx.db.get(albumId);
-        if (!album || !albumIsVisible(album)) throw new Error('Album not found');
+        if (!album || !albumIsLive(album)) throw new Error('Album not found');
         if (!albumAllowsEdits(album)) {
             throw new Error('Album is read-only');
         }
@@ -711,7 +686,9 @@ export const getAlbumById = internalQuery({
     args: { albumId: v.id('albums') },
     handler: async (ctx, { albumId }) => {
         const album = await ctx.db.get(albumId);
-        if (!album || getEffectiveStatus(album) === 'trashed') throw new Error('Album not found');
+        // Trashed albums stay readable (ADR-0005); write paths gate on
+        // assertAlbumAcceptsUploads / assertAlbumAcceptsEdits first.
+        if (!album) throw new Error('Album not found');
 
         return album;
     },

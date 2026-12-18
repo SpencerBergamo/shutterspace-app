@@ -5,7 +5,8 @@ import { Profile } from "./Profile";
 // ADR-0002: explicit album lifecycle.
 // - active   — accepts uploads/edits.
 // - archived — read-only; still viewable; owner may delete own content.
-// - trashed  — host-deleted, hidden from everyone, restorable until purge.
+// - trashed  — host-deleted; read-only to the roster for a 30-day notice
+//              (ADR-0005), restorable by the Host until purge.
 export type AlbumStatus = 'active' | 'archived' | 'trashed';
 
 /** Denormalized album cover for list / header / invite surfaces. */

@@ -25,10 +25,12 @@ interface CommentsSheetProps {
     mediaId: Id<"media"> | undefined;
     open: boolean;
     onClose: () => void;
+    /** False while the album awaits deletion: comments are read-only (ADR-0005). */
+    canComment?: boolean;
 }
 
 /** Comments for the media viewer, in Expo UI's native sheet (half, then full height). */
-export function CommentsSheet({ mediaId, open, onClose }: CommentsSheetProps) {
+export function CommentsSheet({ mediaId, open, onClose, canComment = true }: CommentsSheetProps) {
     const { colors } = useAppTheme();
 
     return (
@@ -40,12 +42,12 @@ export function CommentsSheet({ mediaId, open, onClose }: CommentsSheetProps) {
             onClose={onClose}
         >
             {/* Mounted only while open, so the queries don't run behind the viewer. */}
-            {open && mediaId ? <CommentsContent mediaId={mediaId} /> : null}
+            {open && mediaId ? <CommentsContent mediaId={mediaId} canComment={canComment} /> : null}
         </BottomSheet>
     );
 }
 
-function CommentsContent({ mediaId }: { mediaId: Id<"media"> }) {
+function CommentsContent({ mediaId, canComment }: { mediaId: Id<"media">; canComment: boolean }) {
     const { colors } = useAppTheme();
     const comments = useQuery(api.comment.getMediaComments, { mediaId });
     const addComment = useMutation(api.comment.addComment);
@@ -133,12 +135,12 @@ function CommentsContent({ mediaId }: { mediaId: Id<"media"> }) {
             <CommentRow
                 comment={item.comment}
                 isReply={item.isReply}
-                onReply={onReply}
+                onReply={canComment ? onReply : undefined}
                 onCopy={onCopy}
                 onDelete={onDelete}
             />
         ),
-        [onReply, onCopy, onDelete],
+        [onReply, onCopy, onDelete, canComment],
     );
 
     const title = countLabel(comments?.length ?? 0, "Comment") || "Comments";
@@ -202,7 +204,11 @@ function CommentsContent({ mediaId }: { mediaId: Id<"media"> }) {
                     }
                 />
             )}
-            {comments ? (
+            {comments && !canComment ? (
+                <Text style={[styles.message, styles.closedNotice, { color: colors.caption, borderTopColor: colors.border }]}>
+                    This album is scheduled for deletion, so new comments are closed.
+                </Text>
+            ) : comments ? (
                 <CommentComposer
                     ref={inputRef}
                     value={text}
@@ -220,6 +226,12 @@ function CommentsContent({ mediaId }: { mediaId: Id<"media"> }) {
 const styles = StyleSheet.create({
     root: {
         flex: 1,
+    },
+    closedNotice: {
+        textAlign: "center",
+        paddingHorizontal: 24,
+        paddingVertical: 16,
+        borderTopWidth: StyleSheet.hairlineWidth,
     },
     title: {
         fontSize: 17,

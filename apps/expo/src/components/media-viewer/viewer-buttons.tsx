@@ -60,13 +60,15 @@ interface HeartButtonProps {
     total: number;
     onPress: () => void;
     onLongPress: () => void;
+    /** Shows the count only, e.g. while the album awaits deletion. */
+    disabled?: boolean;
 }
 
 /**
  * Tap to like (❤️) or take your reaction back; hold for the reaction bar.
  * Shows a filled heart when you liked it, or your emoji when you reacted with another.
  */
-export function HeartButton({ mine, total, onPress, onLongPress }: HeartButtonProps) {
+export function HeartButton({ mine, total, onPress, onLongPress, disabled = false }: HeartButtonProps) {
     const liked = mine === LIKE_EMOJI;
     const label = mine === null ? "Like" : liked ? "Unlike" : `Remove your ${mine} reaction`;
 
@@ -76,7 +78,8 @@ export function HeartButton({ mine, total, onPress, onLongPress }: HeartButtonPr
             accessibilityRole="button"
             accessibilityLabel={label}
             accessibilityHint="Hold for more reactions"
-            accessibilityState={{ selected: mine !== null }}
+            accessibilityState={{ selected: mine !== null, disabled }}
+            disabled={disabled}
             accessibilityActions={[{ name: "longpress", label: "More reactions" }]}
             onAccessibilityAction={({ nativeEvent }) => {
                 if (nativeEvent.actionName === "longpress") onLongPress();

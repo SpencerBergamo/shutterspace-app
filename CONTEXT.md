@@ -53,6 +53,8 @@ R2 (images/avatars) + Stream (video).
 | Move media to another album | own only | own only | own only |
 | Delete/moderate **others'** content | ✗ | ✓ — any **non-Host** content (incl. other moderators') | ✓ |
 | Remove people | ✗ | members only | anyone |
+| Leave (keep or delete own data) | ✓ | ✓ | ✗ (deletes instead) |
+| Delete all own data in the album | ✓ | ✓ | ✗ (deletes instead) |
 | Promote/demote moderators | ✗ | ✗ | ✓ |
 | Edit album/event settings (title, dates, location) | ✗ | ✓ | ✓ |
 | Delete the whole album | ✗ | ✗ | ✓ |
@@ -84,7 +86,8 @@ Two deliberate asymmetries:
   - **active** — Normal; accepts uploads and edits.
   - **archived** — Read-only after expiry. New uploads/edits blocked, but a member
     may still **delete their own** content. Stays viewable indefinitely.
-  - **trashed** — Host-deleted; hidden from everyone, restorable until purge.
+  - **trashed** — Host-deleted; read-only to the roster for a 30-day **deletion
+    notice** (ADR-0005), restorable by the Host until purge.
 
 - **`expiresAt`** — Epoch ms when the album auto-**archives**. Default = event
   `end` + a grace window (so stragglers can still upload); host may override.
@@ -94,6 +97,18 @@ Two deliberate asymmetries:
   `trashed`, schedules a hard **purge** at `deletionScheduledAt` (a Convex
   scheduled function, `scheduledDeletionId`), and lets the host **restore** until
   then. Purge removes Convex docs **and** R2 objects / Stream videos.
+
+- **Deletion notice** — The 30 days between trash and purge (ADR-0005). Members
+  still see the album, marked "Deletes in N days", and can view, save or move
+  out their media, delete their own content, or leave. Nothing new can be added:
+  no uploads, comments, reactions, flags or joins. There is no ownership transfer.
+
+- **Leave** — A non-Host member exits an album, choosing to **keep** or **delete**
+  what they added. The Host can't leave; they delete the album instead.
+
+- **Delete my data** — A non-Host member purges everything they added to one
+  album (media, comments and replies to them, reactions, flags) and stays a
+  member.
 
 ## Media
 

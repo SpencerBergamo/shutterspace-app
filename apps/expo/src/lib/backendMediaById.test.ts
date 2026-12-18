@@ -108,9 +108,9 @@ describe("getAlbumMediaById", () => {
         await expect(get("uid_member", "m_missing")).resolves.toBeNull();
     });
 
-    it("rejects trashed albums like paginateMedia", async () => {
+    it("still serves media from a trashed album during its deletion notice (ADR-0005)", async () => {
         const tables = world();
         tables.albums[0] = { ...tables.albums[0], status: "trashed" };
-        await expect(get("uid_member", "m_live", tables)).rejects.toThrow("Album not found");
+        await expect(get("uid_member", "m_live", tables)).resolves.toMatchObject({ _id: "m_live" });
     });
 });

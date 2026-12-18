@@ -37,7 +37,12 @@ export function albumAllowsEdits(album: Doc<"albums">, now?: number): boolean {
     return getEffectiveStatus(album, now) === "active";
 }
 
-export function albumIsVisible(album: Doc<"albums">): boolean {
+/**
+ * Not trashed. Gates writes and new entry (invites, joins, social activity).
+ * Reads don't use it: a trashed album stays visible to its roster for its
+ * deletion notice period (ADR-0005).
+ */
+export function albumIsLive(album: Doc<"albums">): boolean {
     return getEffectiveStatus(album) !== "trashed";
 }
 
@@ -82,4 +87,63 @@ export async function rescheduleArchiveJob(
             : await ctx.scheduler.runAt(expiresAt, internal.albums.archiveAlbumAtExpiry, { albumId });
 
     await ctx.db.patch(albumId, { scheduledArchiveId });
+}
+
+/**
+ * Move an album to trash and schedule its hard purge (ADR-0002, ADR-0005).
+ * Members keep read-only access until `deletionScheduledAt`. Callers check
+ * that the caller is the Host. No-op when the album is already trashed.
+ * `updatedAt` is left alone: it means last activity, and deleting isn't any.
+ */
+export async function trashAlbum(
+    ctx: MutationCtx,
+    album: Doc<"albums">,
+    now: number = Date.now(),
+): Promise<void> {
+    if (getEffectiveStatus(album, now) === "trashed") return;
+
+    if (album.scheduledArchiveId) {
+        await ctx.scheduler.cancel(album.scheduledArchiveId);
+    }
+    if (album.scheduledDeletionId) {
+        await ctx.scheduler.cancel(album.scheduledDeletionId);
+    }
+
+    const deletionScheduledAt = now + PURGE_DELAY_MS;
+    const scheduledDeletionId = await ctx.scheduler.runAt(
+        deletionScheduledAt,
+        internal.albums.purgeAlbum,
+        { albumId: album._id },
+    );
+
+    await ctx.db.patch(album._id, {
+        status: "trashed",
+        isDeleted: true,
+        deletionScheduledAt,
+        scheduledDeletionId,
+        scheduledArchiveId: undefined,
+    });
+}
+
+/** Cancel a trashed album's purge and bring it back (ADR-0002). Callers check the Host. */
+export async function restoreTrashedAlbum(
+    ctx: MutationCtx,
+    album: Doc<"albums">,
+): Promise<void> {
+    if (album.scheduledDeletionId) {
+        await ctx.scheduler.cancel(album.scheduledDeletionId);
+    }
+
+    const restoredStatus = statusAfterRestore(album);
+    await ctx.db.patch(album._id, {
+        status: restoredStatus,
+        isDeleted: false,
+        deletionScheduledAt: undefined,
+        scheduledDeletionId: undefined,
+    });
+
+    const updated = await ctx.db.get(album._id);
+    if (updated && restoredStatus === "active") {
+        await rescheduleArchiveJob(ctx, album._id, updated, updated.expiresAt);
+    }
 }

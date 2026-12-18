@@ -63,7 +63,8 @@ export const deleteComment = mutation({
         const comment = await ctx.db.get(commentId);
         if (!comment) return;
 
-        const access = await requireMediaSocialAccess(ctx, comment.mediaId);
+        // Removing content stays allowed while the album awaits deletion (ADR-0005).
+        const access = await requireMediaSocialAccess(ctx, comment.mediaId, { allowTrashed: true });
         if (!canDeleteComment(comment, access)) {
             throw new ConvexError("You don't have permission to delete this comment");
         }
