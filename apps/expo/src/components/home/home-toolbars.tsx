@@ -86,12 +86,8 @@ export function HomeHeaderToolbar({ profile, sortBy, onSortChange, layout, onLay
             </Stack.Toolbar>
 
             <Stack.Toolbar placement="right" tintColor={colors.text}>
-                <Stack.Toolbar.Button
-                    icon={toolbarIcon("inbox")}
-                    accessibilityLabel="Inbox"
-                    onPress={() => { }}
-                />
 
+                {/* Sort & Layout */}
                 <Stack.Toolbar.Menu
                     icon={"line.3.horizontal.decrease"}
                     // icon={toolbarIcon(layout === "grid" ? "grid2x2" : "list")}
@@ -126,6 +122,13 @@ export function HomeHeaderToolbar({ profile, sortBy, onSortChange, layout, onLay
                         </Stack.Toolbar.MenuAction>
                     </Stack.Toolbar.Menu>
                 </Stack.Toolbar.Menu>
+
+                {/* Inbox */}
+                <Stack.Toolbar.Button
+                    icon={toolbarIcon("inbox")}
+                    accessibilityLabel="Inbox"
+                    onPress={() => { }}
+                />
             </Stack.Toolbar>
         </>
     );
