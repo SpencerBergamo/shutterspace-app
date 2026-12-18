@@ -5,3 +5,4 @@ export { default as CameraPlaceholder, type MockCameraEvent } from "./camera-pla
 export { default as CaptureReview, type ReviewMedia } from "./capture-review";
 export { PLAYBACK_BAR_HEIGHT } from "./video-playback-controls";
 export { default as UploadStatusPill, type UploadJobSummary } from "./upload-status-pill";
+export { AlbumPickerSheet } from "./album-picker-sheet";

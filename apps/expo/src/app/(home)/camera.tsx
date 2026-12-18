@@ -1,4 +1,5 @@
 import {
+  AlbumPickerSheet,
   CameraButton,
   CameraControlButton,
   CameraLockTarget,
@@ -110,6 +111,8 @@ function buildUploadAsset(media: ReviewMedia, isMock: boolean): UploadAsset | st
 
 /** Native bar items don't truncate custom labels well, so cap the album title. */
 const ALBUM_LABEL_MAX_LENGTH = 18;
+/** Albums listed directly in the toolbar menu; the rest live in the "More" sheet. */
+const MENU_ALBUM_COUNT = 3;
 
 function truncate(text: string, max: number) {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
@@ -145,6 +148,11 @@ export default function CameraScreen() {
     () => albums.find((album) => album._id === selectedAlbumId) ?? albums[0],
     [albums, selectedAlbumId],
   );
+  // The query is sorted by most recent activity.
+  const recentAlbums = albums.slice(0, MENU_ALBUM_COUNT);
+  const hasMoreAlbums =
+    albums.length > MENU_ALBUM_COUNT || albumsStatus === "CanLoadMore";
+  const [albumSheetOpen, setAlbumSheetOpen] = useState(false);
 
   const { enqueue, retry, dismiss } = useMediaUpload();
   // Upload status comes from the persistent queue, so it includes retries and survives remounts.
@@ -447,7 +455,7 @@ export default function CameraScreen() {
                 : "No album"}
           </Stack.Toolbar.Label>
 
-          {albums.map((album) => (
+          {recentAlbums.map((album) => (
             <Stack.Toolbar.MenuAction
               key={album._id}
               isOn={album._id === selectedAlbum?._id}
@@ -457,9 +465,12 @@ export default function CameraScreen() {
             </Stack.Toolbar.MenuAction>
           ))}
 
-          {albumsStatus === "CanLoadMore" && (
-            <Stack.Toolbar.MenuAction icon="ellipsis" onPress={loadMoreAlbums}>
-              Show more albums
+          {hasMoreAlbums && (
+            <Stack.Toolbar.MenuAction
+              icon="ellipsis"
+              onPress={() => setAlbumSheetOpen(true)}
+            >
+              More
             </Stack.Toolbar.MenuAction>
           )}
 
@@ -591,6 +602,21 @@ export default function CameraScreen() {
           )}
         </View>
       </View>
+
+      <AlbumPickerSheet
+        // Recording mid-pick would make it unclear where the clip lands.
+        open={albumSheetOpen && !isVideoActive}
+        albums={albums}
+        selectedAlbumId={selectedAlbum?._id}
+        canLoadMore={albumsStatus === "CanLoadMore"}
+        isLoadingMore={albumsStatus === "LoadingMore"}
+        onLoadMore={loadMoreAlbums}
+        onPick={(album) => {
+          handleSelectAlbum(album._id, album.title);
+          setAlbumSheetOpen(false);
+        }}
+        onClose={() => setAlbumSheetOpen(false)}
+      />
     </>
   );
 }
