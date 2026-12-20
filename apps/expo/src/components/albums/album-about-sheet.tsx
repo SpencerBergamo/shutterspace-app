@@ -1,19 +1,33 @@
 import Avatar from "@/src/components/Avatar";
 import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
 import type { PlatformIconName } from "@/src/components/PlatformIcon/platform-icon.types";
-import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import {
+    opaqueSheetModifiers,
+    SHEET_CARD_PADDING,
+    SHEET_CARD_RADIUS,
+    SHEET_GAP,
+    SHEET_INSET,
+    SheetBackButton,
+    SheetCard,
+    sheetCardStyle,
+    sheetCorner,
+    SheetHeader,
+    SheetPages,
+} from "@/src/components/sheets";
+import { ShareCodePanel } from "@/src/components/sheets/share-code-panel";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import useAlbumCover from "@/src/hooks/media/use-album-cover";
+import { useAlbumInviteCode } from "@/src/hooks/use-album-invite-code";
 import { formatDeletionDate, isAlbumPendingDeletion } from "@/src/lib/albumDeletion";
 import { isAlbumReadOnly } from "@/src/lib/albumSort";
-import { BottomSheet, Button, Column, Icon, RNHostView, Row, Spacer, Text } from "@expo/ui";
+import { albumInviteUrl } from "@/src/lib/inviteCode";
+import { BottomSheet, RNHostView } from "@expo/ui";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import type { Album, MemberRole } from "@shutterspace/backend/types/Album";
 import { useQuery } from "convex/react";
 import { Image } from "expo-image";
-import { Fragment } from "react";
-// RN content inside RNHostViews (cover, summary) uses RN's Text.
-import { Platform, Text as RNText, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Fragment, useState } from "react";
+import { Pressable, Text as RNText, StyleSheet, useWindowDimensions, View } from "react-native";
 
 /** One row in the sheet's action groups. The screen decides which ones the viewer gets. */
 export interface AlbumSheetAction {
@@ -32,48 +46,41 @@ interface AlbumAboutSheetProps {
     onDismiss: () => void;
     /** Each inner array is its own card, e.g. [[Invite, Edit], [Delete]]. Empty groups are skipped. */
     actionGroups: AlbumSheetAction[][];
+    /** Whether the viewer may invite people (ADR-0003); adds "Share Album", which slides to the invite QR code. */
+    canInvite: boolean;
 }
 
-/** The sheet's content inset (BottomSheet pads 16 on each side). */
-const SHEET_PADDING = 16;
-const CARD_RADIUS = 18;
 const AVATAR_SIZE = 36;
+const ACTION_ICON_WIDTH = 24;
+const ACTION_SPACING = 14;
 /** Leading inset of an action row's divider: row padding + icon column + spacing. */
-const ACTION_INSET = 16 + 24 + 14;
-/**
- * iOS 26's floating sheet has ~42pt corners and the cover sits 16pt in, so a
- * 26pt continuous curve keeps the two concentric. Android sheets have small
- * top corners, so the cover matches the cards there.
- */
-const COVER_RADIUS = Platform.OS === "ios" ? 42 - SHEET_PADDING : CARD_RADIUS;
-/**
- * The sheet keeps iOS 26's Liquid Glass background, so cards sit on it as
- * mostly-opaque surface with a hairline border: readable over any photo behind.
- */
-const CARD_OPACITY = 0.82;
-
-/** `#RRGGBB` + an alpha byte. */
-function withOpacity(hex: string, opacity: number) {
-    const alpha = Math.round(Math.min(1, Math.max(0, opacity)) * 255).toString(16).padStart(2, "0");
-    return `${hex.slice(0, 7)}${alpha}`;
-}
+const ACTION_INSET = SHEET_CARD_PADDING + ACTION_ICON_WIDTH + ACTION_SPACING;
+/** The invite QR code and its share tiles; the same size as the friend code sheet's. */
+const INVITE_QR_WIDTH = 260;
 
 /**
  * The album's info sheet, from the header's ⓘ: a native bottom sheet sized to
  * its content. Cover, a compact summary (title, host, members, created), the
  * event when there is one, then the viewer's album actions.
  */
-export function AlbumAboutSheet({ album, role, isPresented, onDismiss, actionGroups }: AlbumAboutSheetProps) {
+export function AlbumAboutSheet({ album, role, isPresented, onDismiss, actionGroups, canInvite }: AlbumAboutSheetProps) {
     const { colors } = useAppTheme();
     const { width } = useWindowDimensions();
+    const [sharing, setSharing] = useState(false);
 
     // Only subscribe while the sheet is up.
     const host = useQuery(api.profile.getPublicProfileById, isPresented ? { profileId: album.hostId } : "skip");
     const memberships = useQuery(api.albumMembers.getMemberships, isPresented ? { albumId: album._id } : "skip");
+    // Loaded with the sheet, so the share page has its code ready when it slides in.
+    const inviteCode = useAlbumInviteCode(album._id, isPresented && canInvite);
 
-    const contentWidth = width - SHEET_PADDING * 2;
-    const card = withOpacity(colors.surface, CARD_OPACITY);
-    const cardStyle = { backgroundColor: card, borderRadius: CARD_RADIUS, borderWidth: 0.5, borderColor: colors.border };
+    // Each time the sheet opens, it starts on the main page.
+    const dismiss = () => {
+        setSharing(false);
+        onDismiss();
+    };
+
+    const contentWidth = width - SHEET_INSET * 2;
 
     // Roster = the Host (not an albumMembers row, ADR-0001) + active members.
     const memberCount = memberships
@@ -81,60 +88,104 @@ export function AlbumAboutSheet({ album, role, isPresented, onDismiss, actionGro
         : undefined;
     const eventDates = formatEventDates(album);
     const locationName = album.location?.name;
-    const groups = actionGroups.filter((group) => group.length > 0);
+    const groups = withShareAction(actionGroups, canInvite, () => setSharing(true));
 
     return (
-        <BottomSheet isPresented={isPresented} onDismiss={onDismiss} testID="album-about-sheet">
-            <Column spacing={14} style={{ paddingBottom: SHEET_PADDING }}>
-                <RNHostView matchContents>
-                    <CoverHero album={album} width={contentWidth} status={statusLabel(album)} />
-                </RNHostView>
-
-                {/* Plain RN in one host view: an avatar host inside a native Row grows to fill it. */}
-                <RNHostView matchContents>
-                    <SummaryCard
+        <BottomSheet
+            isPresented={isPresented}
+            onDismiss={dismiss}
+            testID="album-about-sheet"
+            modifiers={opaqueSheetModifiers(colors.background)}
+        >
+            {/* One React Native host, so the two pages can slide as a whole. */}
+            <RNHostView matchContents>
+                <View style={{ paddingBottom: SHEET_INSET }}>
+                    <SheetPages
                         width={contentWidth}
-                        background={card}
-                        title={album.title}
-                        description={album.description}
-                        hostName={host?.nickname}
-                        hostAvatarKey={host?.avatarKey}
-                        hostSsoAvatarUrl={host?.ssoAvatarUrl}
-                        viewerIsHost={role === "host"}
-                        memberCount={memberCount}
-                        created={album._creationTime}
-                    />
-                </RNHostView>
-
-                {eventDates || locationName ? (
-                    <Column spacing={12} style={{ width: contentWidth, padding: 16, ...cardStyle }}>
-                        {eventDates ? <DetailLine icon="calendar" text={eventDates} /> : null}
-                        {locationName ? <DetailLine icon="location" text={locationName} /> : null}
-                    </Column>
-                ) : null}
-
-                {groups.map((group) => (
-                    <Column key={group[0].key} style={{ width: contentWidth, ...cardStyle }}>
-                        {group.map((action, index) => (
-                            <Fragment key={action.key}>
-                                {index > 0 ? (
-                                    <Row style={{ paddingLeft: ACTION_INSET }}>
-                                        <Column
-                                            style={{
-                                                width: contentWidth - ACTION_INSET,
-                                                height: 0.5,
-                                                backgroundColor: colors.border,
-                                            }}
-                                        />
-                                    </Row>
+                        showDetail={sharing}
+                        main={
+                            <View style={styles.page}>
+                                <CoverHero album={album} width={contentWidth} status={statusLabel(album)} />
+                                <SummaryCard
+                                    width={contentWidth}
+                                    title={album.title}
+                                    description={album.description}
+                                    hostName={host?.nickname}
+                                    hostAvatarKey={host?.avatarKey}
+                                    hostSsoAvatarUrl={host?.ssoAvatarUrl}
+                                    viewerIsHost={role === "host"}
+                                    memberCount={memberCount}
+                                    created={album._creationTime}
+                                />
+                                {eventDates || locationName ? (
+                                    <SheetCard style={styles.details}>
+                                        {eventDates ? <DetailLine icon="calendar" text={eventDates} /> : null}
+                                        {locationName ? <DetailLine icon="location" text={locationName} /> : null}
+                                    </SheetCard>
                                 ) : null}
-                                <ActionRow action={action} width={contentWidth} />
-                            </Fragment>
-                        ))}
-                    </Column>
-                ))}
-            </Column>
+                                {groups.map((group) => (
+                                    <SheetCard key={group[0].key} padding={0}>
+                                        {group.map((action, index) => (
+                                            <Fragment key={action.key}>
+                                                {index > 0 ? (
+                                                    <View style={[styles.rowDivider, { backgroundColor: colors.border }]} />
+                                                ) : null}
+                                                <ActionRow action={action} />
+                                            </Fragment>
+                                        ))}
+                                    </SheetCard>
+                                ))}
+                            </View>
+                        }
+                        detail={
+                            canInvite ? (
+                                <ShareAlbumPage
+                                    url={inviteCode ? albumInviteUrl(inviteCode) : undefined}
+                                    albumTitle={album.title}
+                                    onBack={() => setSharing(false)}
+                                />
+                            ) : null
+                        }
+                    />
+                </View>
+            </RNHostView>
         </BottomSheet>
+    );
+}
+
+/**
+ * Adds "Share Album" (which opens the share page) to the end of the group
+ * holding Invite, i.e. below Edit Album. Only for viewers who may invite.
+ */
+function withShareAction(groups: AlbumSheetAction[][], canInvite: boolean, openShare: () => void) {
+    const share: AlbumSheetAction = { key: "share", title: "Share Album", icon: "qrcode", onPress: openShare };
+    const nonEmpty = groups.filter((group) => group.length > 0);
+    if (!canInvite) return nonEmpty;
+    const index = nonEmpty.findIndex((group) => group.some((action) => action.key === "invite"));
+    if (index === -1) return [[share], ...nonEmpty];
+    return nonEmpty.map((group, i) => (i === index ? [...group, share] : group));
+}
+
+/** The album's invite link as a QR code, with share options, so people can be added in person. */
+function ShareAlbumPage({ url, albumTitle, onBack }: { url: string | undefined; albumTitle: string; onBack: () => void }) {
+    const { colors } = useAppTheme();
+    return (
+        <View style={styles.sharePage}>
+            <SheetHeader title="Share Album" leading={<SheetBackButton onPress={onBack} />} />
+            <View style={styles.shareBody}>
+                <ShareCodePanel
+                    url={url}
+                    width={INVITE_QR_WIDTH}
+                    shareMessage={`Join "${albumTitle}" on Shutterspace`}
+                    fileName="shutterspace-album-invite"
+                    qrLabel={`Invite QR code for ${albumTitle}`}
+                    testIDPrefix="album-invite"
+                />
+                <RNText style={[styles.shareCaption, { color: colors.caption }]}>
+                    Anyone with this code can join the album.
+                </RNText>
+            </View>
+        </View>
     );
 }
 
@@ -176,7 +227,6 @@ function CoverHero({ album, width, status }: { album: Album; width: number; stat
  */
 function SummaryCard({
     width,
-    background,
     title,
     description,
     hostName,
@@ -187,7 +237,6 @@ function SummaryCard({
     created,
 }: {
     width: number;
-    background: string;
     title: string;
     description?: string;
     hostName?: string;
@@ -203,7 +252,7 @@ function SummaryCard({
     const meta = [members, `Created ${formatShortDate(created)}`].filter(Boolean).join("  ·  ");
 
     return (
-        <View style={[styles.summary, { width, backgroundColor: background, borderColor: colors.border }]}>
+        <View style={[sheetCardStyle(colors), styles.summary, { width }]}>
             <RNText numberOfLines={2} style={[styles.title, { color: colors.text }]}>
                 {title}
             </RNText>
@@ -237,22 +286,24 @@ function SummaryCard({
     );
 }
 
-function ActionRow({ action, width }: { action: AlbumSheetAction; width: number }) {
+function ActionRow({ action }: { action: AlbumSheetAction }) {
     const { colors } = useAppTheme();
     const tint = action.destructive ? colors.danger : colors.primary;
 
     return (
-        <Button variant="text" onPress={action.onPress}>
-            <Row alignment="center" spacing={14} style={{ width, paddingHorizontal: 16, paddingVertical: 14 }}>
-                <Column alignment="center" style={{ width: 24 }}>
-                    <Icon name={toolbarIcon(action.icon)} size={19} color={tint} />
-                </Column>
-                <Text textStyle={{ fontSize: 16, color: action.destructive ? colors.danger : colors.text }}>
-                    {action.title}
-                </Text>
-                <Spacer />
-            </Row>
-        </Button>
+        <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={action.title}
+            onPress={action.onPress}
+            style={({ pressed }) => [styles.actionRow, pressed && { backgroundColor: colors.grey3 }]}
+        >
+            <View style={styles.actionIcon}>
+                <PlatformIcon name={action.icon} size={19} color={tint} />
+            </View>
+            <RNText style={[styles.actionTitle, { color: action.destructive ? colors.danger : colors.text }]}>
+                {action.title}
+            </RNText>
+        </Pressable>
     );
 }
 
@@ -260,12 +311,12 @@ function DetailLine({ icon, text }: { icon: PlatformIconName; text: string }) {
     const { colors } = useAppTheme();
 
     return (
-        <Row alignment="center" spacing={12}>
-            <Icon name={toolbarIcon(icon)} size={18} color={colors.primary} />
-            <Text numberOfLines={2} textStyle={{ fontSize: 15, color: colors.text }}>
+        <View style={styles.detailLine}>
+            <PlatformIcon name={icon} size={18} color={colors.primary} />
+            <RNText numberOfLines={2} style={[styles.detailText, { color: colors.text }]}>
                 {text}
-            </Text>
-        </Row>
+            </RNText>
+        </View>
     );
 }
 
@@ -306,18 +357,62 @@ function formatEventDates(album: Album): string | null {
 
 const styles = StyleSheet.create({
     hero: {
-        borderRadius: COVER_RADIUS,
-        borderCurve: "continuous",
+        ...sheetCorner(SHEET_CARD_RADIUS),
         overflow: "hidden",
         justifyContent: "center",
         alignItems: "center",
     },
     summary: {
-        padding: 16,
+        padding: SHEET_CARD_PADDING,
         gap: 4,
-        borderRadius: CARD_RADIUS,
-        borderCurve: "continuous",
-        borderWidth: StyleSheet.hairlineWidth,
+    },
+    page: {
+        gap: SHEET_GAP,
+    },
+    details: {
+        gap: 12,
+    },
+    detailLine: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+    },
+    detailText: {
+        flex: 1,
+        fontSize: 15,
+    },
+    actionRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: ACTION_SPACING,
+        paddingHorizontal: SHEET_CARD_PADDING,
+        paddingVertical: 14,
+    },
+    actionIcon: {
+        width: ACTION_ICON_WIDTH,
+        alignItems: "center",
+    },
+    actionTitle: {
+        fontSize: 16,
+    },
+    rowDivider: {
+        height: StyleSheet.hairlineWidth,
+        marginLeft: ACTION_INSET,
+    },
+    sharePage: {
+        flex: 1,
+        gap: SHEET_GAP,
+    },
+    /** Centres the code in the space under the header. */
+    shareBody: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: SHEET_GAP,
+    },
+    shareCaption: {
+        fontSize: 13,
+        textAlign: "center",
     },
     title: {
         fontSize: 22,

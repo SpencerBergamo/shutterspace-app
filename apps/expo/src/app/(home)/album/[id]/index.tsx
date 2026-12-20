@@ -205,6 +205,7 @@ function AlbumDetailScreen() {
                 isPresented={aboutOpen}
                 onDismiss={() => setAboutOpen(false)}
                 actionGroups={actionGroups}
+                canInvite={actions.canInvite}
             />
 
             <AlbumUploadSheet

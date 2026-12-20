@@ -1,10 +1,15 @@
 import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
 import type { PlatformIconName } from "@/src/components/PlatformIcon/platform-icon.types";
 import {
+  concentricRadius,
+  SHEET_CARD_RADIUS,
+  sheetCorner,
+} from "@/src/components/sheets";
+import {
   QrScanReveal,
   SCAN_TOGGLE_INSET,
   SCAN_TOGGLE_SIZE,
-} from "@/src/components/Camera/qr-scan-reveal";
+} from "@/src/components/sheets/qr-scan-reveal";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { parseInviteInput } from "@/src/lib/inviteCode";
 import { parseScannedCode } from "@/src/lib/shareCodeLink";
@@ -18,6 +23,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 /** Every row shares this width, centred with equal margins like the friend code sheet. */
 const GROUP_WIDTH = 340;
 const MIN_MARGIN = 20;
+const OPTION_PADDING = 14;
 
 /** Only album invites: a scanned friend code doesn't belong here. */
 function parseScannedInvite(data: string): string | null {
@@ -272,16 +278,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
-    padding: 14,
-    borderRadius: 20,
-    borderCurve: "continuous",
+    padding: OPTION_PADDING,
+    ...sheetCorner(),
     borderWidth: StyleSheet.hairlineWidth,
   },
   optionIcon: {
     width: 44,
     height: 44,
-    borderRadius: 14,
-    borderCurve: "continuous",
+    // Concentric with the card around it.
+    ...sheetCorner(concentricRadius(SHEET_CARD_RADIUS, OPTION_PADDING)),
     alignItems: "center",
     justifyContent: "center",
   },
@@ -316,8 +321,7 @@ const styles = StyleSheet.create({
     gap: 10,
     height: 54,
     paddingHorizontal: 16,
-    borderRadius: 16,
-    borderCurve: "continuous",
+    ...sheetCorner(),
     borderWidth: 1,
   },
   input: {
