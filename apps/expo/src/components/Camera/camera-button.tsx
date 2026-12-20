@@ -7,15 +7,19 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
+import { CONTROL_BUTTON_SIZE } from "./camera-control-button";
 
 /** How long the shutter must be held before it switches from photo to video. */
 export const VIDEO_HOLD_DELAY_MS = 150;
 
-/**
- * Horizontal distance from the shutter centre to the lock target centre
- * (half the 88pt shutter slot + 40pt row gap + half the 48pt control).
- */
-export const LOCK_TRAVEL = 108;
+/** Diameter of the shutter while recording (its largest size); the shutter slot is sized to it. */
+export const SHUTTER_SIZE = 88;
+
+/** Gap between the shutter slot and the side controls in the controls row. */
+export const CONTROLS_ROW_GAP = 40;
+
+/** Horizontal distance from the shutter centre to the lock target centre. */
+export const LOCK_TRAVEL = SHUTTER_SIZE / 2 + CONTROLS_ROW_GAP + CONTROL_BUTTON_SIZE / 2;
 
 /** Fraction of `LOCK_TRAVEL` the finger must slide left (from where it pressed) to lock recording. */
 const LOCK_THRESHOLD = 0.75;
@@ -153,9 +157,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   outerRingRecording: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
+    width: SHUTTER_SIZE,
+    height: SHUTTER_SIZE,
+    borderRadius: SHUTTER_SIZE / 2,
   },
   innerCircle: {
     width: 60,

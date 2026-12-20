@@ -5,7 +5,9 @@ import {
   CameraLockTarget,
   CameraPlaceholder,
   CaptureReview,
+  CONTROLS_ROW_GAP,
   formatDuration,
+  SHUTTER_SIZE,
   UploadStatusPill,
   useCameraCapture,
   type UploadJobSummary,
@@ -24,8 +26,6 @@ import { Alert, BackHandler, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, FadeOut, ZoomIn, ZoomOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-/** Shutter row height (the recording shutter), used to keep the bar from jumping between modes. */
-const CONTROLS_ROW_HEIGHT = 88;
 const BOTTOM_BAR_GAP = 16;
 /** Space below the safe-area top for the native header toolbar. */
 const TOOLBAR_CLEARANCE = 60;
@@ -346,16 +346,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   controlsRow: {
-    height: CONTROLS_ROW_HEIGHT,
+    // The recording shutter's size, so the bar doesn't jump between modes.
+    height: SHUTTER_SIZE,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 40,
+    // Must match the shutter's slide-to-lock distance (LOCK_TRAVEL).
+    gap: CONTROLS_ROW_GAP,
   },
   // Sized to the recording shutter so the side buttons don't shift when it grows.
   shutterSlot: {
-    width: CONTROLS_ROW_HEIGHT,
-    height: CONTROLS_ROW_HEIGHT,
+    width: SHUTTER_SIZE,
+    height: SHUTTER_SIZE,
     justifyContent: "center",
     alignItems: "center",
   },

@@ -15,7 +15,8 @@ import {
   type ViewStyle,
 } from "react-native";
 
-const SIZE = 48;
+/** Diameter of the round side controls (flash, flip, lock target). */
+export const CONTROL_BUTTON_SIZE = 48;
 export const ACTIVE_ICON_COLOR = "#FFD60A";
 
 const liquidGlassEnabled =
@@ -106,9 +107,9 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   circle: {
-    width: SIZE,
-    height: SIZE,
-    borderRadius: SIZE / 2,
+    width: CONTROL_BUTTON_SIZE,
+    height: CONTROL_BUTTON_SIZE,
+    borderRadius: CONTROL_BUTTON_SIZE / 2,
     justifyContent: "center",
     alignItems: "center",
   },
