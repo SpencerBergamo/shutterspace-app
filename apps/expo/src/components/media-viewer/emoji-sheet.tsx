@@ -1,14 +1,14 @@
 import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
+import { SHEET_CARD_RADIUS, SHEET_INNER_RADIUS, SHEET_INSET, sheetCorner, SnapSheet } from "@/src/components/sheets";
 import { useAppTheme } from "@/src/context/AppThemeContext";
-import { BottomSheet } from "@expo/ui/community/bottom-sheet";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { emojiCatalog, searchEmoji, type EmojiEntry } from "./emoji-catalog";
 
-const SNAP_POINTS = ["60%", "100%"];
 /** Smallest cell; cells grow to share any leftover width so the grid is centered. */
 const MIN_CELL = 44;
-const SIDE_PADDING = 12;
+/** The grid and search field sit at the sheet's standard inset. */
+const SIDE_PADDING = SHEET_INSET;
 
 type Row =
     | { kind: "header"; key: string; title: string }
@@ -32,18 +32,10 @@ interface EmojiSheetProps {
 
 /** Every emoji, by category, with search; in Expo UI's native sheet. */
 export function EmojiSheet({ open, selected, onPick, onClose }: EmojiSheetProps) {
-    const { colors } = useAppTheme();
-
     return (
-        <BottomSheet
-            index={open ? 0 : -1}
-            snapPoints={SNAP_POINTS}
-            enablePanDownToClose
-            backgroundStyle={{ backgroundColor: colors.background }}
-            onClose={onClose}
-        >
+        <SnapSheet open={open} onClose={onClose}>
             {open ? <EmojiGrid selected={selected} onPick={onPick} /> : null}
-        </BottomSheet>
+        </SnapSheet>
     );
 }
 
@@ -123,7 +115,7 @@ function EmojiGrid({ selected, onPick }: { selected: string | null; onPick: (emo
 }
 
 const styles = StyleSheet.create({
-    root: { flex: 1, paddingTop: 16 },
+    root: { flex: 1, paddingTop: SHEET_INSET },
     search: {
         flexDirection: "row",
         alignItems: "center",
@@ -131,14 +123,15 @@ const styles = StyleSheet.create({
         marginHorizontal: SIDE_PADDING,
         marginBottom: 8,
         paddingHorizontal: 12,
-        borderRadius: 10,
+        ...sheetCorner(SHEET_CARD_RADIUS),
         borderWidth: StyleSheet.hairlineWidth,
     },
     searchInput: { flex: 1, fontSize: 16, paddingVertical: 10 },
     listContent: { paddingHorizontal: SIDE_PADDING, paddingBottom: 16 },
     header: { fontSize: 13, fontWeight: "600", paddingTop: 12, paddingBottom: 4 },
     row: { flexDirection: "row" },
-    cell: { height: MIN_CELL, alignItems: "center", justifyContent: "center", borderRadius: 10 },
+    // Selection highlight: an inner shape, concentric with the search field.
+    cell: { height: MIN_CELL, alignItems: "center", justifyContent: "center", ...sheetCorner(SHEET_INNER_RADIUS) },
     emoji: { fontSize: 30 },
     empty: { textAlign: "center", paddingTop: 32, fontSize: 15 },
 });

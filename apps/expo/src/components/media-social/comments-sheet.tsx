@@ -1,5 +1,5 @@
+import { SHEET_INSET, SheetHeader, SnapSheet } from "@/src/components/sheets";
 import { useAppTheme } from "@/src/context/AppThemeContext";
-import { BottomSheet } from "@expo/ui/community/bottom-sheet";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import type { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { useMutation, useQuery } from "convex/react";
@@ -16,7 +16,6 @@ function errorMessage(error: unknown) {
     return error instanceof ConvexError ? String(error.data) : "Please try again.";
 }
 
-const SNAP_POINTS = ["60%", "100%"];
 /** How far (pt) a touch can move and still count as a tap. */
 const TAP_SLOP = 10;
 
@@ -31,19 +30,11 @@ interface CommentsSheetProps {
 
 /** Comments for the media viewer, in Expo UI's native sheet (half, then full height). */
 export function CommentsSheet({ mediaId, open, onClose, canComment = true }: CommentsSheetProps) {
-    const { colors } = useAppTheme();
-
     return (
-        <BottomSheet
-            index={open && mediaId ? 0 : -1}
-            snapPoints={SNAP_POINTS}
-            enablePanDownToClose
-            backgroundStyle={{ backgroundColor: colors.background }}
-            onClose={onClose}
-        >
+        <SnapSheet open={open && !!mediaId} onClose={onClose}>
             {/* Mounted only while open, so the queries don't run behind the viewer. */}
             {open && mediaId ? <CommentsContent mediaId={mediaId} canComment={canComment} /> : null}
-        </BottomSheet>
+        </SnapSheet>
     );
 }
 
@@ -148,12 +139,9 @@ function CommentsContent({ mediaId, canComment }: { mediaId: Id<"media">; canCom
     return (
         // The native sheet keeps its content clear of the keyboard and home indicator.
         <View style={styles.root}>
-            <Text
-                accessibilityRole="header"
-                style={[styles.title, { color: colors.text, borderBottomColor: colors.border }]}
-            >
-                {title}
-            </Text>
+            <View style={[styles.header, { borderBottomColor: colors.border }]}>
+                <SheetHeader title={title} />
+            </View>
             {comments === undefined ? (
                 <View style={styles.status}>
                     <ActivityIndicator color={colors.caption} />
@@ -233,11 +221,10 @@ const styles = StyleSheet.create({
         paddingVertical: 16,
         borderTopWidth: StyleSheet.hairlineWidth,
     },
-    title: {
-        fontSize: 17,
-        fontWeight: "600",
-        textAlign: "center",
-        paddingBottom: 12,
+    header: {
+        paddingTop: SHEET_INSET,
+        paddingHorizontal: SHEET_INSET,
+        paddingBottom: 8,
         borderBottomWidth: StyleSheet.hairlineWidth,
     },
     list: {
