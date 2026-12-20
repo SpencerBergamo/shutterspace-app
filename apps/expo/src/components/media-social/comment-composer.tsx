@@ -1,3 +1,4 @@
+import { SHEET_INSET } from "@/src/components/sheets";
 import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { MAX_COMMENT_LENGTH } from "@shutterspace/backend/types/Comment";
@@ -89,7 +90,7 @@ export const CommentComposer = forwardRef<TextInput, CommentComposerProps>(funct
 const styles = StyleSheet.create({
     container: {
         borderTopWidth: StyleSheet.hairlineWidth,
-        paddingHorizontal: 12,
+        paddingHorizontal: SHEET_INSET,
         paddingVertical: 8,
         gap: 6,
     },

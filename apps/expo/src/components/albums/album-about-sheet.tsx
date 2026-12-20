@@ -12,8 +12,8 @@ import {
     sheetCardStyle,
     sheetCorner,
     SheetHeader,
-    SheetPages,
 } from "@/src/components/sheets";
+import { SheetPages } from "@/src/components/sheets/sheet-pages";
 import { ShareCodePanel } from "@/src/components/sheets/share-code-panel";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import useAlbumCover from "@/src/hooks/media/use-album-cover";
