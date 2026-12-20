@@ -29,3 +29,10 @@ function safeDecode(value: string): string {
         return value;
     }
 }
+
+const INVITE_BASE_URL = "https://shutterspace.app/invite/";
+
+/** The universal link for an album invite code; opens `(home)/invite/[code]`. */
+export function albumInviteUrl(code: string): string {
+    return `${INVITE_BASE_URL}${encodeURIComponent(code)}`;
+}

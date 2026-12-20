@@ -1,5 +1,6 @@
 import { isAlbumPendingDeletion } from "@/src/lib/albumDeletion";
 import { isAlbumReadOnly } from "@/src/lib/albumSort";
+import { albumInviteUrl } from "@/src/lib/inviteCode";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import type { Album, MemberRole } from "@shutterspace/backend/types/Album";
 import { useMutation } from "convex/react";
@@ -8,8 +9,6 @@ import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, Platform, Share } from "react-native";
-
-const INVITE_BASE_URL = "https://shutterspace.app/invite/";
 
 function errorMessage(error: unknown) {
     return error instanceof ConvexError ? String(error.data) : "Please try again.";
@@ -65,7 +64,7 @@ export function useAlbumActions(album: Album | null | undefined, role: MemberRol
         setInviting(true);
         try {
             const code = await getOrCreateInviteCode({ albumId: album._id });
-            const url = `${INVITE_BASE_URL}${code}`;
+            const url = albumInviteUrl(code);
             const message = `Join "${album.title}" on Shutterspace`;
             // iOS shares `url` as its own item; Android only sends `message`.
             await Share.share(

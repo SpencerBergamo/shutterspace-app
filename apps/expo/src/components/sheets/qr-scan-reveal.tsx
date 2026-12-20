@@ -23,12 +23,13 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import CameraEdgeMarks from "./camera-edge-marks";
+import CameraEdgeMarks from "@/src/components/Camera/camera-edge-marks";
+import { SHEET_ICON_BUTTON_SIZE, SHEET_INSET } from "./sheet-metrics";
 
 const REVEAL_MS = 380;
-export const SCAN_TOGGLE_SIZE = 40;
+export const SCAN_TOGGLE_SIZE = SHEET_ICON_BUTTON_SIZE;
 /** The toggle's distance from the sheet's visible left and top edges, equal on both. */
-export const SCAN_TOGGLE_INSET = 16;
+export const SCAN_TOGGLE_INSET = SHEET_INSET;
 const FRAME_SIZE = 220;
 const BRACKET = 26;
 const BRACKET_THICKNESS = 4;
