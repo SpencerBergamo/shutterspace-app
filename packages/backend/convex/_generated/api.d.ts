@@ -24,6 +24,7 @@ import type * as lib_albumCover from "../lib/albumCover.js";
 import type * as lib_albumLifecycle from "../lib/albumLifecycle.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_dates from "../lib/dates.js";
+import type * as lib_friendships from "../lib/friendships.js";
 import type * as lib_mediaAssets from "../lib/mediaAssets.js";
 import type * as lib_mediaById from "../lib/mediaById.js";
 import type * as lib_mediaDelivery from "../lib/mediaDelivery.js";
@@ -72,6 +73,7 @@ declare const fullApi: ApiFromModules<{
   "lib/albumLifecycle": typeof lib_albumLifecycle;
   "lib/auth": typeof lib_auth;
   "lib/dates": typeof lib_dates;
+  "lib/friendships": typeof lib_friendships;
   "lib/mediaAssets": typeof lib_mediaAssets;
   "lib/mediaById": typeof lib_mediaById;
   "lib/mediaDelivery": typeof lib_mediaDelivery;

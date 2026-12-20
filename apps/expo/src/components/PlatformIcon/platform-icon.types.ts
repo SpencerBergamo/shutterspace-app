@@ -66,6 +66,8 @@ import {
   Hand,
   HardDrive,
   Crown,
+  QrCode,
+  ScanQrCode,
   type LucideIcon,
 } from "lucide-react-native";
 import type { SFSymbol } from "sf-symbols-typescript";
@@ -140,7 +142,9 @@ export type PlatformIconName =
   | "personAdd"
   | "personRemove"
   | "members"
-  | "restore";
+  | "restore"
+  | "qrcode"
+  | "scan";
 
 
 export interface PlatformIconProps {
@@ -220,6 +224,8 @@ export const iosIconMap: Record<PlatformIconName, SFSymbol> = {
   personRemove: "person.badge.minus",
   members: "person.2.badge.gearshape",
   restore: "arrow.uturn.backward",
+  qrcode: "qrcode",
+  scan: "qrcode.viewfinder",
 };
 
 export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
@@ -293,4 +299,6 @@ export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
   personRemove: UserMinus,
   members: UserCog,
   restore: Undo2,
+  qrcode: QrCode,
+  scan: ScanQrCode,
 };

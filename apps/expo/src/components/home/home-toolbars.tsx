@@ -41,10 +41,20 @@ interface HomeHeaderToolbarProps {
     onLayoutChange: (layout: AlbumLayout) => void;
     /** Inbox rows changed since it was last opened (capped server-side at 100). */
     unreadCount: number;
+    /** Friend requests waiting on the viewer. */
+    friendRequestCount: number;
 }
 
-/** Header items: the avatar (profile & settings) leading, inbox and the sort & view menu trailing. */
-export function HomeHeaderToolbar({ profile, sortBy, onSortChange, layout, onLayoutChange, unreadCount }: HomeHeaderToolbarProps) {
+/** Header items: the avatar (profile & settings) leading; sort & view, friends and inbox trailing. */
+export function HomeHeaderToolbar({
+    profile,
+    sortBy,
+    onSortChange,
+    layout,
+    onLayoutChange,
+    unreadCount,
+    friendRequestCount,
+}: HomeHeaderToolbarProps) {
     const { colors } = useAppTheme();
 
     const chooseSort = (next: AlbumSortOption) => {
@@ -124,6 +134,22 @@ export function HomeHeaderToolbar({ profile, sortBy, onSortChange, layout, onLay
                         </Stack.Toolbar.MenuAction>
                     </Stack.Toolbar.Menu>
                 </Stack.Toolbar.Menu>
+
+                {/* Friends (and, from there, My Code) */}
+                <Stack.Toolbar.Button
+                    icon={toolbarIcon("friends")}
+                    accessibilityLabel={
+                        friendRequestCount > 0 ? `Friends, ${friendRequestCount} new requests` : "Friends"
+                    }
+                    onPress={() => {
+                        void Haptics.selectionAsync();
+                        router.push("/(home)/friends");
+                    }}
+                >
+                    {friendRequestCount > 0 ? (
+                        <Stack.Toolbar.Badge>{friendRequestCount >= 100 ? "99+" : String(friendRequestCount)}</Stack.Toolbar.Badge>
+                    ) : null}
+                </Stack.Toolbar.Button>
 
                 {/* Inbox */}
                 <Stack.Toolbar.Button

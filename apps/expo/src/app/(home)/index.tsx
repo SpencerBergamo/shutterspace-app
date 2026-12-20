@@ -23,6 +23,7 @@ export default function HomeScreen() {
     const albums = useAllUserAlbums();
     const profile = useQuery(api.profile.getUserProfile);
     const unreadCount = useQuery(api.notifications.inboxSummary)?.unreadCount ?? 0;
+    const friendRequestCount = useQuery(api.friendships.incomingRequestCount) ?? 0;
     const sortBy = useHomePreferences((state) => state.sortBy);
     const setSortBy = useHomePreferences((state) => state.setSortBy);
     const layout = useHomePreferences((state) => state.layout);
@@ -120,6 +121,7 @@ export default function HomeScreen() {
                 layout={layout}
                 onLayoutChange={setLayout}
                 unreadCount={unreadCount}
+                friendRequestCount={friendRequestCount}
             />
             <HomeBottomToolbar onCreate={openCreate} onJoin={openAdd} onCamera={openCamera} />
         </>

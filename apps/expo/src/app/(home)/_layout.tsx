@@ -50,6 +50,19 @@ export default function HomeLayout() {
                     </Stack.Title>
                 </Stack.Screen>
                 <Stack.Screen name="inbox" options={{ title: "Inbox" }} />
+                <Stack.Screen name="friends" options={{ title: "Friends" }} />
+                {/* Incoming friend links: a scanned QR code or a shared shareId link. */}
+                <Stack.Screen
+                    name="shareId/[code]"
+                    options={{
+                        headerShown: false,
+                        presentation: "formSheet",
+                        sheetAllowedDetents: "fitToContents",
+                        sheetGrabberVisible: true,
+                        sheetCornerRadius: 28,
+                        contentStyle: { backgroundColor: colors.background },
+                    }}
+                />
                 <Stack.Screen
                     name="add"
                     options={{
