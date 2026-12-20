@@ -9,7 +9,6 @@ import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const COPY: Record<ShareCodeConnection, { body: string; action?: string }> = {
     none: {
@@ -38,7 +37,6 @@ function close() {
 export default function ShareProfileScreen() {
     const { code } = useLocalSearchParams<{ code: string }>();
     const { colors } = useAppTheme();
-    const insets = useSafeAreaInsets();
     const result = useQuery(api.friendships.getConnectionByShareCode, code ? { code } : "skip");
     const sendRequest = useMutation(api.friendships.sendFriendRequestByShareCode);
     const [sending, setSending] = useState(false);
@@ -113,12 +111,8 @@ export default function ShareProfileScreen() {
     }
 
     return (
-        <View
-            style={[
-                styles.screen,
-                { backgroundColor: colors.background, paddingBottom: insets.bottom + 16 },
-            ]}
-        >
+        // The sheet adds the home indicator's space below this, so no safe-area padding here.
+        <View style={[styles.screen, { backgroundColor: colors.background }]}>
             {content}
         </View>
     );
@@ -165,6 +159,7 @@ const styles = StyleSheet.create({
         alignItems: "center",
         paddingHorizontal: 24,
         paddingTop: 36,
+        paddingBottom: 24,
         gap: 12,
         minHeight: 320,
     },
