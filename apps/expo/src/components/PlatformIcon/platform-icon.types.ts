@@ -69,6 +69,7 @@ import {
   QrCode,
   ScanQrCode,
   type LucideIcon,
+  CloudUpload,
 } from "lucide-react-native";
 import type { SFSymbol } from "sf-symbols-typescript";
 
@@ -110,6 +111,7 @@ export type PlatformIconName =
   | "more"
   | "filter"
   | "checkmark"
+  | "uploaded"
   | "compose"
   | "list"
   | "link"
@@ -191,6 +193,7 @@ export const iosIconMap: Record<PlatformIconName, SFSymbol> = {
   more: "ellipsis",
   filter: "line.3.horizontal.decrease",
   checkmark: "checkmark",
+  uploaded: "checkmark.icloud",
   compose: "square.and.pencil",
   list: "list.bullet",
   link: "link",
@@ -266,6 +269,7 @@ export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
   more: Ellipsis,
   filter: ListFilter,
   checkmark: Check,
+  uploaded: CloudUpload,
   compose: SquarePen,
   list: List,
   link: Link,
