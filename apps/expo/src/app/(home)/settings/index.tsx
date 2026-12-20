@@ -1,4 +1,5 @@
 import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import { FriendCodeSheet } from "@/src/components/friends/friend-code-sheet";
 import { SettingsPickerRow, SettingsProfileRow, SettingsRow } from "@/src/components/Settings/settings-rows";
 import { useAppTheme, type ThemePreference } from "@/src/context/AppThemeContext";
 import { clearLocalCache, formatCacheSize, getLocalCacheSize } from "@/src/lib/clearLocalCache";
@@ -11,7 +12,7 @@ import * as Haptics from "expo-haptics";
 import { router, Stack } from "expo-router";
 import * as StoreReview from "expo-store-review";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, InteractionManager, Linking, Share, StyleSheet } from "react-native";
+import { Alert, InteractionManager, Linking, StyleSheet } from "react-native";
 
 const APPEARANCE_OPTIONS: { label: string; value: ThemePreference }[] = [
     { label: "System", value: "system" },
@@ -28,6 +29,7 @@ export default function SettingsScreen() {
     const { colors, colorScheme, themePreference, setThemePreference } = useAppTheme();
     const profile = useQuery(api.profile.getUserProfile);
     const [cacheSize, setCacheSize] = useState<number | null>(null);
+    const [sharingCode, setSharingCode] = useState(false);
 
     const refreshCacheSize = useCallback(() => {
         try {
@@ -96,17 +98,11 @@ export default function SettingsScreen() {
         await StoreReview.requestReview();
     };
 
-    const handleShareProfile = async () => {
-        try {
-            await Haptics.selectionAsync();
-            await Share.share({
-                title: "Join me on Shutterspace!",
-                message: `Check out my profile: https://shutterspace.app/shareId/${profile?.shareCode}`,
-                url: `https://shutterspace.app/shareId/${profile?.shareCode}`,
-            });
-        } catch (error) {
-            console.error("Failed to share profile:", error);
-        }
+    // Friends lives on the home stack: close Settings first so Back returns home.
+    const openFriends = () => {
+        void Haptics.selectionAsync();
+        router.dismiss();
+        router.push("/(home)/friends");
     };
 
     return (
@@ -128,7 +124,16 @@ export default function SettingsScreen() {
                     </FieldGroup.Section>
 
                     <FieldGroup.Section title="Account">
-                        <SettingsRow colors={colors} title="Share Profile" icon="share" onPress={handleShareProfile} />
+                        <SettingsRow colors={colors} title="Friends" icon="friends" onPress={openFriends} />
+                        <SettingsRow
+                            colors={colors}
+                            title="Share My Code"
+                            icon="qrcode"
+                            onPress={() => {
+                                void Haptics.selectionAsync();
+                                setSharingCode(true);
+                            }}
+                        />
                         <SettingsRow colors={colors} title="Shutterspace Plan" icon="plan" comingSoon />
                     </FieldGroup.Section>
 
@@ -199,6 +204,8 @@ export default function SettingsScreen() {
                     </FieldGroup.Section>
                 </FieldGroup>
             </Host>
+
+            <FriendCodeSheet open={sharingCode} onClose={() => setSharingCode(false)} />
         </>
     );
 }

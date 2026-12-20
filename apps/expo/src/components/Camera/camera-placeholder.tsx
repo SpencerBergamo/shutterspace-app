@@ -2,9 +2,7 @@ import { useAppTheme } from "@/src/context/AppThemeContext";
 import type { CameraType } from "expo-camera";
 import { useEffect, useRef } from "react";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
-
-const EDGE_MARK_LENGTH = 32;
-const EDGE_MARK_THICKNESS = 3;
+import CameraEdgeMarks from "./camera-edge-marks";
 
 export type MockCameraEvent = { id: number; label: string; at: Date };
 
@@ -45,21 +43,7 @@ function SimulatorPreview({ facing, flashEnabled, isRecording, events, shutterCo
    return (
       <View style={[styles.fill, styles.centered, { backgroundColor: "#1a1a1a" }]}>
          {/* Flush with each edge of the preview area, so you can check the camera fills the screen. */}
-         {/*
-           Each mark sits in its own full-bleed layer and is aligned with flexbox, so the
-           parent's padding can't skew percentage offsets.
-         */}
-         {(["top", "bottom", "left", "right"] as const).map((edge) => (
-            <View key={edge} pointerEvents="none" style={[styles.fill, styles[`${edge}Layer`]]}>
-               <View
-                  style={[
-                     styles.edgeMark,
-                     edge === "top" || edge === "bottom" ? styles.horizontalMark : styles.verticalMark,
-                     isRecording && styles.edgeMarkRecording,
-                  ]}
-               />
-            </View>
-         ))}
+         <CameraEdgeMarks color={isRecording ? "#ff3b30" : "white"} />
 
          <View style={styles.simulatorContent}>
             <Text style={styles.simulatorLabel}>Simulated camera</Text>
@@ -135,36 +119,6 @@ const styles = StyleSheet.create({
    },
    simulatorContent: {
       alignItems: "center",
-   },
-   edgeMark: {
-      backgroundColor: "white",
-   },
-   edgeMarkRecording: {
-      backgroundColor: "#ff3b30",
-   },
-   horizontalMark: {
-      width: EDGE_MARK_LENGTH,
-      height: EDGE_MARK_THICKNESS,
-   },
-   verticalMark: {
-      width: EDGE_MARK_THICKNESS,
-      height: EDGE_MARK_LENGTH,
-   },
-   topLayer: {
-      alignItems: "center",
-      justifyContent: "flex-start",
-   },
-   bottomLayer: {
-      alignItems: "center",
-      justifyContent: "flex-end",
-   },
-   leftLayer: {
-      alignItems: "flex-start",
-      justifyContent: "center",
-   },
-   rightLayer: {
-      alignItems: "flex-end",
-      justifyContent: "center",
    },
    simulatorLabel: {
       color: "#888",

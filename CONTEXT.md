@@ -202,7 +202,13 @@ There are exactly two doors into an album: **invite links** and **direct-add**.
   `pending`/`accepted`/`blocked`/`rejected`). A separate social graph whose main job
   is to enable direct-add.
 
-- **Share code** — A per-Profile code (`profiles.shareCode`) used to create
-  "add me as a friend" links. The *only* way to connect, since there is no
-  username/name search.
+- **Share code** — A per-Profile code (`profiles.shareCode`) behind "add me as a
+  friend" links and QR codes (`shutterspace.app/shareId/{code}`), shared from the share-code sheet. The
+  *only* way to connect, since there is no username/name search. Created on
+  first use; the owner can **reset** it, which kills links already handed out.
+
+- **Friend request** — Opening someone's share code sends them a `pending`
+  friendship; they accept or decline it on the Friends screen. If they had
+  already sent you one, opening their code accepts it. Either side can remove
+  the friendship later.
 
