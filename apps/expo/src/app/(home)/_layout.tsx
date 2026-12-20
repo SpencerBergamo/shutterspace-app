@@ -59,7 +59,6 @@ export default function HomeLayout() {
                         presentation: "formSheet",
                         sheetAllowedDetents: "fitToContents",
                         sheetGrabberVisible: true,
-                        sheetCornerRadius: 28,
                         contentStyle: { backgroundColor: colors.background },
                     }}
                 />
@@ -68,9 +67,8 @@ export default function HomeLayout() {
                     options={{
                         headerShown: false,
                         presentation: "formSheet",
-                        sheetAllowedDetents: [0.6, 1],
+                        sheetAllowedDetents: "fitToContents",
                         sheetGrabberVisible: true,
-                        sheetCornerRadius: 28,
                         contentStyle: { backgroundColor: colors.background },
                     }}
                 />
