@@ -16,7 +16,7 @@ import type {
  * child in a Material 3 `ListItem`, so this is just the row's contents, not another
  * `ListItem`. Icons are the Lucide set converted to vector drawables by `toolbarIcon`.
  */
-export function SettingsRow({ title, icon, onPress, value, destructive, comingSoon, colors }: SettingsRowProps) {
+export function SettingsRow({ title, icon, onPress, value, destructive, comingSoon, selected, colors }: SettingsRowProps) {
     const tint = destructive ? colors.danger : colors.primary;
 
     return (
@@ -31,7 +31,11 @@ export function SettingsRow({ title, icon, onPress, value, destructive, comingSo
             <Icon name={toolbarIcon(icon)} size={22} color={tint} />
             <Text
                 numberOfLines={1}
-                textStyle={{ fontSize: 16, color: destructive ? colors.danger : colors.text }}
+                textStyle={{
+                    fontSize: 16,
+                    fontWeight: selected ? "600" : undefined,
+                    color: destructive ? colors.danger : selected ? colors.primary : colors.text,
+                }}
             >
                 {title}
             </Text>
@@ -45,7 +49,7 @@ export function SettingsRow({ title, icon, onPress, value, destructive, comingSo
     );
 }
 
-export function SettingsProfileRow({ nickname, email, avatarKey, onPress, colors }: SettingsProfileRowProps) {
+export function SettingsProfileRow({ nickname, email, avatarKey, onPress, selected, colors }: SettingsProfileRowProps) {
     return (
         <Row alignment="center" spacing={14} onPress={onPress} modifiers={[fillMaxWidth()]}>
             <RNHostView matchContents>
@@ -55,7 +59,7 @@ export function SettingsProfileRow({ nickname, email, avatarKey, onPress, colors
                 </View>
             </RNHostView>
             <Column spacing={2}>
-                <Text numberOfLines={1} textStyle={{ fontSize: 17, fontWeight: "600", color: colors.text }}>
+                <Text numberOfLines={1} textStyle={{ fontSize: 17, fontWeight: "600", color: selected ? colors.primary : colors.text }}>
                     {nickname ?? "Your profile"}
                 </Text>
                 <Text numberOfLines={1} textStyle={{ fontSize: 13, color: colors.caption }}>
