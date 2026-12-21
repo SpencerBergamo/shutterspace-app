@@ -136,8 +136,8 @@ describe("AlbumsList layout", () => {
     it.each([
         { screenWidth: 390, label: "iPhone 14 width", columns: 2 },
         { screenWidth: 428, label: "iPhone 14 Pro Max width", columns: 2 },
-        { screenWidth: 768, label: "tablet portrait width", columns: 3 },
-        { screenWidth: 1180, label: "tablet landscape width", columns: 5 },
+        { screenWidth: 768, label: "tablet portrait width", columns: 4 },
+        { screenWidth: 1180, label: "tablet landscape width", columns: 4 },
     ])("uses 1:1 tiles with even spacing at $label ($screenWidth px)", async ({ screenWidth, columns }) => {
         const { horizontalPadding, columnGap, columns: computed } = getAlbumGridMetrics(screenWidth, "grid");
         expect(computed).toBe(columns);

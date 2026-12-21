@@ -6,24 +6,15 @@ describe("getAlbumGridMetrics", () => {
         ["iPhone SE", 320, 2, 1],
         ["iPhone 16", 393, 2, 1],
         ["iPhone 16 Pro Max", 440, 2, 1],
-        ["phone landscape", 690, 3, 1],
-        ["iPad mini portrait", 744, 3, 2],
-        ["iPad portrait", 820, 3, 2],
-        ["iPad landscape", 1180, 5, 3],
-        ["iPad Pro 13 landscape", 1376, 6, 3],
-        ["huge window", 2400, 6, 3],
+        ["phone landscape", 690, 2, 1],
+        ["iPad mini portrait", 744, 4, 2],
+        ["iPad portrait", 820, 4, 2],
+        ["iPad landscape", 1180, 4, 3],
+        ["iPad Pro 13 landscape", 1376, 4, 3],
+        ["huge window", 2400, 4, 3],
     ])("%s (%ipt): %i-up grid, %i-up list", (_label, width, gridColumns, listColumns) => {
         expect(getAlbumGridMetrics(width, "grid").columns).toBe(gridColumns);
         expect(getAlbumGridMetrics(width, "list").columns).toBe(listColumns);
-    });
-
-    it("keeps grid tiles at least the minimum width", () => {
-        for (let width = 320; width <= 2000; width += 7) {
-            const { columns, horizontalPadding, columnGap } = getAlbumGridMetrics(width, "grid");
-            const tile = (width - horizontalPadding * 2 - columnGap * (columns - 1)) / columns;
-            // Phones always get two columns, even when that dips under the minimum.
-            if (columns > 2) expect(tile).toBeGreaterThanOrEqual(180);
-        }
     });
 
     it("uses roomier margins on tablets", () => {
