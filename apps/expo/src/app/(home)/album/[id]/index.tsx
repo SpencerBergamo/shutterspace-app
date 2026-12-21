@@ -1,4 +1,3 @@
-import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
 import { AlbumAboutSheet, type AlbumSheetAction } from "@/src/components/albums/album-about-sheet";
 import { AlbumUploadSheet } from "@/src/components/albums/upload/album-upload-sheet";
 import { useSystemPickerUpload } from "@/src/components/albums/upload/use-system-picker-upload";
@@ -6,6 +5,7 @@ import { AlbumDeletionBanner } from "@/src/components/albums/album-deletion-bann
 import { AlbumErrorBoundary, withAlbumGallery } from "@/src/components/albums/album-route";
 import { useAlbumActions } from "@/src/components/albums/use-album-actions";
 import { GalleryGrid } from "@/src/components/gallery/gallery-grid";
+import { AlbumBottomToolbar, AlbumHeaderToolbar } from "@/src/components/toolbars";
 import { useAlbumGallery } from "@/src/context/AlbumGalleryContext";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { api } from "@shutterspace/backend/convex/_generated/api";
@@ -146,6 +146,7 @@ function AlbumDetailScreen() {
                 options={{
                     title: album.title,
                     headerTransparent: true,
+                    headerStyle: { backgroundColor: "transparent" },
                     headerShadowVisible: false,
                     headerTitleStyle: { color: headerTextColor },
                     headerLargeTitleStyle: { color: headerTextColor },
@@ -155,38 +156,12 @@ function AlbumDetailScreen() {
             />
             <StatusBar style={lightHeader ? "light" : "auto"} animated />
 
-            <Stack.Toolbar placement="right">
-
-                {/* Sort By */}
-                <Stack.Toolbar.Menu icon={toolbarIcon("filter")} inline title="Sort By">
-                    <Stack.Toolbar.MenuAction icon="camera" onPress={() => { }}>
-                        Captured
-                    </Stack.Toolbar.MenuAction>
-                    <Stack.Toolbar.MenuAction icon="clock" onPress={() => { }}>
-                        Added
-                    </Stack.Toolbar.MenuAction>
-                </Stack.Toolbar.Menu>
-
-                <Stack.Toolbar.Button
-                    icon={toolbarIcon("info")}
-                    accessibilityLabel="Album Info"
-                    onPress={() => setAboutOpen(true)}
-                />
-            </Stack.Toolbar>
-
-            {/* The album's main action: add photos and videos from the device. */}
-            <Stack.Toolbar placement="bottom">
-                <Stack.Toolbar.Spacer />
-                <Stack.Toolbar.Button
-                    icon={toolbarIcon("add")}
-                    accessibilityLabel="Add Photos and Videos"
-                    variant="prominent"
-
-                    tintColor={colors.primary}
-                    hidden={!actions.canUpload}
-                    onPress={() => setUploadOpen(true)}
-                />
-            </Stack.Toolbar>
+            <AlbumHeaderToolbar onShowInfo={() => setAboutOpen(true)} tintColor={headerTextColor} />
+            <AlbumBottomToolbar
+                canAdd={actions.canUpload}
+                // Android has no in-app library sheet: straight to the system photo picker.
+                onAdd={process.env.EXPO_OS === "ios" ? () => setUploadOpen(true) : () => void pickWithSystemPicker()}
+            />
 
             <GalleryGrid
                 albumId={albumId}
@@ -198,6 +173,7 @@ function AlbumDetailScreen() {
                 onScroll={onGridScroll}
                 style={{}}
             />
+
 
             <AlbumAboutSheet
                 album={album}

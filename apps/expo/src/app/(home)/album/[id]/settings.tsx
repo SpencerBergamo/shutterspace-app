@@ -1,6 +1,6 @@
-import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
 import { AlbumDetailsFields, type AlbumDetailsFormData } from "@/src/components/albums/album-details-fields";
 import { AlbumErrorBoundary } from "@/src/components/albums/album-route";
+import { ModalToolbar } from "@/src/components/toolbars";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { isAlbumReadOnly } from "@/src/lib/albumSort";
 import { api } from "@shutterspace/backend/convex/_generated/api";
@@ -50,12 +50,10 @@ export default function EditAlbumScreen() {
     return <EditAlbumForm album={album} canManage={role === "host" || role === "moderator"} />;
 }
 
+const CLOSE = { kind: "close", onPress: () => router.back() } as const;
+
 function CloseButton() {
-    return (
-        <Stack.Toolbar placement="left">
-            <Stack.Toolbar.Button icon={toolbarIcon("close")} accessibilityLabel="Close" onPress={() => router.back()} />
-        </Stack.Toolbar>
-    );
+    return <ModalToolbar dismiss={CLOSE} />;
 }
 
 function formValues(album: Album): AlbumDetailsFormData {
@@ -121,18 +119,14 @@ function EditAlbumForm({ album, canManage }: { album: Album; canManage: boolean 
     return (
         <>
             <Stack.Screen options={{ gestureEnabled: !isDirty }} />
-            <CloseButton />
-            {readOnly ? null : (
-                <Stack.Toolbar placement="right">
-                    <Stack.Toolbar.Button
-                        icon={toolbarIcon("checkmark")}
-                        accessibilityLabel="Save"
-                        variant="done"
-                        disabled={!isDirty || !isValid || isSaving}
-                        onPress={handleSubmit(onSave)}
-                    />
-                </Stack.Toolbar>
-            )}
+            <ModalToolbar
+                dismiss={CLOSE}
+                confirm={readOnly ? undefined : {
+                    label: "Save",
+                    disabled: !isDirty || !isValid || isSaving,
+                    onPress: handleSubmit(onSave),
+                }}
+            />
 
             <ScrollView
                 contentInsetAdjustmentBehavior="automatic"

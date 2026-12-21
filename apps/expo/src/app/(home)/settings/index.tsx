@@ -1,4 +1,4 @@
-import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import { ModalToolbar } from "@/src/components/toolbars";
 import { FriendCodeSheet } from "@/src/components/friends/friend-code-sheet";
 import { SettingsPickerRow, SettingsProfileRow, SettingsRow } from "@/src/components/Settings/settings-rows";
 import { useAppTheme, type ThemePreference } from "@/src/context/AppThemeContext";
@@ -9,7 +9,7 @@ import { api } from "@shutterspace/backend/convex/_generated/api";
 import { useQuery } from "convex/react";
 import Constants from "expo-constants";
 import * as Haptics from "expo-haptics";
-import { router, Stack } from "expo-router";
+import { router } from "expo-router";
 import * as StoreReview from "expo-store-review";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, InteractionManager, Linking, StyleSheet } from "react-native";
@@ -107,9 +107,7 @@ export default function SettingsScreen() {
 
     return (
         <>
-            <Stack.Toolbar placement="left">
-                <Stack.Toolbar.Button icon={toolbarIcon("close")} accessibilityLabel="Close" onPress={() => router.dismiss()} />
-            </Stack.Toolbar>
+            <ModalToolbar dismiss={{ kind: "close", onPress: () => router.dismiss() }} />
 
             <Host style={styles.host} colorScheme={colorScheme} seedColor={colors.primary}>
                 <FieldGroup>

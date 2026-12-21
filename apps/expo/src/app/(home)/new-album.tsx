@@ -1,5 +1,5 @@
-import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
 import { AlbumDetailsFields, type AlbumDetailsFormData } from "@/src/components/albums/album-details-fields";
+import { ModalToolbar } from "@/src/components/toolbars";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { useMutation } from "convex/react";
@@ -73,19 +73,15 @@ export default function NewAlbumScreen() {
       <>
          <Stack.Screen options={{ gestureEnabled: !isDirty }} />
 
-         <Stack.Toolbar placement="left">
-            <Stack.Toolbar.Button onPress={() => router.back()}>
-               <Stack.Toolbar.Label>Cancel</Stack.Toolbar.Label>
-            </Stack.Toolbar.Button>
-         </Stack.Toolbar>
-
-         <Stack.Toolbar placement="right">
-            <Stack.Toolbar.Button
-               icon={toolbarIcon("checkmark")}
-               disabled={!isValid || isSubmitting}
-               onPress={handleSubmit(onCreate)}
-            />
-         </Stack.Toolbar>
+         <ModalToolbar
+            dismiss={{ kind: "cancel", onPress: () => router.back() }}
+            confirm={{
+               label: "Create",
+               accessibilityLabel: "Create album",
+               disabled: !isValid || isSubmitting,
+               onPress: handleSubmit(onCreate),
+            }}
+         />
 
          <ScrollView
             contentInsetAdjustmentBehavior="automatic"

@@ -1,12 +1,12 @@
-import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
 import { AlbumErrorBoundary } from "@/src/components/albums/album-route";
 import { errorMessage } from "@/src/components/media-viewer/use-media-actions";
+import { ModalToolbar } from "@/src/components/toolbars";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import type { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { MAX_CAPTION_LENGTH } from "@shutterspace/backend/types/Media";
 import { useMutation, useQuery } from "convex/react";
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, View } from "react-native";
 
@@ -17,12 +17,12 @@ export default function EditCaptionScreen() {
     const { colors } = useAppTheme();
     const { mediaId } = useLocalSearchParams<{ id: string; mediaId: string }>();
     const details = useQuery(api.mediaDetails.getMediaDetails, { mediaId: mediaId as Id<"media"> });
+    const editable = !!details && details.permissions.editCaption;
 
     return (
         <>
-            <Stack.Toolbar placement="left">
-                <Stack.Toolbar.Button icon={toolbarIcon("close")} accessibilityLabel="Close" onPress={() => router.back()} />
-            </Stack.Toolbar>
+            {/* The form adds Save alongside its own Close. */}
+            {editable ? null : <ModalToolbar dismiss={CLOSE} />}
             {details === undefined ? (
                 <View style={[styles.center, { backgroundColor: colors.background }]}>
                     <ActivityIndicator color={colors.caption} />
@@ -39,6 +39,8 @@ export default function EditCaptionScreen() {
         </>
     );
 }
+
+const CLOSE = { kind: "close", onPress: () => router.back() } as const;
 
 function CaptionForm({ mediaId, initial }: { mediaId: Id<"media">; initial: string }) {
     const { colors, textInputStyles } = useAppTheme();
@@ -60,15 +62,10 @@ function CaptionForm({ mediaId, initial }: { mediaId: Id<"media">; initial: stri
 
     return (
         <>
-            <Stack.Toolbar placement="right">
-                <Stack.Toolbar.Button
-                    icon={toolbarIcon("checkmark")}
-                    accessibilityLabel="Save"
-                    variant="done"
-                    disabled={!changed || saving}
-                    onPress={save}
-                />
-            </Stack.Toolbar>
+            <ModalToolbar
+                dismiss={CLOSE}
+                confirm={{ label: "Save", disabled: !changed || saving, onPress: () => void save() }}
+            />
             <View style={[styles.form, { backgroundColor: colors.background }]}>
                 <TextInput
                     testID="caption-input"
