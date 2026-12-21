@@ -47,7 +47,7 @@ interface AlbumsListProps {
 
 /**
  * Albums as a responsive grid or list. Column count follows the window width
- * (2-up on phones, up to 6 on a large iPad; list rows flow into columns on
+ * (2-up on phones, 4-up on tablets; list rows flow into columns on
  * tablets) and updates on rotation. Switching layout, sort or column count
  * replays a short staggered entrance so tiles visibly regroup instead of
  * snapping.

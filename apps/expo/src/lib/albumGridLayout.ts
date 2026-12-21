@@ -6,9 +6,9 @@ export const TABLET_HORIZONTAL_PADDING = 28;
 export const COLUMN_GAP = 12;
 export const TABLET_COLUMN_GAP = 20;
 
-/** A grid tile never gets narrower than this; more width means more columns, not bigger tiles. */
-export const MIN_GRID_TILE_WIDTH = 180;
-export const MAX_GRID_COLUMNS = 6;
+/** Album tiles: 2-up on phones, 4-up on tablets (any orientation). */
+export const PHONE_GRID_COLUMNS = 2;
+export const TABLET_GRID_COLUMNS = 4;
 /** Width at which list rows split into side-by-side columns. */
 export const MIN_LIST_COLUMN_WIDTH = 320;
 export const MAX_LIST_COLUMNS = 3;
@@ -27,8 +27,8 @@ export interface AlbumGridMetrics {
 
 /**
  * How many columns to show for a window width. Phones get a 2-up grid and a
- * single-column list; tablets fill the space with more tiles, and list rows
- * flow into columns instead of stretching edge to edge.
+ * single-column list; tablets get a 4-up grid, and list rows flow into columns
+ * instead of stretching edge to edge.
  */
 export function getAlbumGridMetrics(windowWidth: number, layout: AlbumLayoutMode): AlbumGridMetrics {
     const wide = isWideLayout(windowWidth);
@@ -39,7 +39,7 @@ export function getAlbumGridMetrics(windowWidth: number, layout: AlbumLayoutMode
     const fit = (minWidth: number) => Math.floor((available + columnGap) / (minWidth + columnGap));
     const columns =
         layout === "grid"
-            ? clamp(fit(MIN_GRID_TILE_WIDTH), 2, MAX_GRID_COLUMNS)
+            ? wide ? TABLET_GRID_COLUMNS : PHONE_GRID_COLUMNS
             : wide
               ? clamp(fit(MIN_LIST_COLUMN_WIDTH), 1, MAX_LIST_COLUMNS)
               : 1;
