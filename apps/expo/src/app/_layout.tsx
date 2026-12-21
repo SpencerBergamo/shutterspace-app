@@ -18,6 +18,7 @@ import { ConvexProviderWithAuth, ConvexReactClient, useConvexAuth } from "convex
 import { useToolbarIconsReady } from "@/src/components/PlatformIcon/toolbar-icon";
 import { useFonts } from "expo-font";
 import { SplashScreen, Stack } from "expo-router";
+import { useAuthPresentsAsSheet } from "@/src/hooks/use-is-tablet";
 import { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -28,6 +29,12 @@ SplashScreen.preventAutoHideAsync();
 function AppLayout() {
     const { colors } = useAppTheme();
     const { isLoading, isAuthenticated } = useConvexAuth();
+    // On iPad the screen draws its own close button (see AuthScreen): a sized-to-fit
+    // form sheet lays content under a native header instead of below it.
+    const authAsSheet = useAuthPresentsAsSheet();
+    const authScreenOptions = authAsSheet
+        ? { presentation: "formSheet" as const, headerShown: false }
+        : { headerTitle: "" };
     // Resumes interrupted media uploads (network drops, app restarts) while signed in.
     useUploadQueueRunner();
     // Keeps the signed-URL SQLite table from growing forever.
@@ -57,12 +64,8 @@ function AppLayout() {
 
             <Stack.Protected guard={!isAuthenticated} >
                 <Stack.Screen name="welcome" options={{ headerShown: false }} />
-                <Stack.Screen name="sign-in" options={{
-                    headerTitle: ''
-                }} />
-                <Stack.Screen name="sign-up" options={{
-                    headerTitle: '',
-                }} />
+                <Stack.Screen name="sign-in" options={authScreenOptions} />
+                <Stack.Screen name="sign-up" options={authScreenOptions} />
             </Stack.Protected>
 
             <Stack.Screen name="+not-found" options={{ title: "Not Found" }} />
