@@ -10,6 +10,8 @@ export interface SettingsRowProps {
     destructive?: boolean;
     /** Greys the row out and tags it, for features that aren't built yet. */
     comingSoon?: boolean;
+    /** Highlights the row as the current pane, in the tablet Settings sidebar. */
+    selected?: boolean;
     colors: AppThemeColors;
 }
 
@@ -18,6 +20,8 @@ export interface SettingsProfileRowProps {
     email?: string;
     avatarKey?: string;
     onPress: () => void;
+    /** Highlights the row as the current pane, in the tablet Settings sidebar. */
+    selected?: boolean;
     colors: AppThemeColors;
 }
 

@@ -9,6 +9,7 @@ import {
     foregroundStyle,
     frame,
     lineLimit,
+    listRowBackground,
     opacity,
     pickerStyle,
     shapes,
@@ -26,7 +27,7 @@ import type {
  * Built from primitives rather than the universal `ListItem`, whose iOS slots wrap
  * every accessory in an `RNHostView` and so can't take a native `Image`.
  */
-export function SettingsRow({ title, icon, onPress, value, destructive, comingSoon, colors }: SettingsRowProps) {
+export function SettingsRow({ title, icon, onPress, value, destructive, comingSoon, selected, colors }: SettingsRowProps) {
     const tint = destructive ? colors.danger : colors.primary;
 
     return (
@@ -35,6 +36,7 @@ export function SettingsRow({ title, icon, onPress, value, destructive, comingSo
             modifiers={[
                 buttonStyle("plain"),
                 ...(comingSoon ? [disabled(), opacity(0.45)] : []),
+                ...(selected ? [listRowBackground(selectedRowColor(colors.primary))] : []),
             ]}
         >
             <HStack spacing={14} modifiers={[contentShape(shapes.rectangle())]}>
@@ -84,9 +86,20 @@ export function SettingsRow({ title, icon, onPress, value, destructive, comingSo
 
 const AVATAR_SIZE = 48;
 
-export function SettingsProfileRow({ nickname, email, avatarKey, onPress }: SettingsProfileRowProps) {
+/** The theme's primary at low opacity, like the system Settings sidebar's selection. */
+function selectedRowColor(primary: string): string {
+    return /^#[0-9a-f]{6}$/i.test(primary) ? `${primary}2E` : primary;
+}
+
+export function SettingsProfileRow({ nickname, email, avatarKey, onPress, selected, colors }: SettingsProfileRowProps) {
     return (
-        <Button onPress={onPress} modifiers={[buttonStyle("plain")]}>
+        <Button
+            onPress={onPress}
+            modifiers={[
+                buttonStyle("plain"),
+                ...(selected ? [listRowBackground(selectedRowColor(colors.primary))] : []),
+            ]}
+        >
             <HStack spacing={12} modifiers={[contentShape(shapes.rectangle())]}>
                 {/* A fixed native frame: `matchContents` collapses inside a Form row. */}
                 <ZStack modifiers={[frame({ width: AVATAR_SIZE, height: AVATAR_SIZE })]}>
