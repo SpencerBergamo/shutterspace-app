@@ -1,12 +1,12 @@
-import { SHEET_INSET } from "@/src/components/sheets";
+import { SHEET_INSET, useSheetWidth } from "@/src/components/sheets";
+import { FittedSheet } from "@/src/components/sheets/fitted-sheet";
 import { QrScanReveal } from "@/src/components/sheets/qr-scan-reveal";
 import { ShareCodePanel } from "@/src/components/sheets/share-code-panel";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { parseScannedCode, type ScannedCode } from "@/src/lib/shareCodeLink";
 import { shareProfileUrl, useMyShareCode } from "@/src/lib/shareProfile";
-import { BottomSheet, BottomSheetView } from "@expo/ui/community/bottom-sheet";
 import { router } from "expo-router";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 /** The QR card and the share tiles share this width, so they read as one group. */
@@ -26,12 +26,15 @@ interface FriendCodeSheetProps {
 
 /**
  * The viewer's friend code and a scanner for someone else's, in one native
- * sheet sized to the code. The top-left button grows a circle into a camera
+ * sheet sized to the code (a centered card on iPad, Material's max-width sheet
+ * on Android tablets). The top-left button grows a circle into a camera
  * view filling the sheet; scanning a friend link (or album invite) closes the
  * sheet and opens it.
  */
 export function FriendCodeSheet({ open, onClose }: FriendCodeSheetProps) {
     const { colors } = useAppTheme();
+    // A phone-sized card on tablets, not the window's width.
+    const { sheetWidth, isTablet } = useSheetWidth();
 
     const onScanned = (scanned: ScannedCode) => {
         onClose();
@@ -45,29 +48,33 @@ export function FriendCodeSheet({ open, onClose }: FriendCodeSheetProps) {
     };
 
     return (
-        <BottomSheet
-            index={open ? 0 : -1}
-            enablePanDownToClose
-            backgroundStyle={{ backgroundColor: colors.background }}
-            onClose={onClose}
-        >
+        <FittedSheet isPresented={open} onDismiss={onClose} backgroundColor={colors.background} width={sheetWidth}>
             {/* Mounted only while open: no profile query, code creation or camera behind the screen. */}
             {open ? (
-                <BottomSheetView>
-                    <FriendCodeContent onScanned={onScanned} />
-                </BottomSheetView>
+                <FriendCodeContent sheetWidth={sheetWidth} floating={isTablet && Platform.OS === "ios"} onScanned={onScanned} />
             ) : null}
-        </BottomSheet>
+        </FittedSheet>
     );
 }
 
-function FriendCodeContent({ onScanned }: { onScanned: (scanned: ScannedCode) => void }) {
-    const bleedBottom = useSafeAreaInsets().bottom;
+function FriendCodeContent({
+    sheetWidth,
+    floating,
+    onScanned,
+}: {
+    sheetWidth: number;
+    /** iPad's sheet is a floating card: no home-indicator safe area below the content. */
+    floating: boolean;
+    onScanned: (scanned: ScannedCode) => void;
+}) {
+    const safeBottom = useSafeAreaInsets().bottom;
+    const bleedBottom = floating ? 0 : safeBottom;
 
     return (
         <QrScanReveal
             groupWidth={GROUP_WIDTH}
             minMargin={SHEET_INSET}
+            sheetWidth={sheetWidth}
             bleedTop={BLEED_TOP}
             bleedBottom={bleedBottom}
             parse={parseScannedCode}

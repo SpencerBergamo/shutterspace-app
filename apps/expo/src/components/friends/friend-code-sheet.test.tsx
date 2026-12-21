@@ -44,12 +44,11 @@ jest.mock("react-native-reanimated", () => {
         withTiming: (value: number) => value,
     };
 });
-jest.mock("@expo/ui/community/bottom-sheet", () => {
+jest.mock("@/src/components/sheets/fitted-sheet", () => {
     const { View } = require("react-native");
     return {
-        BottomSheet: ({ index, children }: { index: number; children: React.ReactNode }) =>
-            index >= 0 ? <View testID="bottom-sheet">{children}</View> : null,
-        BottomSheetView: ({ children }: { children: React.ReactNode }) => <View>{children}</View>,
+        FittedSheet: ({ isPresented, children }: { isPresented: boolean; children: React.ReactNode }) =>
+            isPresented ? <View testID="bottom-sheet">{children}</View> : null,
     };
 });
 jest.mock("react-native-qrcode-svg", () => {
