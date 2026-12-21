@@ -5,11 +5,13 @@ import { AlbumDeletionBanner } from "@/src/components/albums/album-deletion-bann
 import { AlbumErrorBoundary, withAlbumGallery } from "@/src/components/albums/album-route";
 import { useAlbumActions } from "@/src/components/albums/use-album-actions";
 import { GalleryGrid } from "@/src/components/gallery/gallery-grid";
-import { NUM_COLUMNS, TABLET_NUM_COLUMNS } from "@/src/components/gallery/gallery-layout";
+import { TABLET_NUM_COLUMNS } from "@/src/components/gallery/gallery-layout";
+import { GALLERY_LAYOUT_MENU } from "@/src/lib/albumMediaView";
 import { AlbumBottomToolbar, AlbumHeaderToolbar, useAlbumBottomClearance } from "@/src/components/toolbars";
 import { useAlbumGallery } from "@/src/context/AlbumGalleryContext";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { useIsTablet } from "@/src/hooks/use-is-tablet";
+import { useAlbumPreferences } from "@/src/store/useAlbumPreferences";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { useQuery } from "convex/react";
 import { router, Stack } from "expo-router";
@@ -25,14 +27,19 @@ export default withAlbumGallery(AlbumDetailScreen);
 
 function AlbumDetailScreen() {
     const { colors } = useAppTheme();
-    const { albumId, album, items, status, loadMore } = useAlbumGallery();
+    const { albumId, album, items, status, loadMore, view } = useAlbumGallery();
     const role = useQuery(api.albumMembers.getMembership, { albumId });
     const actions = useAlbumActions(album, role);
     const [aboutOpen, setAboutOpen] = useState(false);
     const [uploadOpen, setUploadOpen] = useState(false);
 
-    // Tablets get more columns; the grid starts right under the header on every device.
+    // Phones choose 3 or 4 columns; tablets always show 5. The filter and layout
+    // menus live in the header toolbar (tablets get the filter only).
     const { isTablet } = useIsTablet();
+    const phoneLayout = useAlbumPreferences((state) => state.layout);
+    const setPhoneLayout = useAlbumPreferences((state) => state.setLayout);
+    const setView = useAlbumPreferences((state) => state.setView);
+    const numColumns = isTablet ? TABLET_NUM_COLUMNS : GALLERY_LAYOUT_MENU[phoneLayout].columns;
     const pickWithSystemPicker = useSystemPickerUpload(albumId, album?.title);
     const bottomClearance = useAlbumBottomClearance();
     const [queuedAction, setQueuedAction] = useState<(() => void) | null>(null);
@@ -137,7 +144,14 @@ function AlbumDetailScreen() {
                 }}
             />
 
-            <AlbumHeaderToolbar onShowInfo={() => setAboutOpen(true)} tintColor={colors.text} />
+            <AlbumHeaderToolbar
+                onShowInfo={() => setAboutOpen(true)}
+                tintColor={colors.text}
+                view={view}
+                onViewChange={(next) => setView(albumId, next)}
+                layout={isTablet ? undefined : phoneLayout}
+                onLayoutChange={isTablet ? undefined : setPhoneLayout}
+            />
 
             <GalleryGrid
                 albumId={albumId}
@@ -145,9 +159,11 @@ function AlbumDetailScreen() {
                 status={status}
                 onEndReached={loadMore}
                 bottomInset={bottomClearance}
-                numColumns={isTablet ? TABLET_NUM_COLUMNS : NUM_COLUMNS}
+                numColumns={numColumns}
+                emptyMessage={view === "mine" ? "You haven't added any photos or videos to this album yet." : undefined}
                 style={{}}
             />
+
 
             {/* The album's main action: add photos and videos. iOS has an in-app library
                 sheet; Android goes straight to the system photo picker, and also gets a

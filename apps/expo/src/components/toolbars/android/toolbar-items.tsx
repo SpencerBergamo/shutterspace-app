@@ -78,10 +78,15 @@ export function ToolbarMenuItems({ onClose, children }: { onClose: () => void; c
 export function ToolbarMenuItem({
     icon,
     onPress,
+    selected = false,
+    disabled = false,
     children,
 }: {
     icon?: PlatformIconName;
     onPress: () => void;
+    /** Shows a trailing checkmark (the current choice in a picker-style menu). */
+    selected?: boolean;
+    disabled?: boolean;
     children: string;
 }) {
     const colors = useToolbarColors();
@@ -89,6 +94,7 @@ export function ToolbarMenuItem({
 
     return (
         <DropdownMenuItem
+            enabled={!disabled}
             onClick={() => {
                 close();
                 onPress();
@@ -102,6 +108,11 @@ export function ToolbarMenuItem({
                 <DropdownMenuItem.LeadingIcon>
                     <Icon source={source(icon)} tint={colors.tint} size={24} />
                 </DropdownMenuItem.LeadingIcon>
+            ) : null}
+            {selected ? (
+                <DropdownMenuItem.TrailingIcon>
+                    <Icon source={source("checkmark")} tint={colors.tint} size={20} />
+                </DropdownMenuItem.TrailingIcon>
             ) : null}
         </DropdownMenuItem>
     );

@@ -29,12 +29,13 @@ import {
     MAX_RETAINED_ALBUMS,
 } from "@/src/lib/albumMediaRegistry";
 import { useContext, useState, useSyncExternalStore } from "react";
+import type { MediaView } from "@/src/lib/albumMediaView";
 import { MEDIA_PAGE_SIZE, useInfiniteMediaList } from "./use-infinite-media-list";
 
 const ALBUM = "album1" as Id<"albums">;
 
-function HookProbe({ albumId }: { albumId?: Id<"albums"> }) {
-    const { items, media, uploads, status, loadMore, isLoading } = useInfiniteMediaList(albumId);
+function HookProbe({ albumId, view }: { albumId?: Id<"albums">; view?: MediaView }) {
+    const { items, media, uploads, status, loadMore, isLoading } = useInfiniteMediaList(albumId, view);
 
     return (
         <View>
@@ -166,6 +167,39 @@ describe("useInfiniteMediaList", () => {
     });
 });
 
+describe("useInfiniteMediaList views", () => {
+    beforeEach(() => {
+        mockUsePaginatedQuery.mockReset();
+        mockUsePaginatedQuery.mockReturnValue({ results: [], status: "Exhausted", loadMore: loadMorePage });
+        useMediaStore.setState({ pendingUploads: { a1: upload("a1") } });
+    });
+
+    it("sends no view arg for Recents, so it shares the default subscription", async () => {
+        await render(<HookProbe albumId={ALBUM} view="recents" />);
+        expect(mockUsePaginatedQuery).toHaveBeenCalledWith("media.paginateMedia", { albumId: ALBUM }, {
+            initialNumItems: MEDIA_PAGE_SIZE,
+        });
+    });
+
+    it("asks the backend for other views", async () => {
+        await render(<HookProbe albumId={ALBUM} view="captured" />);
+        expect(mockUsePaginatedQuery).toHaveBeenCalledWith(
+            "media.paginateMedia",
+            { albumId: ALBUM, view: "captured" },
+            { initialNumItems: MEDIA_PAGE_SIZE },
+        );
+    });
+
+    it("shows in-flight uploads in Recents and My Uploads only", async () => {
+        await render(<HookProbe albumId={ALBUM} view="mine" />);
+        expect(screen.getByTestId("upload-count")).toHaveTextContent("1");
+        await cleanup();
+
+        await render(<HookProbe albumId={ALBUM} view="oldest" />);
+        expect(screen.getByTestId("upload-count")).toHaveTextContent("0");
+    });
+});
+
 describe("useInfiniteMediaList inside AlbumMediaRegistryProvider", () => {
     /** One stable result per album, like Convex's memoized pages. */
     const pagesByAlbum = new Map<string, unknown>();
@@ -237,6 +271,23 @@ describe("useInfiniteMediaList inside AlbumMediaRegistryProvider", () => {
         // Unmount while timers are still fake, so released albums don't leave real 90s timers.
         await cleanup();
         jest.useRealTimers();
+    });
+
+    it("bypasses the registry for non-default views", async () => {
+        function ViewProbe() {
+            const { media } = useInfiniteMediaList(ALBUM, "oldest");
+            return <Text testID="view-count">{media.length}</Text>;
+        }
+        await render(
+            <AlbumMediaRegistryProvider>
+                <ViewProbe />
+            </AlbumMediaRegistryProvider>,
+        );
+        expect(mockUsePaginatedQuery).toHaveBeenCalledWith(
+            "media.paginateMedia",
+            { albumId: ALBUM, view: "oldest" },
+            { initialNumItems: MEDIA_PAGE_SIZE },
+        );
     });
 
     it("subscribes through the registry host, not the screen", async () => {

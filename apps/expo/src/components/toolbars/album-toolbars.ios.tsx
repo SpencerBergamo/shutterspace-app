@@ -1,21 +1,73 @@
 import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
 import { useAppTheme } from "@/src/context/AppThemeContext";
+import {
+    FAVORITES_COMING_SOON,
+    GALLERY_LAYOUT_MENU,
+    GALLERY_LAYOUTS,
+    MEDIA_VIEW_MENU,
+    MEDIA_VIEWS,
+} from "@/src/lib/albumMediaView";
+import * as Haptics from "expo-haptics";
 import { Stack } from "expo-router";
 import type { AlbumBottomToolbarProps, AlbumHeaderToolbarProps } from "./album-toolbars.types";
 
-/** Trailing header items: sort, and the album's about sheet. Glass buttons tint themselves, so `tintColor` is unused. */
-export function AlbumHeaderToolbar({ onShowInfo }: AlbumHeaderToolbarProps) {
+/**
+ * Trailing header items: one menu for filter and (phones) layout, and the album's about sheet.
+ * Glass buttons tint themselves, so `tintColor` is unused.
+ */
+export function AlbumHeaderToolbar({ onShowInfo, view, onViewChange, layout, onLayoutChange }: AlbumHeaderToolbarProps) {
     return (
         <Stack.Toolbar placement="right">
 
-            {/* Sort By */}
-            <Stack.Toolbar.Menu icon={toolbarIcon("filter")} inline title="Sort By">
-                <Stack.Toolbar.MenuAction icon="camera" onPress={() => { }}>
-                    Captured
-                </Stack.Toolbar.MenuAction>
-                <Stack.Toolbar.MenuAction icon="clock" onPress={() => { }}>
-                    Added
-                </Stack.Toolbar.MenuAction>
+            {/* Filter & layout */}
+            <Stack.Toolbar.Menu
+                icon={toolbarIcon("filter")}
+                accessibilityLabel={`Filter and layout options. Showing ${MEDIA_VIEW_MENU[view].title}`}
+            >
+                <Stack.Toolbar.Menu inline title="Show">
+                    {MEDIA_VIEWS.map((option) => (
+                        <Stack.Toolbar.MenuAction
+                            key={option}
+                            icon={toolbarIcon(MEDIA_VIEW_MENU[option].icon)}
+                            isOn={option === view}
+                            onPress={() => {
+                                if (option === view) return;
+                                void Haptics.selectionAsync();
+                                onViewChange(option);
+                            }}
+                        >
+                            {MEDIA_VIEW_MENU[option].title}
+                        </Stack.Toolbar.MenuAction>
+                    ))}
+                    <Stack.Toolbar.MenuAction
+                        icon={toolbarIcon(FAVORITES_COMING_SOON.icon)}
+                        subtitle={FAVORITES_COMING_SOON.subtitle}
+                        disabled
+                        onPress={() => { }}
+                    >
+                        {FAVORITES_COMING_SOON.title}
+                    </Stack.Toolbar.MenuAction>
+                </Stack.Toolbar.Menu>
+
+                {/* Phones only; tablets always use 5 columns. */}
+                {layout && onLayoutChange ? (
+                    <Stack.Toolbar.Menu inline title="View As">
+                        {GALLERY_LAYOUTS.map((option) => (
+                            <Stack.Toolbar.MenuAction
+                                key={option}
+                                icon={toolbarIcon(GALLERY_LAYOUT_MENU[option].icon)}
+                                isOn={option === layout}
+                                onPress={() => {
+                                    if (option === layout) return;
+                                    void Haptics.selectionAsync();
+                                    onLayoutChange(option);
+                                }}
+                            >
+                                {GALLERY_LAYOUT_MENU[option].title}
+                            </Stack.Toolbar.MenuAction>
+                        ))}
+                    </Stack.Toolbar.Menu>
+                ) : null}
             </Stack.Toolbar.Menu>
 
             <Stack.Toolbar.Button
