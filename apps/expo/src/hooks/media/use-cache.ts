@@ -34,29 +34,36 @@ const DB_NAME = "file_cache.db";
 /** Keep SQLite entries slightly shorter than the 1h signature TTL. */
 export const DEFAULT_CACHE_DURATION_MS = 55 * 60 * 1000;
 
-let dbInstance: SQLite.SQLiteDatabase | null = null;
-let dbInitialized = false;
+/**
+ * One shared open. Callers arrive together (a gallery asks for many URLs at
+ * once); opening per caller replaced the module's handle while another caller's
+ * query was still running on the old one, and the orphaned handle could be
+ * released mid-query ("Cannot use shared object that was already released").
+ */
+let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
-async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
-    if (dbInstance && dbInitialized) return dbInstance;
+async function openDatabase(): Promise<SQLite.SQLiteDatabase> {
+    const db = await SQLite.openDatabaseAsync(DB_NAME);
+    await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS url_cache (
+            key TEXT NOT NULL,
+            url TEXT NOT NULL,
+            expires_at INTEGER NOT NULL,
+            purpose TEXT NOT NULL,
+            PRIMARY KEY (key, purpose)
+        );
+        CREATE INDEX IF NOT EXISTS idx_expires_at ON url_cache(expires_at);
+    `);
+    return db;
+}
 
-    dbInstance = await SQLite.openDatabaseAsync(DB_NAME);
-
-    if (!dbInitialized) {
-        await dbInstance.execAsync(`
-            CREATE TABLE IF NOT EXISTS url_cache (
-                key TEXT NOT NULL,
-                url TEXT NOT NULL,
-                expires_at INTEGER NOT NULL,
-                purpose TEXT NOT NULL,
-                PRIMARY KEY (key, purpose)
-            );
-            CREATE INDEX IF NOT EXISTS idx_expires_at ON url_cache(expires_at);
-        `);
-        dbInitialized = true;
-    }
-
-    return dbInstance;
+function getDatabase(): Promise<SQLite.SQLiteDatabase> {
+    dbPromise ??= openDatabase().catch((error: unknown) => {
+        // Let the next call try again.
+        dbPromise = null;
+        throw error;
+    });
+    return dbPromise;
 }
 
 export async function getCached(
@@ -186,6 +193,5 @@ export async function getOrFetch(
 
 /** Reset module state for tests. */
 export function __resetUrlCacheForTests(): void {
-    dbInstance = null;
-    dbInitialized = false;
+    dbPromise = null;
 }
