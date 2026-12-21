@@ -1,4 +1,5 @@
 import Avatar from "@/src/components/Avatar";
+import { CaptionSheet } from "@/src/components/media-social/caption-sheet";
 import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
 import { formatMediaTimestamp } from "@/src/utils/formatters";
 import { MenuView, type MenuAction } from "@expo/ui/community/menu";
@@ -71,6 +72,7 @@ export function MediaViewerOverlay({
     /** The media whose reaction bar is open; paging or hiding the controls closes it. */
     const [reactionBarFor, setReactionBarFor] = useState<Id<"media"> | null>(null);
     const [emojiSheetOpen, setEmojiSheetOpen] = useState(false);
+    const [captionSheetOpen, setCaptionSheetOpen] = useState(false);
     const reactionBarOpen = shown && media !== undefined && reactionBarFor === media._id;
     const mine = details?.reactions.mine ?? null;
     const kindLabel = media?.identifier.type === "video" ? "Video" : "Photo";
@@ -83,10 +85,6 @@ export function MediaViewerOverlay({
         );
     };
 
-    const openSheet = (sheet: "caption" | "move") => {
-        if (!media) return;
-        router.push({ pathname: `/album/[id]/${sheet}/[mediaId]`, params: { id: albumId, mediaId: media._id } });
-    };
 
     const permissions = details?.permissions;
     const menuActions: MenuAction[] = [
@@ -139,9 +137,11 @@ export function MediaViewerOverlay({
 
     const onMenuAction = (id: string) => {
         if (!media) return;
-        if (id === "caption") openSheet("caption");
+        if (id === "caption") setCaptionSheetOpen(true);
         else if (id === "download") void download(media);
-        else if (id === "move") openSheet("move");
+        else if (id === "move") {
+            router.push({ pathname: "/album/[id]/move/[mediaId]", params: { id: albumId, mediaId: media._id } });
+        }
         else if (id === "report") report(media, kindLabel);
         else if (id === "delete") onDelete();
     };
@@ -257,6 +257,12 @@ export function MediaViewerOverlay({
                     onReact(emoji === mine ? null : emoji);
                 }}
                 onClose={() => setEmojiSheetOpen(false)}
+            />
+            <CaptionSheet
+                mediaId={media?._id}
+                caption={details?.caption}
+                open={captionSheetOpen}
+                onClose={() => setCaptionSheetOpen(false)}
             />
         </View>
     );

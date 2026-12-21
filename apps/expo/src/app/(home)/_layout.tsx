@@ -10,6 +10,10 @@ import { Stack } from "expo-router/stack";
 import { useEffect, useRef } from "react";
 import { ActivityIndicator, Alert, Platform, View } from "react-native";
 
+// Sheets whose header carries a ModalToolbar. Android form sheets get no native header (so no
+// title, Close or Save), so there they open as a full-screen modal, Material's full-screen dialog.
+const HEADED_SHEET = Platform.OS === "android" ? "modal" : "formSheet";
+
 // Deep links (e.g. /invite/{code}) open with the albums list underneath, so Back lands home.
 export const unstable_settings = {
     initialRouteName: "index",
@@ -123,27 +127,24 @@ export default function HomeLayout() {
                     }}
                 />
                 {/* From the media viewer's ••• menu. */}
-                {(["album/[id]/caption/[mediaId]", "album/[id]/move/[mediaId]"] as const).map((name) => (
-                    <Stack.Screen
-                        key={name}
-                        name={name}
-                        options={{
-                            headerTitle: name.includes("caption") ? "Caption" : "Move to Album",
-                            presentation: "formSheet",
-                            headerTransparent: false,
-                            headerLargeTitleEnabled: false,
-                            headerStyle: { backgroundColor: colors.background },
-                            headerTintColor: colors.text,
-                            contentStyle: { backgroundColor: colors.background },
-                        }}
-                    />
-                ))}
+                <Stack.Screen
+                    name="album/[id]/move/[mediaId]"
+                    options={{
+                        headerTitle: "Move to Album",
+                        presentation: HEADED_SHEET,
+                        headerTransparent: false,
+                        headerLargeTitleEnabled: false,
+                        headerStyle: { backgroundColor: colors.background },
+                        headerTintColor: colors.text,
+                        contentStyle: { backgroundColor: colors.background },
+                    }}
+                />
                 {/* From the album's info sheet → Manage Members. */}
                 <Stack.Screen
                     name="album/[id]/members"
                     options={{
                         headerTitle: "Members",
-                        presentation: "formSheet",
+                        presentation: HEADED_SHEET,
                         headerTransparent: false,
                         headerLargeTitleEnabled: false,
                         headerStyle: { backgroundColor: colors.background },
@@ -155,7 +156,7 @@ export default function HomeLayout() {
                     name="album/[id]/settings"
                     options={{
                         headerTitle: "Edit Album",
-                        presentation: "formSheet",
+                        presentation: HEADED_SHEET,
                         headerTransparent: false,
                         headerLargeTitleEnabled: false,
                         // Match the sheet body rather than the transparent default.

@@ -1,4 +1,4 @@
-import { SHEET_INSET, SheetHeader, SnapSheet } from "@/src/components/sheets";
+import { SHEET_INSET, SheetHeader, SnapSheet, useSheetFooterInset } from "@/src/components/sheets";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import type { Id } from "@shutterspace/backend/convex/_generated/dataModel";
@@ -31,7 +31,7 @@ interface CommentsSheetProps {
 /** Comments for the media viewer, in Expo UI's native sheet (half, then full height). */
 export function CommentsSheet({ mediaId, open, onClose, canComment = true }: CommentsSheetProps) {
     return (
-        <SnapSheet open={open && !!mediaId} onClose={onClose}>
+        <SnapSheet open={open && !!mediaId} onClose={onClose} pinnedFooter>
             {/* Mounted only while open, so the queries don't run behind the viewer. */}
             {open && mediaId ? <CommentsContent mediaId={mediaId} canComment={canComment} /> : null}
         </SnapSheet>
@@ -40,6 +40,7 @@ export function CommentsSheet({ mediaId, open, onClose, canComment = true }: Com
 
 function CommentsContent({ mediaId, canComment }: { mediaId: Id<"media">; canComment: boolean }) {
     const { colors } = useAppTheme();
+    const footerInset = useSheetFooterInset();
     const comments = useQuery(api.comment.getMediaComments, { mediaId });
     const addComment = useMutation(api.comment.addComment);
     const deleteComment = useMutation(api.comment.deleteComment).withOptimisticUpdate((store, { commentId }) => {
@@ -137,7 +138,7 @@ function CommentsContent({ mediaId, canComment }: { mediaId: Id<"media">; canCom
     const title = countLabel(comments?.length ?? 0, "Comment") || "Comments";
 
     return (
-        // The native sheet keeps its content clear of the keyboard and home indicator.
+        // The native sheet keeps its content clear of the keyboard; the footer pads for Android's nav bar.
         <View style={styles.root}>
             <View style={[styles.header, { borderBottomColor: colors.border }]}>
                 <SheetHeader title={title} />
@@ -193,7 +194,7 @@ function CommentsContent({ mediaId, canComment }: { mediaId: Id<"media">; canCom
                 />
             )}
             {comments && !canComment ? (
-                <Text style={[styles.message, styles.closedNotice, { color: colors.caption, borderTopColor: colors.border }]}>
+                <Text style={[styles.message, styles.closedNotice, { color: colors.caption, borderTopColor: colors.border, paddingBottom: 16 + footerInset }]}>
                     This album is scheduled for deletion, so new comments are closed.
                 </Text>
             ) : comments ? (

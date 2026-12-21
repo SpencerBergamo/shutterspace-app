@@ -1,5 +1,6 @@
-import { SHEET_INSET } from "@/src/components/sheets";
+import { SHEET_INSET, useSheetFooterInset } from "@/src/components/sheets";
 import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
+import type { PlatformIconName } from "@/src/components/PlatformIcon/platform-icon.types";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { MAX_COMMENT_LENGTH } from "@shutterspace/backend/types/Comment";
 import { forwardRef } from "react";
@@ -12,17 +13,41 @@ interface CommentComposerProps {
     onChangeText: (text: string) => void;
     onSend: () => void;
     sending: boolean;
-    replyingTo: string | null;
-    onCancelReply: () => void;
+    replyingTo?: string | null;
+    onCancelReply?: () => void;
+    /** Defaults suit comments; the caption sheet reuses this field with its own. */
+    placeholder?: string;
+    sendLabel?: string;
+    sendIcon?: PlatformIconName;
+    maxLength?: number;
+    /** Whether Send is enabled; by default, once there is text and nothing is sending. */
+    canSend?: boolean;
+    autoFocus?: boolean;
+    testID?: string;
 }
 
-/** Comment input pinned under the list; shows who you're replying to, if anyone. */
+/** Input pinned to the bottom of a sheet (comments, caption); shows who you're replying to, if anyone. */
 export const CommentComposer = forwardRef<TextInput, CommentComposerProps>(function CommentComposer(
-    { value, onChangeText, onSend, sending, replyingTo, onCancelReply },
+    {
+        value,
+        onChangeText,
+        onSend,
+        sending,
+        replyingTo = null,
+        onCancelReply,
+        placeholder = "Add a comment…",
+        sendLabel = "Post comment",
+        sendIcon = "send",
+        maxLength = MAX_COMMENT_LENGTH,
+        canSend: canSendProp,
+        autoFocus,
+        testID = "comment",
+    },
     ref,
 ) {
     const { colors } = useAppTheme();
-    const canSend = value.trim().length > 0 && !sending;
+    const footerInset = useSheetFooterInset();
+    const canSend = (canSendProp ?? value.trim().length > 0) && !sending;
 
     return (
         <View
@@ -31,6 +56,7 @@ export const CommentComposer = forwardRef<TextInput, CommentComposerProps>(funct
                 {
                     borderTopColor: colors.border,
                     backgroundColor: colors.background,
+                    paddingBottom: 8 + footerInset,
                 },
             ]}
         >
@@ -52,21 +78,22 @@ export const CommentComposer = forwardRef<TextInput, CommentComposerProps>(funct
             <View style={[styles.field, { backgroundColor: colors.grey3, borderColor: colors.border }]}>
                 <TextInput
                     ref={ref}
-                    testID="comment-input"
+                    testID={`${testID}-input`}
                     value={value}
                     onChangeText={onChangeText}
-                    placeholder={replyingTo ? `Reply to ${replyingTo}…` : "Add a comment…"}
+                    placeholder={replyingTo ? `Reply to ${replyingTo}…` : placeholder}
                     placeholderTextColor={colors.caption}
                     style={[styles.input, { color: colors.text }]}
                     multiline
-                    maxLength={MAX_COMMENT_LENGTH}
+                    maxLength={maxLength}
+                    autoFocus={autoFocus}
                     submitBehavior="newline"
                     autoCapitalize="sentences"
                 />
                 <Pressable
-                    testID="comment-send"
+                    testID={`${testID}-send`}
                     accessibilityRole="button"
-                    accessibilityLabel="Post comment"
+                    accessibilityLabel={sendLabel}
                     accessibilityState={{ disabled: !canSend }}
                     disabled={!canSend}
                     onPress={onSend}
@@ -79,7 +106,7 @@ export const CommentComposer = forwardRef<TextInput, CommentComposerProps>(funct
                     {sending ? (
                         <ActivityIndicator size="small" color="#fff" />
                     ) : (
-                        <PlatformIcon name="send" size={18} color="#fff" />
+                        <PlatformIcon name={sendIcon} size={18} color="#fff" />
                     )}
                 </Pressable>
             </View>
