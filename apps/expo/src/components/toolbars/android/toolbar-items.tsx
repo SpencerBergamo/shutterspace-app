@@ -4,6 +4,7 @@ import {
     DropdownMenu,
     DropdownMenuItem,
     FilledTonalIconButton,
+    HorizontalFloatingToolbar,
     Icon,
     IconButton,
     Text,
@@ -94,6 +95,39 @@ export function ToolbarMenu({
                 <CloseMenuContext value={() => setExpanded(false)}>{children}</CloseMenuContext>
             </DropdownMenu.Items>
         </DropdownMenu>
+    );
+}
+
+/**
+ * The floating toolbar's FAB, opening a menu of `ToolbarMenuItem`s. Goes inside
+ * `FloatingBottomToolbar` (set its `fabColor`); the menu anchors to the FAB.
+ */
+export function ToolbarFabMenu({
+    icon,
+    label,
+    iconColor = "#FFFFFF",
+    children,
+}: {
+    icon: PlatformIconName;
+    label: string;
+    /** The icon on the FAB; pick one that reads on `fabColor`. */
+    iconColor?: ColorValue;
+    children: ReactNode;
+}) {
+    const colors = useToolbarColors();
+    const [expanded, setExpanded] = useState(false);
+
+    return (
+        <HorizontalFloatingToolbar.FloatingActionButton onPress={() => setExpanded(true)}>
+            <DropdownMenu expanded={expanded} onDismissRequest={() => setExpanded(false)} color={colors.background}>
+                <DropdownMenu.Trigger>
+                    <Icon source={source(icon)} tint={iconColor} size={24} contentDescription={label} />
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Items>
+                    <CloseMenuContext value={() => setExpanded(false)}>{children}</CloseMenuContext>
+                </DropdownMenu.Items>
+            </DropdownMenu>
+        </HorizontalFloatingToolbar.FloatingActionButton>
     );
 }
 

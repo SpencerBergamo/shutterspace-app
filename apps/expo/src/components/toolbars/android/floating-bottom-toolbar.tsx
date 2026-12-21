@@ -22,10 +22,13 @@ export function FloatingBottomToolbar({
     children,
     backgroundColor,
     tintColor,
+    fabColor,
 }: {
     children: ReactNode;
     backgroundColor?: ColorValue;
     tintColor?: ColorValue;
+    /** Container color for a `ToolbarFabMenu` among the children. */
+    fabColor?: ColorValue;
 }) {
     const insets = useSafeAreaInsets();
     const colors: ToolbarColors = {
@@ -39,7 +42,7 @@ export function FloatingBottomToolbar({
             style={{ position: "absolute", left: 0, right: 0, bottom: 0, alignItems: "center", paddingBottom: insets.bottom }}
         >
             <Host matchContents>
-                <HorizontalFloatingToolbar colors={{ toolbarContainerColor: colors.background }}>
+                <HorizontalFloatingToolbar colors={{ toolbarContainerColor: colors.background, fabContainerColor: fabColor }}>
                     <ToolbarColorsProvider {...colors}>{children}</ToolbarColorsProvider>
                 </HorizontalFloatingToolbar>
             </Host>

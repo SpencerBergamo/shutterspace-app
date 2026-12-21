@@ -5,8 +5,9 @@ import type { AlbumLayout } from "@/src/store/useHomePreferences";
 import { router, Stack } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FloatingBottomToolbar } from "./android/floating-bottom-toolbar";
-import { ToolbarIconButton, ToolbarMenu, ToolbarMenuItem } from "./android/toolbar-items";
+import { ToolbarFabMenu, ToolbarIconButton, ToolbarMenuItem } from "./android/toolbar-items";
 import { HomeAvatarButton } from "./home-avatar-button";
+import { HomeSearchBar } from "./home-search-bar";
 import {
     badgeText,
     SORT_MENU,
@@ -30,6 +31,7 @@ export function useBottomToolbarClearance() {
  */
 export function HomeHeaderToolbar({
     profile,
+    search,
     sortBy,
     onSortChange,
     layout,
@@ -50,6 +52,7 @@ export function HomeHeaderToolbar({
 
     return (
         <>
+            <HomeSearchBar {...search} />
             <Stack.Toolbar placement="left" tintColor={colors.text}>
                 <Stack.Toolbar.View>
                     <HomeAvatarButton profile={profile} />
@@ -114,8 +117,9 @@ export function HomeHeaderToolbar({
 }
 
 /**
- * Bottom toolbar, within thumb reach: camera and create/join, in a Material
- * floating toolbar. Search stays in the top app bar on Android.
+ * Bottom toolbar, within thumb reach: the camera in a Material floating toolbar,
+ * paired with a + FAB that opens create/join. Search lives in the top app bar on
+ * Android (iOS 26 puts it in its bottom toolbar instead).
  *
  * Not `Stack.Toolbar placement="bottom"`: its Android host covers the whole
  * screen and swallows touches meant for the albums underneath.
@@ -124,16 +128,16 @@ export function HomeBottomToolbar({ onCreate, onJoin, onCamera }: HomeBottomTool
     const { colors } = useAppTheme();
 
     return (
-        <FloatingBottomToolbar tintColor={colors.text} backgroundColor={colors.surface}>
+        <FloatingBottomToolbar tintColor={colors.text} backgroundColor={colors.surface} fabColor={colors.primary}>
             <ToolbarIconButton icon="camera" label="Open camera" onPress={onCamera} />
-            <ToolbarMenu icon="add" label="Create or join an album" tintColor={colors.primary}>
+            <ToolbarFabMenu icon="add" label="Create or join an album">
                 <ToolbarMenuItem icon="albumAdd" onPress={onCreate}>
                     New Album
                 </ToolbarMenuItem>
                 <ToolbarMenuItem icon="ticket" onPress={onJoin}>
                     Join with Invite
                 </ToolbarMenuItem>
-            </ToolbarMenu>
+            </ToolbarFabMenu>
         </FloatingBottomToolbar>
     );
 }

@@ -5,8 +5,18 @@ import type { Doc } from "@shutterspace/backend/convex/_generated/dataModel";
 
 export type HomeProfile = Pick<Doc<"profiles">, "nickname" | "avatarKey" | "ssoAvatarUrl">;
 
+export interface HomeSearchProps {
+    onChangeText: (text: string) => void;
+    /** The search field opened or took focus. */
+    onStart: () => void;
+    /** The search field closed or was cancelled. */
+    onEnd: () => void;
+}
+
 export interface HomeHeaderToolbarProps {
     profile: HomeProfile | null | undefined;
+    /** Album search, part of the header (hosted by the bottom toolbar on iOS 26+). */
+    search: HomeSearchProps;
     sortBy: AlbumSortOption;
     onSortChange: (sortBy: AlbumSortOption) => void;
     layout: AlbumLayout;

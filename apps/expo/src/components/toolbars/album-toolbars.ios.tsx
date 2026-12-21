@@ -1,6 +1,7 @@
 import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import { useAppTheme } from "@/src/context/AppThemeContext";
 import { Stack } from "expo-router";
-import type { AlbumHeaderToolbarProps } from "./album-toolbars.types";
+import type { AlbumBottomToolbarProps, AlbumHeaderToolbarProps } from "./album-toolbars.types";
 
 /** Trailing header items: sort, and the album's about sheet. Glass buttons tint themselves, so `tintColor` is unused. */
 export function AlbumHeaderToolbar({ onShowInfo }: AlbumHeaderToolbarProps) {
@@ -24,4 +25,28 @@ export function AlbumHeaderToolbar({ onShowInfo }: AlbumHeaderToolbarProps) {
             />
         </Stack.Toolbar>
     );
+}
+
+/** The album's main action, a prominent + trailing in a UIToolbar. */
+export function AlbumBottomToolbar({ canAdd, onAdd }: AlbumBottomToolbarProps) {
+    const { colors } = useAppTheme();
+
+    return (
+        <Stack.Toolbar placement="bottom">
+            <Stack.Toolbar.Spacer />
+            <Stack.Toolbar.Button
+                icon={toolbarIcon("add")}
+                accessibilityLabel="Add Photos and Videos"
+                variant="prominent"
+                tintColor={colors.primary}
+                hidden={!canAdd}
+                onPress={onAdd}
+            />
+        </Stack.Toolbar>
+    );
+}
+
+/** Space under the grid's last row; the UIToolbar insets the scroll view by itself. */
+export function useAlbumBottomClearance() {
+    return 32;
 }

@@ -6,6 +6,7 @@ import * as Haptics from "expo-haptics";
 import { router, Stack } from "expo-router";
 import { Platform } from "react-native";
 import { HomeAvatarButton } from "./home-avatar-button";
+import { HomeSearchBar } from "./home-search-bar";
 import {
     badgeText,
     SORT_MENU,
@@ -24,6 +25,7 @@ export function useBottomToolbarClearance() {
 /** Header items: the avatar (profile & settings) leading; sort & view, friends and inbox trailing. */
 export function HomeHeaderToolbar({
     profile,
+    search,
     sortBy,
     onSortChange,
     layout,
@@ -46,6 +48,7 @@ export function HomeHeaderToolbar({
 
     return (
         <>
+            <HomeSearchBar {...search} />
             {/* Leading: the avatar gets the same glass capsule as the trailing group, and the collapsed title centers between them. */}
             <Stack.Toolbar placement="left" tintColor={colors.text}>
                 <Stack.Toolbar.View>
