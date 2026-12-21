@@ -45,9 +45,9 @@ interface AlbumAboutSheetProps {
     role: MemberRole | undefined;
     isPresented: boolean;
     onDismiss: () => void;
-    /** Each inner array is its own card, e.g. [[Invite, Edit], [Delete]]. Empty groups are skipped. */
+    /** Each inner array is its own card, e.g. [[Manage Members, Edit], [Delete]]. Empty groups are skipped. */
     actionGroups: AlbumSheetAction[][];
-    /** Whether the viewer may invite people (ADR-0003); adds "Share Album", which slides to the invite QR code. */
+    /** Whether the viewer may invite people (ADR-0003); adds "Add Members", which slides to the invite QR code. */
     canInvite: boolean;
 }
 
@@ -90,7 +90,7 @@ export function AlbumAboutSheet({ album, role, isPresented, onDismiss, actionGro
         : undefined;
     const eventDates = formatEventDates(album);
     const locationName = album.location?.name;
-    const groups = withShareAction(actionGroups, canInvite, () => setSharing(true));
+    const groups = withAddMembersAction(actionGroups, canInvite, () => setSharing(true));
 
     return (
         <BottomSheet
@@ -146,7 +146,7 @@ export function AlbumAboutSheet({ album, role, isPresented, onDismiss, actionGro
                         }
                         detail={
                             canInvite ? (
-                                <ShareAlbumPage
+                                <AddMembersPage
                                     url={inviteCode ? albumInviteUrl(inviteCode) : undefined}
                                     albumTitle={album.title}
                                     onBack={() => setSharing(false)}
@@ -161,24 +161,25 @@ export function AlbumAboutSheet({ album, role, isPresented, onDismiss, actionGro
 }
 
 /**
- * Adds "Share Album" (which opens the share page) to the end of the group
- * holding Invite, i.e. below Edit Album. Only for viewers who may invite.
+ * Puts "Add Members" (which slides to the invite QR page) at the top of the
+ * first group, above Manage Members and Edit Album. Only for viewers who may
+ * invite; when they have no other non-destructive actions it gets its own card.
  */
-function withShareAction(groups: AlbumSheetAction[][], canInvite: boolean, openShare: () => void) {
-    const share: AlbumSheetAction = { key: "share", title: "Share Album", icon: "qrcode", onPress: openShare };
+function withAddMembersAction(groups: AlbumSheetAction[][], canInvite: boolean, openAddMembers: () => void) {
+    const add: AlbumSheetAction = { key: "add-members", title: "Add Members", icon: "qrcode", onPress: openAddMembers };
     const nonEmpty = groups.filter((group) => group.length > 0);
     if (!canInvite) return nonEmpty;
-    const index = nonEmpty.findIndex((group) => group.some((action) => action.key === "invite"));
-    if (index === -1) return [[share], ...nonEmpty];
-    return nonEmpty.map((group, i) => (i === index ? [...group, share] : group));
+    const first = groups[0] ?? [];
+    if (first.length === 0) return [[add], ...nonEmpty];
+    return nonEmpty.map((group) => (group === first ? [add, ...group] : group));
 }
 
-/** The album's invite link as a QR code, with share options, so people can be added in person. */
-function ShareAlbumPage({ url, albumTitle, onBack }: { url: string | undefined; albumTitle: string; onBack: () => void }) {
+/** The album's invite link as a QR code, with share options, so people can be added in person or by link. */
+function AddMembersPage({ url, albumTitle, onBack }: { url: string | undefined; albumTitle: string; onBack: () => void }) {
     const { colors } = useAppTheme();
     return (
         <View style={styles.sharePage}>
-            <SheetHeader title="Share Album" leading={<SheetBackButton onPress={onBack} />} />
+            <SheetHeader title="Add Members" leading={<SheetBackButton onPress={onBack} />} />
             <View style={styles.shareBody}>
                 <ShareCodePanel
                     url={url}
