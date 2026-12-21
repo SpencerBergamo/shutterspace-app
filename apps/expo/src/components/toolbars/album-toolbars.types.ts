@@ -9,3 +9,10 @@ export interface AlbumHeaderToolbarProps {
      */
     tintColor: ColorValue;
 }
+
+export interface AlbumBottomToolbarProps {
+    /** Whether the viewer may add photos and videos (hides the + when not). */
+    canAdd: boolean;
+    /** The album's main action: add photos and videos from the device. */
+    onAdd: () => void;
+}

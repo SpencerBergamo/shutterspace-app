@@ -2,7 +2,9 @@ import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { Stack } from "expo-router";
 import { ToolbarColorsProvider, ToolbarMenu, ToolbarMenuItem } from "./android/toolbar-items";
-import type { AlbumHeaderToolbarProps } from "./album-toolbars.types";
+import { Fab } from "./android/fab";
+import { useFabClearance } from "./android/use-fab-clearance";
+import type { AlbumBottomToolbarProps, AlbumHeaderToolbarProps } from "./album-toolbars.types";
 
 /**
  * Trailing top app bar actions: sort, and the album's about sheet.
@@ -31,3 +33,14 @@ export function AlbumHeaderToolbar({ onShowInfo, tintColor }: AlbumHeaderToolbar
         </Stack.Toolbar>
     );
 }
+
+/**
+ * The album's main action, a Material FAB bottom-end. Not `Stack.Toolbar
+ * placement="bottom"`: its full-screen Android host would block taps on the grid.
+ */
+export function AlbumBottomToolbar({ canAdd, onAdd }: AlbumBottomToolbarProps) {
+    return canAdd ? <Fab icon="add" accessibilityLabel="Add Photos and Videos" onPress={onAdd} /> : null;
+}
+
+/** Space under the grid's last row, so it scrolls clear of the FAB. */
+export const useAlbumBottomClearance = useFabClearance;

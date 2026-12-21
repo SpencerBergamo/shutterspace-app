@@ -9,7 +9,7 @@ import { arrangeAlbums, sortAlbums } from "@/src/lib/albumSort";
 import { useHomePreferences } from "@/src/store/useHomePreferences";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { useQuery } from "convex/react";
-import { router, Stack } from "expo-router";
+import { router } from "expo-router";
 import { useCallback, useDeferredValue, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -94,21 +94,9 @@ export default function HomeScreen() {
                 style={{ backgroundColor: colors.background }}
             />
 
-            <Stack.SearchBar
-                placeholder="Search albums"
-                autoCapitalize="none"
-                tintColor={colors.primary}
-                textColor={colors.text}
-                hintTextColor={colors.caption}
-                headerIconColor={colors.text}
-                onChangeText={(event) => setQuery(event.nativeEvent.text)}
-                onFocus={startSearch}
-                onOpen={startSearch}
-                onCancelButtonPress={endSearch}
-                onClose={endSearch}
-            />
             <HomeHeaderToolbar
                 profile={profile}
+                search={{ onChangeText: setQuery, onStart: startSearch, onEnd: endSearch }}
                 sortBy={sortBy}
                 onSortChange={setSortBy}
                 layout={layout}
