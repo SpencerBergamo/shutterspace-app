@@ -15,4 +15,6 @@ export interface AlbumBottomToolbarProps {
     canAdd: boolean;
     /** The album's main action: add photos and videos from the device. */
     onAdd: () => void;
+    /** Open the camera for this album. Android shows it as a FAB beside the +; iOS's toolbar has only the +. */
+    onCamera: () => void;
 }

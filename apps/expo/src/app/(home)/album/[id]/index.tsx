@@ -10,7 +10,7 @@ import { useAlbumGallery } from "@/src/context/AlbumGalleryContext";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { useQuery } from "convex/react";
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
@@ -172,10 +172,12 @@ function AlbumDetailScreen() {
             />
 
             {/* The album's main action: add photos and videos. iOS has an in-app library
-                sheet; Android goes straight to the system photo picker. */}
+                sheet; Android goes straight to the system photo picker, and also gets a
+                camera FAB that opens the camera on this album. */}
             <AlbumBottomToolbar
                 canAdd={actions.canUpload}
                 onAdd={process.env.EXPO_OS === "ios" ? () => setUploadOpen(true) : () => void pickWithSystemPicker()}
+                onCamera={() => router.push({ pathname: "/(home)/camera", params: { albumId } })}
             />
 
 

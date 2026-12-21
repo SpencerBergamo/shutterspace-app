@@ -35,12 +35,19 @@ export function AlbumHeaderToolbar({ onShowInfo, tintColor }: AlbumHeaderToolbar
 }
 
 /**
- * The album's main action, a Material FAB bottom-end. Not `Stack.Toolbar
- * placement="bottom"`: its full-screen Android host would block taps on the grid.
+ * The album's bottom actions as Material FABs: the camera on the left, the teal +
+ * (add photos and videos) on the right. Not `Stack.Toolbar placement="bottom"`:
+ * its full-screen Android host would block taps on the grid.
  */
-export function AlbumBottomToolbar({ canAdd, onAdd }: AlbumBottomToolbarProps) {
-    return canAdd ? <Fab icon="add" accessibilityLabel="Add Photos and Videos" onPress={onAdd} /> : null;
+export function AlbumBottomToolbar({ canAdd, onAdd, onCamera }: AlbumBottomToolbarProps) {
+    if (!canAdd) return null;
+    return (
+        <>
+            <Fab side="start" tone="surface" icon="camera" accessibilityLabel="Open camera" onPress={onCamera} />
+            <Fab side="end" icon="add" accessibilityLabel="Add Photos and Videos" onPress={onAdd} />
+        </>
+    );
 }
 
-/** Space under the grid's last row, so it scrolls clear of the FAB. */
+/** Space under the grid's last row, so it scrolls clear of the FABs. */
 export const useAlbumBottomClearance = useFabClearance;
