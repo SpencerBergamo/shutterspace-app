@@ -51,6 +51,12 @@ interface QrScanRevealProps<T> {
   /** Smallest side margin, for narrow sheets. */
   minMargin?: number;
   /**
+   * The sheet's width, to centre the group before the first layout. Defaults to
+   * the window's. Pass it for content-sized sheets on tablets: the iPad sheet
+   * hugs its content, so margins sized from the window would make it span the screen.
+   */
+  sheetWidth?: number;
+  /**
    * How far the sheet draws past this view's content, above (e.g. a grabber
    * strip) and below (e.g. the bottom safe area). The camera bleeds into both
    * so it fills the whole visible sheet; the sheet's own shape clips its corners.
@@ -79,6 +85,7 @@ interface QrScanRevealProps<T> {
 export function QrScanReveal<T>({
   groupWidth,
   minMargin = 16,
+  sheetWidth,
   bleedTop = 0,
   bleedBottom = 0,
   parse,
@@ -133,10 +140,10 @@ export function QrScanReveal<T>({
     }
   };
 
-  // Before the first layout, estimate from the window (floating sheets are a little narrower).
+  // Before the first layout, estimate from the sheet (or window); floating sheets are a little narrower.
   const margin = Math.max(
     minMargin,
-    ((size.width || windowWidth) - groupWidth) / 2,
+    ((size.width || sheetWidth || windowWidth) - groupWidth) / 2,
   );
 
   // Large enough at full reveal to cover the corner farthest from the origin.

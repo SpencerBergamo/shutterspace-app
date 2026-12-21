@@ -12,6 +12,7 @@ import {
     sheetCardStyle,
     sheetCorner,
     SheetHeader,
+    useSheetWidth,
 } from "@/src/components/sheets";
 import { SheetPages } from "@/src/components/sheets/sheet-pages";
 import { ShareCodePanel } from "@/src/components/sheets/share-code-panel";
@@ -27,7 +28,7 @@ import type { Album, MemberRole } from "@shutterspace/backend/types/Album";
 import { useQuery } from "convex/react";
 import { Image } from "expo-image";
 import { Fragment, useState } from "react";
-import { Pressable, Text as RNText, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 
 /** One row in the sheet's action groups. The screen decides which ones the viewer gets. */
 export interface AlbumSheetAction {
@@ -57,15 +58,18 @@ const ACTION_SPACING = 14;
 const ACTION_INSET = SHEET_CARD_PADDING + ACTION_ICON_WIDTH + ACTION_SPACING;
 /** The invite QR code and its share tiles; the same size as the friend code sheet's. */
 const INVITE_QR_WIDTH = 260;
+/** Cover proportions: 16:9 on phones; wider on tablets so the sheet fits a landscape screen. */
+const PHONE_COVER_ASPECT = 16 / 9;
+const TABLET_COVER_ASPECT = 2;
 
 /**
  * The album's info sheet, from the header's ⓘ: a native bottom sheet sized to
- * its content. Cover, a compact summary (title, host, members, created), the
+ * its content (a centered card on iPad, Material's max-width sheet on Android tablets). Cover, a compact summary (title, host, members, created), the
  * event when there is one, then the viewer's album actions.
  */
 export function AlbumAboutSheet({ album, role, isPresented, onDismiss, actionGroups, canInvite }: AlbumAboutSheetProps) {
     const { colors } = useAppTheme();
-    const { width } = useWindowDimensions();
+    const { contentWidth, isTablet, sizingModifiers } = useSheetWidth();
     const [sharing, setSharing] = useState(false);
 
     // Only subscribe while the sheet is up.
@@ -80,8 +84,6 @@ export function AlbumAboutSheet({ album, role, isPresented, onDismiss, actionGro
         onDismiss();
     };
 
-    const contentWidth = width - SHEET_INSET * 2;
-
     // Roster = the Host (not an albumMembers row, ADR-0001) + active members.
     const memberCount = memberships
         ? 1 + memberships.filter((m) => m.status !== "pending" && m.role !== "pending").length
@@ -95,7 +97,7 @@ export function AlbumAboutSheet({ album, role, isPresented, onDismiss, actionGro
             isPresented={isPresented}
             onDismiss={dismiss}
             testID="album-about-sheet"
-            modifiers={opaqueSheetModifiers(colors.background)}
+            modifiers={[...opaqueSheetModifiers(colors.background), ...sizingModifiers]}
         >
             {/* One React Native host, so the two pages can slide as a whole. */}
             <RNHostView matchContents>
@@ -105,7 +107,12 @@ export function AlbumAboutSheet({ album, role, isPresented, onDismiss, actionGro
                         showDetail={sharing}
                         main={
                             <View style={styles.page}>
-                                <CoverHero album={album} width={contentWidth} status={statusLabel(album)} />
+                                <CoverHero
+                                    album={album}
+                                    width={contentWidth}
+                                    aspectRatio={isTablet ? TABLET_COVER_ASPECT : PHONE_COVER_ASPECT}
+                                    status={statusLabel(album)}
+                                />
                                 <SummaryCard
                                     width={contentWidth}
                                     title={album.title}
@@ -189,8 +196,18 @@ function ShareAlbumPage({ url, albumTitle, onBack }: { url: string | undefined; 
     );
 }
 
-/** The album cover, 16:9 and rounded, with a status pill when it's archived or being deleted. */
-function CoverHero({ album, width, status }: { album: Album; width: number; status: string | null }) {
+/** The album cover, rounded, with a status pill when it's archived or being deleted. */
+function CoverHero({
+    album,
+    width,
+    aspectRatio,
+    status,
+}: {
+    album: Album;
+    width: number;
+    aspectRatio: number;
+    status: string | null;
+}) {
     const { colors } = useAppTheme();
     const { coverUrl, cacheKey } = useAlbumCover(album._id, {
         cover: album.cover,
@@ -199,7 +216,7 @@ function CoverHero({ album, width, status }: { album: Album; width: number; stat
     const deleting = isAlbumPendingDeletion(album);
 
     return (
-        <View style={[styles.hero, { width, height: Math.round((width * 9) / 16), backgroundColor: colors.placeholder }]}>
+        <View style={[styles.hero, { width, height: Math.round(width / aspectRatio), backgroundColor: colors.placeholder }]}>
             {coverUrl && cacheKey ? (
                 <Image
                     source={{ uri: coverUrl, cacheKey }}
