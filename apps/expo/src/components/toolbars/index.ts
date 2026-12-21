@@ -4,7 +4,7 @@
  * `Stack.Toolbar` behaves differently on each; the plain `.tsx` is the web stub
  * and the file TypeScript checks call sites against.
  */
-export { AlbumBottomToolbar, AlbumHeaderToolbar } from "./album-toolbars";
+export { AlbumHeaderToolbar } from "./album-toolbars";
 export { CameraToolbars } from "./camera-toolbars";
 export { FriendsToolbar } from "./friends-toolbar";
 export { HomeBottomToolbar, HomeHeaderToolbar, useBottomToolbarClearance } from "./home-toolbars";

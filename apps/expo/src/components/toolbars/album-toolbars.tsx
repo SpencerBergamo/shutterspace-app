@@ -1,11 +1,7 @@
-import type { AlbumBottomToolbarProps, AlbumHeaderToolbarProps } from "./album-toolbars.types";
+import type { AlbumHeaderToolbarProps } from "./album-toolbars.types";
 
 // Platform versions: album-toolbars.ios.tsx and album-toolbars.android.tsx.
-// TODO(web): web toolbars are out of scope for now; these render nothing.
+// TODO(web): web toolbars are out of scope for now; this renders nothing.
 export function AlbumHeaderToolbar(_props: AlbumHeaderToolbarProps): null {
-    return null;
-}
-
-export function AlbumBottomToolbar(_props: AlbumBottomToolbarProps): null {
     return null;
 }

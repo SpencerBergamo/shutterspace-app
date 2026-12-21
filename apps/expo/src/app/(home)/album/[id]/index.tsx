@@ -5,7 +5,8 @@ import { AlbumDeletionBanner } from "@/src/components/albums/album-deletion-bann
 import { AlbumErrorBoundary, withAlbumGallery } from "@/src/components/albums/album-route";
 import { useAlbumActions } from "@/src/components/albums/use-album-actions";
 import { GalleryGrid } from "@/src/components/gallery/gallery-grid";
-import { AlbumBottomToolbar, AlbumHeaderToolbar } from "@/src/components/toolbars";
+import { Fab, useFabClearance } from "@/src/components/fab";
+import { AlbumHeaderToolbar } from "@/src/components/toolbars";
 import { useAlbumGallery } from "@/src/context/AlbumGalleryContext";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { api } from "@shutterspace/backend/convex/_generated/api";
@@ -49,6 +50,7 @@ function AlbumDetailScreen() {
         setHeaderOverCover(prev => (prev === over ? prev : over));
     }, [headerHeight, coverHeight]);
     const pickWithSystemPicker = useSystemPickerUpload(albumId, album?.title);
+    const fabClearance = useFabClearance();
     const [queuedAction, setQueuedAction] = useState<(() => void) | null>(null);
 
     // Alerts, the share sheet and the Edit form can't present over the native
@@ -157,11 +159,6 @@ function AlbumDetailScreen() {
             <StatusBar style={lightHeader ? "light" : "auto"} animated />
 
             <AlbumHeaderToolbar onShowInfo={() => setAboutOpen(true)} tintColor={headerTextColor} />
-            <AlbumBottomToolbar
-                canAdd={actions.canUpload}
-                // Android has no in-app library sheet: straight to the system photo picker.
-                onAdd={process.env.EXPO_OS === "ios" ? () => setUploadOpen(true) : () => void pickWithSystemPicker()}
-            />
 
             <GalleryGrid
                 albumId={albumId}
@@ -171,8 +168,19 @@ function AlbumDetailScreen() {
                 status={status}
                 onEndReached={loadMore}
                 onScroll={onGridScroll}
+                bottomInset={actions.canUpload ? fabClearance : undefined}
                 style={{}}
             />
+
+            {/* The album's main action: add photos and videos. iOS has an in-app library
+                sheet; Android goes straight to the system photo picker. */}
+            {actions.canUpload ? (
+                <Fab
+                    icon="add"
+                    accessibilityLabel="Add Photos and Videos"
+                    onPress={process.env.EXPO_OS === "ios" ? () => setUploadOpen(true) : () => void pickWithSystemPicker()}
+                />
+            ) : null}
 
 
             <AlbumAboutSheet

@@ -31,6 +31,8 @@ interface GalleryGridProps {
     status: MediaListStatus;
     style?: StyleProp<ViewStyle>;
     onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+    /** Space under the last row, e.g. to scroll clear of a floating button. */
+    bottomInset?: number;
 }
 
 export function GalleryGrid({
@@ -42,6 +44,7 @@ export function GalleryGrid({
     status,
     style,
     onScroll,
+    bottomInset = 32,
 }: GalleryGridProps) {
     const headerHeight = useHeaderHeight();
     const keyExtractor = useCallback((item: MediaListItem) => item.key, []);
@@ -95,7 +98,7 @@ export function GalleryGrid({
                 keyExtractor={keyExtractor}
                 contentContainerStyle={{
                     paddingHorizontal: HORIZONTAL_PADDING,
-                    paddingBottom: 32,
+                    paddingBottom: bottomInset,
                     flexGrow: 1,
                 }}
                 renderItem={renderItem}
