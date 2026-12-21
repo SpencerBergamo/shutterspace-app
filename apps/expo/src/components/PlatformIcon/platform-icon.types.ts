@@ -1,5 +1,7 @@
 import type { AndroidSymbol } from "expo-symbols";
 import {
+  Grid3x3,
+  History,
   UserPlus,
   UserMinus,
   UserCog,
@@ -147,7 +149,11 @@ export type PlatformIconName =
   | "members"
   | "restore"
   | "qrcode"
-  | "scan";
+  | "scan"
+  | "person"
+  | "history"
+  | "grid3x3"
+  | "grid4x4";
 
 
 export interface PlatformIconProps {
@@ -230,6 +236,10 @@ export const iosIconMap: Record<PlatformIconName, SFSymbol> = {
   restore: "arrow.uturn.backward",
   qrcode: "qrcode",
   scan: "qrcode.viewfinder",
+  person: "person",
+  history: "clock.arrow.circlepath",
+  grid3x3: "square.grid.3x3",
+  grid4x4: "square.grid.4x3.fill",
 };
 
 export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
@@ -306,6 +316,10 @@ export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
   restore: Undo2,
   qrcode: QrCode,
   scan: ScanQrCode,
+  person: User,
+  history: History,
+  grid3x3: Grid3x3,
+  grid4x4: Grid3x3,
 };
 
 /**
@@ -387,4 +401,8 @@ export const materialSymbolMap: Record<PlatformIconName, AndroidSymbol> = {
   restore: "restore",
   qrcode: "qr_code",
   scan: "qr_code_scanner",
+  person: "person",
+  history: "history",
+  grid3x3: "grid_on",
+  grid4x4: "view_comfy",
 };

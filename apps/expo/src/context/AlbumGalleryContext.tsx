@@ -10,6 +10,8 @@ import {
     mediaThumbnailKey,
     resolveMediaThumbnail,
 } from "@/src/lib/mediaDeliveryCache";
+import type { MediaView } from "@/src/lib/albumMediaView";
+import { useAlbumMediaView } from "@/src/store/useAlbumPreferences";
 import type { PendingUpload } from "@/src/store/useMediaStore";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
@@ -38,6 +40,8 @@ interface AlbumGalleryContextValue {
     uploads: PendingUpload[];
     status: MediaListStatus;
     loadMore: () => void;
+    /** How the media is ordered or filtered (shared by the grid and the viewer). */
+    view: MediaView;
     /** True only on cold first load with no snapshot. */
     isLoading: boolean;
     prefetchDelivery: (mediaIds?: Id<"media">[]) => Promise<void>;
@@ -59,8 +63,9 @@ export function AlbumGalleryProvider({
     children,
 }: AlbumGalleryProviderProps) {
     const liveAlbum = useQuery(api.albums.queryAlbum, { albumId });
+    const view = useAlbumMediaView(albumId);
     const { items, media, uploads, status, loadMore, isLoading: mediaLoading } =
-        useInfiniteMediaList(albumId);
+        useInfiniteMediaList(albumId, view);
     const getMediaDeliveryUrls = useAction(api.mediaDelivery.getMediaDeliveryUrls);
 
     useEffect(() => {
@@ -124,6 +129,7 @@ export function AlbumGalleryProvider({
             uploads,
             status,
             loadMore,
+            view,
             isLoading,
             prefetchDelivery,
         }),
@@ -135,6 +141,7 @@ export function AlbumGalleryProvider({
             uploads,
             status,
             loadMore,
+            view,
             isLoading,
             prefetchDelivery,
         ],

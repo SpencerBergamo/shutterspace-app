@@ -260,4 +260,16 @@ describe("GalleryGrid", () => {
         expect(items[4]).toHaveStyle({ paddingLeft: COLUMN_GAP / 2, paddingRight: 0 });
         expect(items[5]).toHaveStyle({ paddingLeft: 0, paddingRight: COLUMN_GAP / 2 });
     });
+
+    it("shows the empty message once the list is exhausted", async () => {
+        const message = "You haven't added any photos or videos to this album yet.";
+        const { queryByText, rerender } = await render(
+            <GalleryGrid items={[]} albumId={albumId} status="LoadingFirstPage" emptyMessage={message} />,
+        { wrapper: AppThemeProvider },
+        );
+        expect(queryByText(message)).toBeNull();
+
+        await rerender(<GalleryGrid items={[]} albumId={albumId} status="Exhausted" emptyMessage={message} />);
+        expect(queryByText(message)).toBeTruthy();
+    });
 });

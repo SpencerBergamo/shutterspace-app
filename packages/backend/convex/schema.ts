@@ -229,7 +229,12 @@ export default defineSchema({
         // Gallery pagination over non-deleted rows (`_creationTime` is implicit).
         .index("by_album_deleted", ["albumId", "isDeleted"])
         // One member's uploads in one album ("Delete My Data", leave & delete).
-        .index("by_album_createdBy", ["albumId", "createdBy"]),
+        .index("by_album_createdBy", ["albumId", "createdBy"])
+        // Gallery "Date Captured" view (paginateMedia, view: 'captured'). Rows without a
+        // dateTaken sort first ascending, so they land at the end of the newest-first list.
+        .index("by_album_deleted_taken", ["albumId", "isDeleted", "dateTaken"])
+        // Gallery "Uploaded by Me" view (paginateMedia, view: 'mine').
+        .index("by_album_createdBy_deleted", ["albumId", "createdBy", "isDeleted"]),
 
     // ADR-0004: per-profile storage counter, kept off `profiles` so uploads
     // don't re-run every query that reads the uploader's profile. Only

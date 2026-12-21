@@ -67,3 +67,13 @@ export interface PrepareUploadResult {
     identifier: MediaIdentifier;
 };
 
+
+/**
+ * How an album's gallery is ordered or filtered (`media.paginateMedia`'s `view`).
+ * - recents: newest added first (the default)
+ * - oldest: oldest added first
+ * - captured: newest captured first; items without a capture date come last
+ * - mine: the caller's own uploads, newest added first
+ */
+export const MEDIA_VIEWS = ['recents', 'oldest', 'captured', 'mine'] as const;
+export type MediaView = typeof MEDIA_VIEWS[number];

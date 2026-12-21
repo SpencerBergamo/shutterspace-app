@@ -44,20 +44,48 @@ export const paginateMedia = query({
     args: {
         albumId: v.id('albums'),
         paginationOpts: paginationOptsValidator,
+        // Optional so older clients keep getting the newest-first gallery.
+        view: v.optional(v.union(
+            v.literal('recents'),
+            v.literal('oldest'),
+            v.literal('captured'),
+            v.literal('mine'),
+        )),
     },
-    handler: async (ctx, { albumId, paginationOpts }): Promise<PaginationResult<Media>> => {
-        const membership = await getMembershipRole(ctx, albumId);
-        if (!membership || membership === 'not-a-member') throw new ConvexError('You are not a member of this album');
+    handler: async (ctx, { albumId, paginationOpts, view = 'recents' }): Promise<PaginationResult<Media>> => {
+        const { profile } = await requireMembership(ctx, albumId);
 
         // ADR-0005: a trashed album's gallery stays readable until purge.
         const album = await ctx.db.get(albumId);
         if (!album) throw new ConvexError('Album not found');
 
-        // Index range excludes soft-deleted rows, so pages are always full.
-        return await ctx.db.query('media')
-            .withIndex('by_album_deleted', liveMediaInAlbum(albumId))
-            .order('desc')
-            .paginate(paginationOpts);
+        // Every view's index range excludes soft-deleted rows, so pages are always full.
+        const media = ctx.db.query('media');
+        switch (view) {
+            case 'oldest':
+                return await media
+                    .withIndex('by_album_deleted', liveMediaInAlbum(albumId))
+                    .order('asc')
+                    .paginate(paginationOpts);
+            case 'captured':
+                return await media
+                    .withIndex('by_album_deleted_taken', liveMediaInAlbum(albumId))
+                    .order('desc')
+                    .paginate(paginationOpts);
+            case 'mine':
+                return await media
+                    .withIndex('by_album_createdBy_deleted', q => q
+                        .eq('albumId', albumId)
+                        .eq('createdBy', profile._id)
+                        .lt('isDeleted', true))
+                    .order('desc')
+                    .paginate(paginationOpts);
+            case 'recents':
+                return await media
+                    .withIndex('by_album_deleted', liveMediaInAlbum(albumId))
+                    .order('desc')
+                    .paginate(paginationOpts);
+        }
     }
 })
 

@@ -5,6 +5,7 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { useCallback } from "react";
 import {
     ActivityIndicator,
+    Text,
     View,
     type NativeScrollEvent,
     type NativeSyntheticEvent,
@@ -17,6 +18,7 @@ import {
     NUM_COLUMNS,
 } from "./gallery-layout";
 import { GalleryTile } from "./gallery-tile";
+import { useAppTheme } from "@/src/context/AppThemeContext";
 import { GalleryUploadTile } from "./gallery-upload-tile";
 
 interface GalleryGridProps {
@@ -30,7 +32,10 @@ interface GalleryGridProps {
     /** Space under the last row, e.g. to scroll clear of a floating button. */
     bottomInset?: number;
     numColumns?: number;
+    /** Shown when there's nothing to list (e.g. a filter with no matches). */
+    emptyMessage?: string;
 }
+
 
 export function GalleryGrid({
     items,
@@ -41,7 +46,9 @@ export function GalleryGrid({
     onScroll,
     bottomInset = 32,
     numColumns = NUM_COLUMNS,
+    emptyMessage,
 }: GalleryGridProps) {
+    const { colors } = useAppTheme();
     const headerHeight = useHeaderHeight();
     const keyExtractor = useCallback((item: MediaListItem) => item.key, []);
 
@@ -71,7 +78,15 @@ export function GalleryGrid({
         <View testID="gallery-grid-header-spacer" style={{ height: headerHeight + 2 }} />
     ), [headerHeight]);
 
-    const EmptyComponent = useCallback(() => <View style={{ flex: 1 }} />, []);
+    const EmptyComponent = useCallback(() => (
+        <View style={{ flex: 1, alignItems: "center", paddingTop: 48, paddingHorizontal: 32 }}>
+            {emptyMessage && status === "Exhausted" ? (
+                <Text style={{ fontSize: 16, lineHeight: 22, color: colors.caption, textAlign: "center" }}>
+                    {emptyMessage}
+                </Text>
+            ) : null}
+        </View>
+    ), [emptyMessage, status, colors.caption]);
 
     const FooterComponent = useCallback(() => {
         if (status === "LoadingMore") {

@@ -1,7 +1,8 @@
 import { PendingUpload, useMediaStore } from "@/src/store/useMediaStore";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
-import { Media } from "@shutterspace/backend/types/Media";
+import { Media, type MediaView } from "@shutterspace/backend/types/Media";
+import { DEFAULT_MEDIA_VIEW, viewShowsPendingUploads } from "@/src/lib/albumMediaView";
 import {
   AlbumMediaRegistryContext,
   type AlbumMediaPages,
@@ -42,12 +43,17 @@ const NOT_LOADED: AlbumMediaPages = { results: EMPTY_MEDIA, status: "LoadingFirs
 
 /**
  * The raw realtime subscription to one album's media pages (`media.paginateMedia`).
- * Rendered by the registry's subscription hosts, or directly when there's no registry.
+ * Rendered by the registry's subscription hosts, or directly when there's no registry
+ * or for a non-default view. The default view sends no `view` arg, so it shares the
+ * registry's subscription.
  */
-export function usePaginatedAlbumMedia(albumId: Id<"albums"> | undefined): AlbumMediaPages {
+export function usePaginatedAlbumMedia(
+  albumId: Id<"albums"> | undefined,
+  view: MediaView = DEFAULT_MEDIA_VIEW,
+): AlbumMediaPages {
   return usePaginatedQuery(
     api.media.paginateMedia,
-    albumId ? { albumId } : "skip",
+    albumId ? (view === DEFAULT_MEDIA_VIEW ? { albumId } : { albumId, view }) : "skip",
     { initialNumItems: MEDIA_PAGE_SIZE },
   );
 }
@@ -89,9 +95,14 @@ function useRetainedAlbumMedia(
  *
  * Mutations (upload / retry / delete) live in `useMediaUpload`.
  */
-export function useInfiniteMediaList(albumId: Id<"albums"> | undefined): UseInfiniteMediaListResult {
-  const registry = useContext(AlbumMediaRegistryContext);
-  const direct = usePaginatedAlbumMedia(registry ? undefined : albumId);
+export function useInfiniteMediaList(
+  albumId: Id<"albums"> | undefined,
+  view: MediaView = DEFAULT_MEDIA_VIEW,
+): UseInfiniteMediaListResult {
+  // The registry keeps (and prewarms) the default view only; other views subscribe directly.
+  const context = useContext(AlbumMediaRegistryContext);
+  const registry = view === DEFAULT_MEDIA_VIEW ? context : null;
+  const direct = usePaginatedAlbumMedia(registry ? undefined : albumId, view);
   const retained = useRetainedAlbumMedia(registry, albumId);
   // A retained subscription that threw reports it here, so the error surfaces in the
   // album screen (as it did with a direct subscription), not in the app-wide provider.
@@ -101,9 +112,10 @@ export function useInfiniteMediaList(albumId: Id<"albums"> | undefined): UseInfi
 
   // Only this album's queue entries; `useShallow` keeps the array identity stable while
   // they're unchanged, so other albums' upload progress doesn't re-render this grid.
+  const showUploads = viewShowsPendingUploads(view);
   const albumUploads = useMediaStore(
     useShallow((state) =>
-      albumId
+      albumId && showUploads
         ? Object.values(state.pendingUploads).filter((upload) => upload.albumId === albumId)
         : EMPTY_UPLOADS,
     ),
