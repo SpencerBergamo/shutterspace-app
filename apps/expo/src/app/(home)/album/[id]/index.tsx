@@ -41,6 +41,9 @@ function AlbumDetailScreen() {
     const setView = useAlbumPreferences((state) => state.setView);
     const numColumns = isTablet ? TABLET_NUM_COLUMNS : GALLERY_LAYOUT_MENU[phoneLayout].columns;
     const pickWithSystemPicker = useSystemPickerUpload(albumId, album?.title);
+    // iPhone adds through the in-app library sheet; iPad and Android go straight
+    // to the system photo picker.
+    const usesUploadSheet = process.env.EXPO_OS === "ios" && !isTablet;
     const bottomClearance = useAlbumBottomClearance();
     const [queuedAction, setQueuedAction] = useState<(() => void) | null>(null);
 
@@ -165,13 +168,14 @@ function AlbumDetailScreen() {
             />
 
 
-            {/* The album's main action: add photos and videos. iOS has an in-app library
-                sheet; Android goes straight to the system photo picker, and also gets a
-                camera FAB that opens the camera on this album. */}
+            {/* The album's main action: add photos and videos. iPhone has an in-app
+                library sheet (which also opens the camera); iPad and Android go straight
+                to the system photo picker and get a camera button beside the +. */}
             <AlbumBottomToolbar
                 canAdd={actions.canUpload}
-                onAdd={process.env.EXPO_OS === "ios" ? () => setUploadOpen(true) : () => void pickWithSystemPicker()}
+                onAdd={usesUploadSheet ? () => setUploadOpen(true) : () => void pickWithSystemPicker()}
                 onCamera={() => router.push({ pathname: "/(home)/camera", params: { albumId } })}
+                showCamera={!usesUploadSheet}
             />
 
 
@@ -184,13 +188,15 @@ function AlbumDetailScreen() {
                 canInvite={actions.canInvite}
             />
 
-            <AlbumUploadSheet
-                albumId={albumId}
-                albumTitle={album.title}
-                isPresented={uploadOpen}
-                onDismiss={() => setUploadOpen(false)}
-                onUseSystemPicker={fromSheet(() => void pickWithSystemPicker())}
-            />
+            {usesUploadSheet ? (
+                <AlbumUploadSheet
+                    albumId={albumId}
+                    albumTitle={album.title}
+                    isPresented={uploadOpen}
+                    onDismiss={() => setUploadOpen(false)}
+                    onUseSystemPicker={fromSheet(() => void pickWithSystemPicker())}
+                />
+            ) : null}
 
             {actions.pendingDeletion ? (
                 <AlbumDeletionBanner album={album} isHost={actions.isHost} onRestore={actions.restore} />

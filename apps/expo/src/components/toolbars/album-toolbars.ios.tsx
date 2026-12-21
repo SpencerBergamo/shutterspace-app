@@ -79,13 +79,22 @@ export function AlbumHeaderToolbar({ onShowInfo, view, onViewChange, layout, onL
     );
 }
 
-/** The album's main action, a prominent + trailing in a UIToolbar. */
-export function AlbumBottomToolbar({ canAdd, onAdd }: AlbumBottomToolbarProps) {
+/**
+ * The album's main action, a prominent + trailing in a UIToolbar. On iPad a camera
+ * button sits beside it, since there's no upload sheet to reach the camera from.
+ */
+export function AlbumBottomToolbar({ canAdd, onAdd, onCamera, showCamera = false }: AlbumBottomToolbarProps) {
     const { colors } = useAppTheme();
 
     return (
         <Stack.Toolbar placement="bottom">
             <Stack.Toolbar.Spacer />
+            <Stack.Toolbar.Button
+                icon={toolbarIcon("camera")}
+                accessibilityLabel="Open Camera"
+                hidden={!canAdd || !showCamera}
+                onPress={onCamera}
+            />
             <Stack.Toolbar.Button
                 icon={toolbarIcon("add")}
                 accessibilityLabel="Add Photos and Videos"
