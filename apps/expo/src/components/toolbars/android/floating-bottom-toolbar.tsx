@@ -5,8 +5,6 @@ import { type ColorValue, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type ToolbarColors, ToolbarColorsProvider } from "./toolbar-items";
 
-export { ToolbarIconButton, ToolbarMenu, ToolbarMenuItem } from "./toolbar-items";
-
 /**
  * Android-only bottom toolbar: a Material floating toolbar, same as
  * `Stack.Toolbar placement="bottom"` draws.

@@ -39,7 +39,7 @@ let preload: Promise<void> | null = null;
 let preloaded = false;
 
 /** Renders every toolbar icon once per launch. Android only; resolves at once elsewhere. */
-export function preloadToolbarIcons(): Promise<void> {
+function preloadToolbarIcons(): Promise<void> {
   if (Platform.OS !== "android") return Promise.resolve();
   preload ??= Promise.all(
     (Object.keys(materialSymbolMap) as PlatformIconName[]).map(async (name) => {

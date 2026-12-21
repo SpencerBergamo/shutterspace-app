@@ -4,12 +4,8 @@ import { ALBUM_SORT_OPTIONS, type AlbumSortOption } from "@/src/lib/albumSort";
 import type { AlbumLayout } from "@/src/store/useHomePreferences";
 import { router, Stack } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-    FloatingBottomToolbar,
-    ToolbarIconButton,
-    ToolbarMenu,
-    ToolbarMenuItem,
-} from "./android/floating-bottom-toolbar";
+import { FloatingBottomToolbar } from "./android/floating-bottom-toolbar";
+import { ToolbarIconButton, ToolbarMenu, ToolbarMenuItem } from "./android/toolbar-items";
 import { HomeAvatarButton } from "./home-avatar-button";
 import {
     badgeText,
