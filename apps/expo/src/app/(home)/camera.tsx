@@ -13,13 +13,13 @@ import {
   type UploadJobSummary,
 } from "@/src/components/Camera";
 import { CameraView } from "expo-camera";
-import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import { CameraToolbars } from "@/src/components/toolbars";
 import { useMediaUpload } from "@/src/hooks/media/use-media-upload";
 import { useUserAlbums } from "@/src/hooks/use-user-albums";
 import { useMediaStore } from "@/src/store/useMediaStore";
 import type { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import * as Haptics from "expo-haptics";
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, BackHandler, StyleSheet, Text, View } from "react-native";
@@ -39,13 +39,6 @@ function albumAcceptsUploads(album: {
   if ((album as { isDeleted?: boolean }).isDeleted) return false;
   if (album.expiresAt !== undefined && Date.now() >= album.expiresAt) return false;
   return true;
-}
-
-/** Native bar items don't truncate custom labels well, so cap the album title. */
-const ALBUM_LABEL_MAX_LENGTH = 18;
-
-function truncate(text: string, max: number) {
-  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
 export default function CameraScreen() {
@@ -149,78 +142,19 @@ export default function CameraScreen() {
     <>
       <StatusBar style="light" />
 
-      <Stack.Toolbar placement="left">
-        {isReviewing ? (
-          <Stack.Toolbar.Button
-            key="discard"
-            accessibilityLabel={`Discard ${pendingMedia.type}`}
-            onPress={handleDiscard}
-          >
-            Discard
-          </Stack.Toolbar.Button>
-        ) : (
-          <Stack.Toolbar.Button
-            key="close"
-            icon={toolbarIcon("close")}
-            accessibilityLabel="Close camera"
-            onPress={handleExit}
-          />
-        )}
-      </Stack.Toolbar>
-
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Menu
-          title="Save to"
-          accessibilityLabel={
-            selectedAlbum ? `Saving to ${selectedAlbum.title}. Change album` : "Choose album"
-          }
-          // Switching mid-recording would make it unclear where the clip lands.
-          disabled={isVideoActive || albumsStatus === "LoadingFirstPage"}
-        >
-          <Stack.Toolbar.Label>
-            {albumsStatus === "LoadingFirstPage"
-              ? "Loading…"
-              : selectedAlbum
-                ? truncate(selectedAlbum.title, ALBUM_LABEL_MAX_LENGTH)
-                : "No album"}
-          </Stack.Toolbar.Label>
-
-          {albums.map((album) => (
-            <Stack.Toolbar.MenuAction
-              key={album._id}
-              isOn={album._id === selectedAlbum?._id}
-              onPress={() => handleSelectAlbum(album._id, album.title)}
-            >
-              {album.title}
-            </Stack.Toolbar.MenuAction>
-          ))}
-
-          {albumsStatus === "CanLoadMore" && (
-            <Stack.Toolbar.MenuAction icon="ellipsis" onPress={loadMoreAlbums}>
-              Show more albums
-            </Stack.Toolbar.MenuAction>
-          )}
-
-          {albumsStatus === "Exhausted" && albums.length === 0 && (
-            <Stack.Toolbar.MenuAction
-              icon="plus"
-              onPress={() => router.push("/(home)/new-album")}
-            >
-              Create an album
-            </Stack.Toolbar.MenuAction>
-          )}
-        </Stack.Toolbar.Menu>
-
-        {/* Right of the album picker so it's clear the destination can still be changed before saving. */}
-        <Stack.Toolbar.Button
-          icon={toolbarIcon("checkmark")}
-          variant="done"
-          accessibilityLabel={selectedAlbum ? `Save to ${selectedAlbum.title}` : "Save"}
-          hidden={!isReviewing}
-          disabled={!selectedAlbum}
-          onPress={handleSave}
-        />
-      </Stack.Toolbar>
+      <CameraToolbars
+        reviewing={pendingMedia}
+        onExit={handleExit}
+        onDiscard={handleDiscard}
+        onSave={handleSave}
+        albums={albums}
+        selectedAlbum={selectedAlbum}
+        albumsStatus={albumsStatus}
+        albumPickerDisabled={isVideoActive || albumsStatus === "LoadingFirstPage"}
+        onSelectAlbum={handleSelectAlbum}
+        onLoadMoreAlbums={loadMoreAlbums}
+        onCreateAlbum={() => router.push("/(home)/new-album")}
+      />
 
       <View style={styles.container} collapsable={false}>
         {isMock ? (

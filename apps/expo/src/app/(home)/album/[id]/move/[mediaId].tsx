@@ -1,4 +1,4 @@
-import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import { ModalToolbar } from "@/src/components/toolbars";
 import { AlbumErrorBoundary } from "@/src/components/albums/album-route";
 import { AlbumCoverImage } from "@/src/components/albums/album-list-card";
 import { errorMessage } from "@/src/components/media-viewer/use-media-actions";
@@ -10,7 +10,7 @@ import type { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import type { Album } from "@shutterspace/backend/types/Album";
 import { useAction } from "convex/react";
 import * as Haptics from "expo-haptics";
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -55,9 +55,7 @@ export default function MoveMediaScreen() {
 
     return (
         <>
-            <Stack.Toolbar placement="left">
-                <Stack.Toolbar.Button icon={toolbarIcon("close")} accessibilityLabel="Close" onPress={() => router.back()} />
-            </Stack.Toolbar>
+            <ModalToolbar dismiss={{ kind: "close", onPress: () => router.back() }} />
             <FlatList
                 testID="move-album-list"
                 data={targets}

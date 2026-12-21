@@ -1,6 +1,8 @@
 import Avatar from "@/src/components/Avatar";
 import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
 import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import { ModalToolbar } from "@/src/components/toolbars";
+import type { PlatformIconName } from "@/src/components/PlatformIcon/platform-icon.types";
 import { AlbumErrorBoundary } from "@/src/components/albums/album-route";
 import { memberActions, type MemberAction } from "@/src/components/albums/member-actions";
 import { useAppTheme } from "@/src/context/AppThemeContext";
@@ -12,7 +14,7 @@ import type { RosterEntry } from "@shutterspace/backend/types/Album";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import * as Haptics from "expo-haptics";
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { Fragment, type ReactNode } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 
@@ -45,9 +47,7 @@ export default function ManageMembersScreen() {
     const setMemberRole = useMutation(api.albumMembers.setMemberRole);
 
     const closeButton = (
-        <Stack.Toolbar placement="left">
-            <Stack.Toolbar.Button icon={toolbarIcon("close")} accessibilityLabel="Close" onPress={() => router.back()} />
-        </Stack.Toolbar>
+        <ModalToolbar dismiss={{ kind: "close", onPress: () => router.back() }} />
     );
 
     if (album === undefined || roster === undefined || role === undefined) {
@@ -169,12 +169,13 @@ function Section({ title, footer, children }: { title: string; footer?: string; 
     );
 }
 
-const ACTION_MENU: Record<MemberAction, Omit<MenuAction, "id">> = {
-    approve: { title: "Approve", image: toolbarIcon("checkmark") },
-    decline: { title: "Decline", image: toolbarIcon("close"), attributes: { destructive: true } },
-    promote: { title: "Make Moderator", image: toolbarIcon("shield") },
-    demote: { title: "Make Member", image: toolbarIcon("profile") },
-    remove: { title: "Remove from Album", image: toolbarIcon("personRemove"), attributes: { destructive: true } },
+// Icon names, not sources: Android toolbar icons render at startup, after this module loads.
+const ACTION_MENU: Record<MemberAction, Omit<MenuAction, "id" | "image"> & { icon: PlatformIconName }> = {
+    approve: { title: "Approve", icon: "checkmark" },
+    decline: { title: "Decline", icon: "close", attributes: { destructive: true } },
+    promote: { title: "Make Moderator", icon: "shield" },
+    demote: { title: "Make Member", icon: "profile" },
+    remove: { title: "Remove from Album", icon: "personRemove", attributes: { destructive: true } },
 };
 
 function MemberRow({
@@ -217,7 +218,10 @@ function MemberRow({
     return (
         <MenuView
             title={name}
-            actions={actions.map((action) => ({ id: action, ...ACTION_MENU[action] }))}
+            actions={actions.map((action) => {
+                const { icon, ...item } = ACTION_MENU[action];
+                return { id: action, ...item, image: toolbarIcon(icon) };
+            })}
             onPressAction={({ nativeEvent }) => onAction(nativeEvent.event as MemberAction)}
         >
             {row}

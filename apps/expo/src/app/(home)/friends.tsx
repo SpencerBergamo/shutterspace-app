@@ -3,13 +3,13 @@ import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
 import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { FriendCodeSheet } from "@/src/components/friends/friend-code-sheet";
+import { FriendsToolbar } from "@/src/components/toolbars";
 import { MenuView } from "@expo/ui/community/menu";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import type { FriendEntry } from "@shutterspace/backend/types/Friend";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import * as Haptics from "expo-haptics";
-import { Stack } from "expo-router";
 import { Fragment, useState, type ReactNode } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
@@ -58,9 +58,7 @@ export default function FriendsScreen() {
 
     const toolbar = (
         <>
-            <Stack.Toolbar placement="right">
-                <Stack.Toolbar.Button icon={toolbarIcon("qrcode")} accessibilityLabel="My code and scanner" onPress={openShareSheet} />
-            </Stack.Toolbar>
+            <FriendsToolbar onShowCode={openShareSheet} />
             <FriendCodeSheet open={sharing} onClose={() => setSharing(false)} />
         </>
     );

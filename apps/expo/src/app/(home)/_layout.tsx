@@ -8,7 +8,7 @@ import { useMutation, useQuery } from "convex/react";
 import { Redirect } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useEffect, useRef } from "react";
-import { ActivityIndicator, Alert, View } from "react-native";
+import { ActivityIndicator, Alert, Platform, View } from "react-native";
 
 // Deep links (e.g. /invite/{code}) open with the albums list underneath, so Back lands home.
 export const unstable_settings = {
@@ -35,7 +35,10 @@ export default function HomeLayout() {
         <AlbumMediaRegistryProvider>
             <Stack screenOptions={{
                 headerShown: true,
-                headerTransparent: true,
+                // iOS insets content under its glass header; Android has no such inset, so an opaque bar
+                // keeps screens from drawing underneath it.
+                headerTransparent: Platform.OS === "ios",
+                headerStyle: Platform.OS === "ios" ? undefined : { backgroundColor: colors.background },
                 headerShadowVisible: false,
                 headerLargeTitleEnabled: true,
                 headerBackButtonDisplayMode: "minimal",
@@ -85,6 +88,7 @@ export default function HomeLayout() {
                     options={{
                         headerTitle: "",
                         headerTransparent: true,
+                        headerStyle: { backgroundColor: "transparent" },
                         headerShadowVisible: false,
                         headerLargeTitleEnabled: false,
                         contentStyle: { flex: 1, backgroundColor: "#000" },

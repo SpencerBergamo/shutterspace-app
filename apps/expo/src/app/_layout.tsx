@@ -15,6 +15,7 @@ import useFirebaseAuth from "@/src/hooks/use-firebase-token";
 import { ActionSheetProvider } from "@expo/react-native-action-sheet";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
 import { ConvexProviderWithAuth, ConvexReactClient, useConvexAuth } from "convex/react";
+import { useToolbarIconsReady } from "@/src/components/PlatformIcon/toolbar-icon";
 import { useFonts } from "expo-font";
 import { SplashScreen, Stack } from "expo-router";
 import { useEffect } from "react";
@@ -77,6 +78,8 @@ const convex = new ConvexReactClient(process.env.EXPO_PUBLIC_CONVEX_URL! as stri
 export default function RootLayout() {
 
     const [fontsLoaded, fontError] = useFonts(ASSETS.fonts);
+    // Android toolbar icons are rendered to images before any screen mounts.
+    const toolbarIconsReady = useToolbarIconsReady();
 
     useEffect(() => {
         GoogleSignin.configure({
@@ -86,7 +89,7 @@ export default function RootLayout() {
         })
     }, []);
 
-    if (!fontsLoaded && !fontError) return null;
+    if ((!fontsLoaded && !fontError) || !toolbarIconsReady) return null;
 
     return (
         <ConvexProviderWithAuth client={convex} useAuth={useFirebaseAuth}>

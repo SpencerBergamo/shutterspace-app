@@ -1,7 +1,7 @@
 import { AlbumsEmptyState, AlbumsList } from "@/src/components/albums";
 import { AlbumSectionHeading } from "@/src/components/home/album-section-heading";
 import { FeaturedAlbumCard } from "@/src/components/home/featured-album-card";
-import { HomeBottomToolbar, HomeHeaderToolbar, useBottomToolbarClearance } from "@/src/components/home/home-toolbars";
+import { HomeBottomToolbar, HomeHeaderToolbar, useBottomToolbarClearance } from "@/src/components/toolbars";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { useAllUserAlbums } from "@/src/hooks/use-all-user-albums";
 import { isAlbumPendingDeletion } from "@/src/lib/albumDeletion";
@@ -11,7 +11,7 @@ import { api } from "@shutterspace/backend/convex/_generated/api";
 import { useQuery } from "convex/react";
 import { router, Stack } from "expo-router";
 import { useCallback, useDeferredValue, useMemo, useState } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 /** Below this many albums a "Jump back in" card would mostly repeat the grid. */
 const FEATURED_MIN_ALBUMS = 3;
@@ -94,13 +94,6 @@ export default function HomeScreen() {
                 style={{ backgroundColor: colors.background }}
             />
 
-            <Stack.Screen
-                options={{
-                    // Android has no large title; an opaque bar keeps the list from sliding under it.
-                    // headerTransparent: Platform.OS === "ios",
-                    headerStyle: Platform.OS === "ios" ? undefined : { backgroundColor: colors.background },
-                }}
-            />
             <Stack.SearchBar
                 placeholder="Search albums"
                 autoCapitalize="none"
