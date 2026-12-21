@@ -216,7 +216,7 @@ export const iosIconMap: Record<PlatformIconName, SFSymbol> = {
   textformat: "textformat",
   like: "heart",
   liked: "heart.fill",
-  comment: "bubble.right",
+  comment: "message",
   send: "arrow.up",
   reply: "arrowshape.turn.up.left",
   copy: "doc.on.doc",
