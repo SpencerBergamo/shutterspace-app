@@ -22,4 +22,11 @@ describe("gallery-layout", () => {
             paddingRight: COLUMN_GAP / 2,
         });
     });
+
+    it("spaces a 5-column tablet grid", () => {
+        expect(getGalleryGridItemSpacing(0, 5)).toEqual({ paddingLeft: 0, paddingRight: COLUMN_GAP / 2 });
+        expect(getGalleryGridItemSpacing(2, 5)).toEqual({ paddingLeft: COLUMN_GAP / 2, paddingRight: COLUMN_GAP / 2 });
+        expect(getGalleryGridItemSpacing(4, 5)).toEqual({ paddingLeft: COLUMN_GAP / 2, paddingRight: 0 });
+        expect(getGalleryGridItemSpacing(5, 5)).toEqual({ paddingLeft: 0, paddingRight: COLUMN_GAP / 2 });
+    });
 });

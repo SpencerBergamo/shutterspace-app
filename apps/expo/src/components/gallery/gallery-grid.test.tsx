@@ -7,8 +7,10 @@ import { Dimensions } from "react-native";
 import { AppThemeProvider } from "@/src/context/AppThemeContext";
 import { GalleryGrid } from "./gallery-grid";
 import {
+    COLUMN_GAP,
     getGalleryGridItemSpacing,
     NUM_COLUMNS,
+    TABLET_NUM_COLUMNS,
 } from "./gallery-layout";
 
 jest.mock("expo-router", () => {
@@ -34,6 +36,7 @@ jest.mock("@shopify/flash-list", () => {
             numColumns = 1,
             onEndReached,
             ListEmptyComponent,
+            ListHeaderComponent,
         }: {
             data?: unknown[];
             renderItem: (info: { item: unknown; index: number }) => React.ReactNode;
@@ -42,6 +45,7 @@ jest.mock("@shopify/flash-list", () => {
             numColumns?: number;
             onEndReached?: () => void;
             ListEmptyComponent?: () => React.ReactElement | null;
+            ListHeaderComponent?: () => React.ReactElement | null;
         }) {
             if (!data || data.length === 0) {
                 return ListEmptyComponent ? <ListEmptyComponent /> : null;
@@ -53,6 +57,7 @@ jest.mock("@shopify/flash-list", () => {
 
             return (
                 <View testID="gallery-list-content" style={contentContainerStyle}>
+                    {ListHeaderComponent ? <ListHeaderComponent /> : null}
                     <Pressable testID="gallery-list-end" onPress={() => onEndReached?.()} />
                     <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
                         {data.map((item, index) => (
@@ -75,16 +80,6 @@ jest.mock("@/src/hooks/media/use-media-delivery", () => ({
         handleImageError: jest.fn(),
         requestingVideo: false,
         requestVideo: jest.fn(),
-    }),
-}));
-
-jest.mock("@/src/hooks/media/use-album-cover", () => ({
-    __esModule: true,
-    default: () => ({
-        requesting: false,
-        coverUrl: "https://example.com/cover.jpg",
-        mediaId: null,
-        cacheKey: "cover.jpg",
     }),
 }));
 
@@ -228,5 +223,41 @@ describe("GalleryGrid", () => {
         expect(getAllByTestId("gallery-grid-item")).toHaveLength(2);
         expect(getByTestId("gallery-upload-tile")).toHaveStyle({ width: "100%", aspectRatio: 1 });
         expect(getAllByTestId("gallery-tile")).toHaveLength(1);
+    });
+
+    it("starts the grid below the transparent header, with no album cover", async () => {
+        const { getByTestId, queryByTestId } = await render(
+            <GalleryGrid items={asItems([createMedia("m0", 0)])} albumId={albumId} status="Exhausted" />,
+        { wrapper: AppThemeProvider },
+        );
+
+        expect(queryByTestId("gallery-grid-header")).toBeNull();
+        // useHeaderHeight is mocked to 96; the spacer adds the 2pt row gap.
+        expect(getByTestId("gallery-grid-header-spacer")).toHaveStyle({ height: 98 });
+    });
+
+    it("renders a 5-column tablet grid", async () => {
+        setScreenWidth(1024);
+        const media = [0, 1, 2, 3, 4, 5].map((i) => createMedia(`m${i}`, i));
+
+        const { getAllByTestId } = await render(
+            <GalleryGrid
+                items={asItems(media)}
+                albumId={albumId}
+                status="Exhausted"
+                numColumns={TABLET_NUM_COLUMNS}
+            />,
+        { wrapper: AppThemeProvider },
+        );
+
+        expect(TABLET_NUM_COLUMNS).toBe(5);
+
+        const items = getAllByTestId("gallery-grid-item");
+        items.forEach((item, index) => {
+            expect(item).toHaveStyle(getGalleryGridItemSpacing(index, TABLET_NUM_COLUMNS));
+        });
+        // Last column of the first row, then the start of the second row.
+        expect(items[4]).toHaveStyle({ paddingLeft: COLUMN_GAP / 2, paddingRight: 0 });
+        expect(items[5]).toHaveStyle({ paddingLeft: 0, paddingRight: COLUMN_GAP / 2 });
     });
 });

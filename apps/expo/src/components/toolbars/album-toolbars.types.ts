@@ -4,7 +4,7 @@ export interface AlbumHeaderToolbarProps {
     /** Opens the album's about sheet. */
     onShowInfo: () => void;
     /**
-     * The header's current tint: white over the cover, the text color past it.
+     * Tint for the header's icons.
      * Android only; iOS glass buttons adapt to what's behind them.
      */
     tintColor: ColorValue;

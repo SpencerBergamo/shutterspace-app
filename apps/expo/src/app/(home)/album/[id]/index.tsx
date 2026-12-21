@@ -5,24 +5,16 @@ import { AlbumDeletionBanner } from "@/src/components/albums/album-deletion-bann
 import { AlbumErrorBoundary, withAlbumGallery } from "@/src/components/albums/album-route";
 import { useAlbumActions } from "@/src/components/albums/use-album-actions";
 import { GalleryGrid } from "@/src/components/gallery/gallery-grid";
+import { NUM_COLUMNS, TABLET_NUM_COLUMNS } from "@/src/components/gallery/gallery-layout";
 import { AlbumBottomToolbar, AlbumHeaderToolbar, useAlbumBottomClearance } from "@/src/components/toolbars";
 import { useAlbumGallery } from "@/src/context/AlbumGalleryContext";
 import { useAppTheme } from "@/src/context/AppThemeContext";
+import { useIsTablet } from "@/src/hooks/use-is-tablet";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { useQuery } from "convex/react";
 import { router, Stack } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
-import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useState } from "react";
-import {
-    ActivityIndicator,
-    ScrollView,
-    Text,
-    useWindowDimensions,
-    View,
-    type NativeScrollEvent,
-    type NativeSyntheticEvent,
-} from "react-native";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 
 export { AlbumErrorBoundary as ErrorBoundary };
 
@@ -39,15 +31,8 @@ function AlbumDetailScreen() {
     const [aboutOpen, setAboutOpen] = useState(false);
     const [uploadOpen, setUploadOpen] = useState(false);
 
-    // The cover is a full-width square at the top of the grid, under the transparent header.
-    // While the header sits over it, header content goes white on the cover's dark scrim.
-    const { width: coverHeight } = useWindowDimensions();
-    const headerHeight = useHeaderHeight();
-    const [headerOverCover, setHeaderOverCover] = useState(true);
-    const onGridScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-        const over = e.nativeEvent.contentOffset.y + headerHeight < coverHeight;
-        setHeaderOverCover(prev => (prev === over ? prev : over));
-    }, [headerHeight, coverHeight]);
+    // Tablets get more columns; the grid starts right under the header on every device.
+    const { isTablet } = useIsTablet();
     const pickWithSystemPicker = useSystemPickerUpload(albumId, album?.title);
     const bottomClearance = useAlbumBottomClearance();
     const [queuedAction, setQueuedAction] = useState<(() => void) | null>(null);
@@ -137,10 +122,6 @@ function AlbumDetailScreen() {
         );
     }
 
-    const hasCover = Boolean(album.cover || album.publicCoverKey);
-    const lightHeader = hasCover && headerOverCover;
-    const headerTextColor = lightHeader ? "#ffffff" : colors.text;
-
     return (
         <>
             <Stack.Screen
@@ -149,25 +130,22 @@ function AlbumDetailScreen() {
                     headerTransparent: true,
                     headerStyle: { backgroundColor: "transparent" },
                     headerShadowVisible: false,
-                    headerTitleStyle: { color: headerTextColor },
-                    headerLargeTitleStyle: { color: headerTextColor },
+                    headerTitleStyle: { color: colors.text },
+                    headerLargeTitleStyle: { color: colors.text },
                     // iOS 26 glass buttons adapt to what's behind them; Android's plain icons need the tint.
-                    ...(process.env.EXPO_OS === "android" ? { headerTintColor: headerTextColor } : {}),
+                    ...(process.env.EXPO_OS === "android" ? { headerTintColor: colors.text } : {}),
                 }}
             />
-            <StatusBar style={lightHeader ? "light" : "auto"} animated />
 
-            <AlbumHeaderToolbar onShowInfo={() => setAboutOpen(true)} tintColor={headerTextColor} />
+            <AlbumHeaderToolbar onShowInfo={() => setAboutOpen(true)} tintColor={colors.text} />
 
             <GalleryGrid
                 albumId={albumId}
-                cover={album.cover}
-                publicCoverKey={album.publicCoverKey}
                 items={items}
                 status={status}
                 onEndReached={loadMore}
-                onScroll={onGridScroll}
                 bottomInset={bottomClearance}
+                numColumns={isTablet ? TABLET_NUM_COLUMNS : NUM_COLUMNS}
                 style={{}}
             />
 

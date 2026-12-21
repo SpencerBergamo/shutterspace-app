@@ -1,7 +1,6 @@
 import type { MediaListItem, MediaListStatus } from "@/src/hooks/media/use-infinite-media-list";
 import { FlashList } from "@shopify/flash-list";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
-import { AlbumCover } from "@shutterspace/backend/types/Album";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useCallback } from "react";
 import {
@@ -12,7 +11,6 @@ import {
     type StyleProp,
     type ViewStyle,
 } from "react-native";
-import { GalleryGridHeader } from "./gallery-grid-header";
 import {
     getGalleryGridItemSpacing,
     HORIZONTAL_PADDING,
@@ -25,32 +23,30 @@ interface GalleryGridProps {
     /** Uploads in flight and committed media, in display order (see useInfiniteMediaList). */
     items: MediaListItem[];
     albumId: Id<"albums">;
-    cover?: AlbumCover;
-    publicCoverKey?: string;
     onEndReached?: () => void;
     status: MediaListStatus;
     style?: StyleProp<ViewStyle>;
     onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
     /** Space under the last row, e.g. to scroll clear of a floating button. */
     bottomInset?: number;
+    numColumns?: number;
 }
 
 export function GalleryGrid({
     items,
     albumId,
-    cover,
-    publicCoverKey,
     onEndReached,
     status,
     style,
     onScroll,
     bottomInset = 32,
+    numColumns = NUM_COLUMNS,
 }: GalleryGridProps) {
     const headerHeight = useHeaderHeight();
     const keyExtractor = useCallback((item: MediaListItem) => item.key, []);
 
     const renderItem = useCallback(({ item, index }: { item: MediaListItem; index: number }) => {
-        const { paddingLeft, paddingRight } = getGalleryGridItemSpacing(index);
+        const { paddingLeft, paddingRight } = getGalleryGridItemSpacing(index, numColumns);
 
         return (
             <View
@@ -68,15 +64,14 @@ export function GalleryGrid({
                 )}
             </View>
         );
-    }, [albumId]);
+    }, [albumId, numColumns]);
 
+    // The header is transparent, so the first row starts below it (plus one row gap).
     const HeaderComponent = useCallback(() => (
-        <GalleryGridHeader albumId={albumId} cover={cover} publicCoverKey={publicCoverKey} />
-    ), [albumId, cover, publicCoverKey]);
-
-    const EmptyComponent = useCallback(() => (
-        <View style={{ flex: 1, marginTop: headerHeight }} />
+        <View testID="gallery-grid-header-spacer" style={{ height: headerHeight + 2 }} />
     ), [headerHeight]);
+
+    const EmptyComponent = useCallback(() => <View style={{ flex: 1 }} />, []);
 
     const FooterComponent = useCallback(() => {
         if (status === "LoadingMore") {
@@ -92,9 +87,11 @@ export function GalleryGrid({
     return (
         <View style={{ flex: 1 }}>
             <FlashList
+                // FlashList can't change numColumns in place (e.g. resizing into Split View).
+                key={numColumns}
                 style={{ flex: 1, ...(style as ViewStyle) }}
                 data={items}
-                numColumns={NUM_COLUMNS}
+                numColumns={numColumns}
                 keyExtractor={keyExtractor}
                 contentContainerStyle={{
                     paddingHorizontal: HORIZONTAL_PADDING,
