@@ -1,7 +1,8 @@
 /**
  * The shared look of every bottom sheet: one geometry (`sheet-metrics`), opaque
  * card surfaces, an opaque sheet background, a title row with a back button,
- * the half/full-height sheet for scrolling content (`SnapSheet`), and the
+ * the half/full-height sheet for scrolling content (`SnapSheet`) and the inset
+ * that keeps its pinned footer clear of Android's nav bar, and the
  * content width that keeps a sheet phone-sized on tablets (`useSheetWidth`).
  *
  * Optional features pull in native modules (camera, media library, Reanimated), so they
@@ -15,6 +16,7 @@ export { opaqueSheetModifiers } from "./sheet-background";
 export { SheetCard, sheetCardStyle } from "./sheet-card";
 export { SheetBackButton, SheetHeader } from "./sheet-header";
 export { SnapSheet } from "./snap-sheet";
+export { useSheetFooterInset } from "./sheet-footer-inset";
 export { useSheetWidth } from "./sheet-width";
 export {
     concentricRadius,

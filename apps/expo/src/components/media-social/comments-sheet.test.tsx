@@ -58,6 +58,7 @@ jest.mock("@expo/ui/community/bottom-sheet", () => {
 });
 
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn() }));
+jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock("expo-haptics", () => ({ notificationAsync: jest.fn(), NotificationFeedbackType: {} }));
 jest.mock("@/src/components/Avatar", () => () => null);
 jest.mock("@/src/components/PlatformIcon/platform-icon", () => () => null);

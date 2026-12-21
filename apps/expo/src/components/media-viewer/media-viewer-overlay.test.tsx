@@ -7,6 +7,7 @@ import { MediaViewerOverlay, type MediaDetails } from "./media-viewer-overlay";
 
 const mockPush = jest.fn();
 const mockSetReaction = jest.fn((_args: unknown) => Promise.resolve(null));
+const mockSetCaption = jest.fn((_args: unknown) => Promise.resolve(null));
 const mockDownload = jest.fn();
 const mockReport = jest.fn();
 
@@ -15,7 +16,12 @@ jest.mock("expo-router", () => ({ router: { push: (...args: unknown[]) => mockPu
 jest.mock("convex/react", () => ({
     useMutation: (ref: unknown) => {
         const name = require("convex/server").getFunctionName(ref);
-        const fn = name === "reactions:setReaction" ? mockSetReaction : jest.fn(() => Promise.resolve());
+        const fn =
+            name === "reactions:setReaction"
+                ? mockSetReaction
+                : name === "mediaDetails:setCaption"
+                  ? mockSetCaption
+                  : jest.fn(() => Promise.resolve());
         return Object.assign((args: unknown) => fn(args), { withOptimisticUpdate: () => (args: unknown) => fn(args) });
     },
 }));
@@ -169,13 +175,23 @@ describe("••• menu", () => {
         expect(screen.getByRole("menuitem", { name: "Flagged" }).props.accessibilityState).toEqual({ disabled: true });
     });
 
-    it("opens the caption and move sheets", async () => {
+    it("edits the caption in a sheet, saving only a change", async () => {
+        await renderOverlay({ details: details({ caption: "Hi" }) });
+        expect(screen.queryByTestId("caption-input")).toBeNull();
+        await choose("Edit Caption");
+
+        const save = screen.getByRole("button", { name: "Save caption" });
+        expect(screen.getByTestId("caption-input").props.value).toBe("Hi");
+        expect(save.props.accessibilityState).toMatchObject({ disabled: true });
+
+        await fireEvent.changeText(screen.getByTestId("caption-input"), "Sunset");
+        await fireEvent.press(save);
+        expect(mockSetCaption).toHaveBeenCalledWith({ mediaId, caption: "Sunset" });
+        expect(mockPush).not.toHaveBeenCalled();
+    });
+
+    it("opens the move sheet", async () => {
         await renderOverlay();
-        await choose("Add Caption");
-        expect(mockPush).toHaveBeenLastCalledWith({
-            pathname: "/album/[id]/caption/[mediaId]",
-            params: { id: albumId, mediaId },
-        });
         await choose("Move to Album");
         expect(mockPush).toHaveBeenLastCalledWith({
             pathname: "/album/[id]/move/[mediaId]",
