@@ -3,9 +3,9 @@ import { useAppTheme } from "@/src/context/AppThemeContext";
 import { ALBUM_SORT_OPTIONS, type AlbumSortOption } from "@/src/lib/albumSort";
 import type { AlbumLayout } from "@/src/store/useHomePreferences";
 import { router, Stack } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { FloatingBottomToolbar } from "./android/floating-bottom-toolbar";
-import { ToolbarFabMenu, ToolbarIconButton, ToolbarMenuItem } from "./android/toolbar-items";
+import { Fab, FabMenu } from "./android/fab";
+import { ToolbarMenuItem } from "./android/toolbar-items";
+import { useFabClearance } from "./android/use-fab-clearance";
 import { HomeAvatarButton } from "./home-avatar-button";
 import { HomeSearchBar } from "./home-search-bar";
 import {
@@ -15,14 +15,8 @@ import {
     type HomeHeaderToolbarProps,
 } from "./home-toolbars.types";
 
-/** Height of the Material floating toolbar. */
-const FLOATING_TOOLBAR_HEIGHT = 64;
-
-/** Space to leave under the albums so the last row clears the floating toolbar, which sits over content. */
-export function useBottomToolbarClearance() {
-    const insets = useSafeAreaInsets();
-    return insets.bottom + FLOATING_TOOLBAR_HEIGHT + 24;
-}
+/** Space to leave under the albums so the last row scrolls clear of the FABs. */
+export const useBottomToolbarClearance = useFabClearance;
 
 /**
  * Header items, as Material top app bar actions: the avatar leading; sort & view,
@@ -117,27 +111,25 @@ export function HomeHeaderToolbar({
 }
 
 /**
- * Bottom toolbar, within thumb reach: the camera in a Material floating toolbar,
- * paired with a + FAB that opens create/join. Search lives in the top app bar on
- * Android (iOS 26 puts it in its bottom toolbar instead).
+ * Bottom actions, within thumb reach: Material FABs in the bottom corners, the
+ * camera on the left and a teal + on the right that opens create/join. Search
+ * lives in the top app bar on Android (iOS 26 puts it in its bottom toolbar).
  *
  * Not `Stack.Toolbar placement="bottom"`: its Android host covers the whole
  * screen and swallows touches meant for the albums underneath.
  */
 export function HomeBottomToolbar({ onCreate, onJoin, onCamera }: HomeBottomToolbarProps) {
-    const { colors } = useAppTheme();
-
     return (
-        <FloatingBottomToolbar tintColor={colors.text} backgroundColor={colors.surface} fabColor={colors.primary}>
-            <ToolbarIconButton icon="camera" label="Open camera" onPress={onCamera} />
-            <ToolbarFabMenu icon="add" label="Create or join an album">
+        <>
+            <Fab side="start" tone="surface" icon="camera" accessibilityLabel="Open camera" onPress={onCamera} />
+            <FabMenu side="end" icon="add" accessibilityLabel="Create or join an album">
                 <ToolbarMenuItem icon="albumAdd" onPress={onCreate}>
                     New Album
                 </ToolbarMenuItem>
                 <ToolbarMenuItem icon="ticket" onPress={onJoin}>
                     Join with Invite
                 </ToolbarMenuItem>
-            </ToolbarFabMenu>
-        </FloatingBottomToolbar>
+            </FabMenu>
+        </>
     );
 }
