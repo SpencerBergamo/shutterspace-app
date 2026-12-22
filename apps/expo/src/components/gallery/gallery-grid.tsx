@@ -51,6 +51,8 @@ export function GalleryGrid({
     const { colors } = useAppTheme();
     const headerHeight = useHeaderHeight();
     const keyExtractor = useCallback((item: MediaListItem) => item.key, []);
+    // Uploads and committed media are different components; recycle each only into its own kind.
+    const getItemType = useCallback((item: MediaListItem) => item.kind, []);
 
     const renderItem = useCallback(({ item, index }: { item: MediaListItem; index: number }) => {
         const { paddingLeft, paddingRight } = getGalleryGridItemSpacing(index, numColumns);
@@ -108,6 +110,7 @@ export function GalleryGrid({
                 data={items}
                 numColumns={numColumns}
                 keyExtractor={keyExtractor}
+                getItemType={getItemType}
                 contentContainerStyle={{
                     paddingHorizontal: HORIZONTAL_PADDING,
                     paddingBottom: bottomInset,

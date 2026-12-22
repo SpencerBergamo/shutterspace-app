@@ -28,6 +28,7 @@ jest.mock("@shopify/flash-list", () => {
     const { Dimensions, Pressable, View } = require("react-native");
 
     return {
+        useRecyclingState: jest.requireActual("react").useState,
         FlashList: function MockFlashList({
             data,
             renderItem,

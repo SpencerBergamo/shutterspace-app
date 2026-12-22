@@ -6,7 +6,8 @@ import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { Media } from "@shutterspace/backend/types/Media";
 import { Image } from "expo-image";
 import { Link } from "expo-router";
-import { memo, useState } from "react";
+import { useRecyclingState } from "@shopify/flash-list";
+import { memo } from "react";
 import {
     ActivityIndicator,
     Pressable,
@@ -21,7 +22,8 @@ interface GalleryTileProps {
 
 function GalleryTileComponent({ media, albumId }: GalleryTileProps) {
     const { colors } = useAppTheme();
-    const [imageError, setImageError] = useState(false);
+    // Reset when FlashList recycles this tile for another item.
+    const [imageError, setImageError] = useRecyclingState(false, [media._id]);
 
     const isReady = media.status === "ready";
     const isPending = media.status === "pending";

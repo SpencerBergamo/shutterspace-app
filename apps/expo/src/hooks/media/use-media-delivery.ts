@@ -54,9 +54,24 @@ export default function useMediaDelivery({
     const purpose = target?.purpose ?? "media_thumbnail";
     const resolve = target?.resolve;
     const syncUrl = cacheKey ? getDeliveryUrlSync(cacheKey, purpose) : undefined;
+    // The effect keys on these, not on `media` itself: realtime updates replace the
+    // object even when nothing that affects the URL changed, and re-resolving every
+    // mounted tile on each update made big albums janky.
+    const hasMedia = !!media;
+    const mediaStatus = media?.status;
 
     const [thumbnail, setThumbnail] = useState<string | undefined | null>(syncUrl);
     const [requesting, setRequesting] = useState(syncUrl === undefined && !!media);
+
+    // FlashList recycles tiles: the same instance gets a different item, keeping this
+    // state. Reset it during render (not in an effect) so a recycled tile never paints
+    // the previous item's image, and picks up a cached URL on its very first frame.
+    const [stateKey, setStateKey] = useState(cacheKey);
+    if (stateKey !== cacheKey) {
+        setStateKey(cacheKey);
+        setThumbnail(syncUrl);
+        setRequesting(syncUrl === undefined && !!media);
+    }
     const [requestingVideo, setRequestingVideo] = useState(false);
     const generationRef = useRef(0);
 
@@ -64,13 +79,13 @@ export default function useMediaDelivery({
         generationRef.current += 1;
         const generation = generationRef.current;
 
-        if (!media || !mediaId || !albumId || !cacheKey || !resolve) {
+        if (!hasMedia || !mediaId || !albumId || !cacheKey || !resolve) {
             setThumbnail(undefined);
             setRequesting(false);
             return;
         }
 
-        if (media.status !== "ready") {
+        if (mediaStatus !== "ready") {
             setThumbnail(undefined);
             setRequesting(false);
             return;
@@ -110,7 +125,7 @@ export default function useMediaDelivery({
         return () => {
             cancelled = true;
         };
-    }, [media, mediaId, albumId, cacheKey, purpose, resolve, variant, getMediaDeliveryUrls]);
+    }, [hasMedia, mediaStatus, mediaId, albumId, cacheKey, purpose, resolve, variant, getMediaDeliveryUrls]);
 
     const handleImageError = useCallback(async () => {
         if (!media || !mediaId || !albumId || !cacheKey || !resolve) return;
