@@ -1,4 +1,7 @@
 import { act, fireEvent, render } from "@testing-library/react-native";
+import { useEffect } from "react";
+import { Text } from "react-native";
+import { useViewerChrome, ViewerChromeProvider } from "@/src/components/media-viewer/viewer-chrome";
 import { ViewerItem } from "./viewer-item";
 
 // ---- Mocks -----------------------------------------------------------------
@@ -35,7 +38,12 @@ jest.mock("expo-video", () => ({
         setup?.(mockPlayer);
         return mockPlayer;
     },
-    VideoView: () => null,
+    // Reports a first frame right away, so the centred play/pause control can show.
+    VideoView: ({ onFirstFrameRender }: { onFirstFrameRender?: () => void }) => {
+        const { useEffect: useMountEffect } = jest.requireActual("react");
+        useMountEffect(() => onFirstFrameRender?.(), []);
+        return null;
+    },
 }));
 
 type StatusListener = (event: { status: string; error?: { message: string } }) => void;
@@ -75,13 +83,16 @@ jest.mock("react-native-reanimated", () => {
 
 // Custom playback controls (native SwiftUI slider) aren't under test here.
 jest.mock("@/src/components/Camera/video-playback-controls", () => ({ __esModule: true, default: () => null }));
+let mockPlaying = false;
+const mockPlaybackPlay = jest.fn();
+const mockPlaybackPause = jest.fn();
 jest.mock("@/src/components/Camera/use-playback", () => ({
     usePlayerPlayback: () => ({
-        playing: false,
+        playing: mockPlaying,
         currentTime: 0,
         duration: 0,
-        play: jest.fn(),
-        pause: jest.fn(),
+        play: mockPlaybackPlay,
+        pause: mockPlaybackPause,
         seek: jest.fn(),
     }),
 }));
@@ -116,8 +127,28 @@ async function emitStatus(event: Parameters<StatusListener>[0]) {
     await act(async () => mockStatusListener?.(event));
 }
 
+/** Renders the chrome's visibility, and can force it shown (as a tap would). */
+function ChromeProbe({ show }: { show?: boolean }) {
+    const chrome = useViewerChrome();
+    const setVisible = chrome?.setVisible;
+    useEffect(() => {
+        if (show) setVisible?.(true);
+    }, [show, setVisible]);
+    return <Text testID="chrome">{chrome?.visible ? "shown" : "hidden"}</Text>;
+}
+
+function InViewer({ show }: { show?: boolean }) {
+    return (
+        <ViewerChromeProvider>
+            <ViewerItem media={video} isViewable width={300} height={600} />
+            <ChromeProbe show={show} />
+        </ViewerChromeProvider>
+    );
+}
+
 beforeEach(() => {
     jest.clearAllMocks();
+    mockPlaying = false;
     mockStatusListener = undefined;
     mockExpiresAt = undefined;
     mockRequestVideo.mockResolvedValue("https://stream/manifest/video.m3u8");
@@ -219,5 +250,53 @@ describe("ViewerItem video playback", () => {
         expect(mockInvalidate).not.toHaveBeenCalled();
         expect(mockRequestVideo).toHaveBeenCalledTimes(1);
         expect(screen.getByTestId("viewer-play")).toBeTruthy();
+    });
+});
+
+describe("ViewerItem video chrome", () => {
+    it("hides all the chrome when the user starts the video", async () => {
+        const screen = await render(<InViewer />);
+        expect(screen.getByTestId("chrome").props.children).toBe("shown");
+
+        await fireEvent.press(screen.getByTestId("viewer-play"));
+        await flush();
+
+        expect(screen.getByTestId("chrome").props.children).toBe("hidden");
+        expect(screen.queryByTestId("viewer-video-controls")).toBeNull();
+        expect(screen.queryByTestId("viewer-play-pause")).toBeNull();
+    });
+
+    it("a tap while playing shows the scrub bar and a centred pause button", async () => {
+        const screen = await render(<InViewer />);
+        await fireEvent.press(screen.getByTestId("viewer-play"));
+        await flush();
+        mockPlaying = true;
+        await screen.rerender(<InViewer show />);
+
+        expect(screen.getByTestId("chrome").props.children).toBe("shown");
+        expect(screen.getByTestId("viewer-video-controls")).toBeTruthy();
+        const center = screen.getByTestId("viewer-play-pause");
+        expect(center.props.accessibilityLabel).toBe("Pause video");
+
+        await fireEvent.press(center);
+        expect(mockPlaybackPause).toHaveBeenCalledTimes(1);
+    });
+
+    it("brings the chrome back when playback stops, and play from the centre hides it again", async () => {
+        const screen = await render(<InViewer />);
+        await fireEvent.press(screen.getByTestId("viewer-play"));
+        await flush();
+        mockPlaying = true;
+        await screen.rerender(<InViewer />);
+        expect(screen.getByTestId("chrome").props.children).toBe("hidden");
+
+        // Paused (or reached the end).
+        mockPlaying = false;
+        await screen.rerender(<InViewer />);
+        expect(screen.getByTestId("chrome").props.children).toBe("shown");
+
+        await fireEvent.press(screen.getByTestId("viewer-play-pause"));
+        expect(mockPlaybackPlay).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId("chrome").props.children).toBe("hidden");
     });
 });

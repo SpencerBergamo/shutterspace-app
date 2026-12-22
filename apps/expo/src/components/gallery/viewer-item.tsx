@@ -1,6 +1,6 @@
 import VideoPlaybackControls from "@/src/components/Camera/video-playback-controls";
 import { usePlayerPlayback } from "@/src/components/Camera/use-playback";
-import { actionsShown, useViewerChrome } from "@/src/components/media-viewer/viewer-chrome";
+import { useViewerChrome } from "@/src/components/media-viewer/viewer-chrome";
 import useMediaDelivery from "@/src/hooks/media/use-media-delivery";
 import {
     invalidateDeliveryEntry,
@@ -317,17 +317,24 @@ function ViewerVideo({
         if (!isViewable) player.pause();
     }, [isViewable, player]);
 
-    // The viewer hides its actions while the on-screen video plays, and brings
-    // everything back when it stops (pause or end), even if the user had hidden it.
-    const setVideoPlaying = chrome?.setVideoPlaying;
+    // Playing hides all the chrome (see `playAndHide`); stopping (pause, end, or
+    // swiping away) brings it all back, even if the user had hidden it.
     const setChromeVisible = chrome?.setVisible;
     const wasPlayingRef = useRef(false);
     useEffect(() => {
-        if (!isViewable) return;
-        setVideoPlaying?.(playback.playing);
         if (wasPlayingRef.current && !playback.playing) setChromeVisible?.(true);
         wasPlayingRef.current = playback.playing;
-    }, [isViewable, playback.playing, setVideoPlaying, setChromeVisible]);
+    }, [playback.playing, setChromeVisible]);
+
+    /**
+     * Play and get out of the way. Hiding happens here, on the user's play, not on
+     * every `playing` change: resuming after a scrub must leave the controls up.
+     */
+    const { play: playbackPlay } = playback;
+    const playAndHide = useCallback(() => {
+        playbackPlay();
+        setChromeVisible?.(false);
+    }, [playbackPlay, setChromeVisible]);
 
     const load = useCallback(
         async (refresh: boolean) => {
@@ -344,9 +351,12 @@ function ViewerVideo({
             urlExpiresAtRef.current = peekDeliveryEntry(key, "video_playback")?.expiresAt;
             setHasFirstFrame(false);
             await player.replaceAsync({ uri: url });
-            if (mountedRef.current && isViewableRef.current) player.play();
+            if (mountedRef.current && isViewableRef.current) {
+                player.play();
+                setChromeVisible?.(false);
+            }
         },
-        [media._id, player, requestVideo],
+        [media._id, player, requestVideo, setChromeVisible],
     );
 
     const handlePlay = useCallback(() => {
@@ -407,11 +417,10 @@ function ViewerVideo({
     }
 
     const controlsVisible = isViewable && (chrome?.visible ?? true);
-    // Above the bottom actions when they show; otherwise just above the home indicator.
+    // Shown with the rest of the chrome, so it sits right above the bottom actions
+    // (just above the home indicator outside the viewer, or before they've measured).
     const controlsBottom =
-        chrome && actionsShown(chrome) && chrome.actionsHeight > 0
-            ? chrome.actionsHeight + 8
-            : insets.bottom + 12;
+        chrome && chrome.actionsHeight > 0 ? chrome.actionsHeight + 8 : insets.bottom + 12;
     const toggleChrome = Gesture.Tap()
         .runOnJS(true)
         .onEnd(() => chrome?.toggle());
@@ -450,6 +459,30 @@ function ViewerVideo({
                 </View>
             ) : null}
 
+            {controlsVisible && hasFirstFrame ? (
+                <Animated.View
+                    entering={FadeIn.duration(180)}
+                    exiting={FadeOut.duration(180)}
+                    style={styles.playButtonPosition}
+                    pointerEvents="box-none"
+                >
+                    <Pressable
+                        onPress={playback.playing ? playback.pause : playAndHide}
+                        testID="viewer-play-pause"
+                        accessibilityRole="button"
+                        accessibilityLabel={playback.playing ? "Pause video" : "Play video"}
+                    >
+                        <View style={styles.playButton}>
+                            <Image
+                                source={playback.playing ? "sf:pause.fill" : "sf:play.fill"}
+                                style={styles.playIcon}
+                                tintColor="white"
+                            />
+                        </View>
+                    </Pressable>
+                </Animated.View>
+            ) : null}
+
             {controlsVisible ? (
                 <Animated.View
                     entering={FadeIn.duration(180)}
@@ -457,7 +490,8 @@ function ViewerVideo({
                     style={[styles.videoControls, { bottom: controlsBottom }]}
                     testID="viewer-video-controls"
                 >
-                    <VideoPlaybackControls playback={playback} />
+                    {/* Play/pause lives in the centre; the bar is just for scrubbing. */}
+                    <VideoPlaybackControls playback={playback} showPlayButton={false} />
                 </Animated.View>
             ) : null}
         </View>

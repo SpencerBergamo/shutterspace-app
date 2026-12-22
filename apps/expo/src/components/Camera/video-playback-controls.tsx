@@ -12,8 +12,14 @@ function formatTime(seconds: number) {
   return `${Math.floor(whole / 60)}:${(whole % 60).toString().padStart(2, "0")}`;
 }
 
+interface VideoPlaybackControlsProps {
+  playback: Playback;
+  /** Off where play/pause is drawn elsewhere (the media viewer centres it). */
+  showPlayButton?: boolean;
+}
+
 /** Play/pause + scrubber for reviewing a recorded clip, on a Liquid Glass bar (iOS 26+). */
-export default function VideoPlaybackControls({ playback }: { playback: Playback }) {
+export default function VideoPlaybackControls({ playback, showPlayButton = true }: VideoPlaybackControlsProps) {
   const { playing, currentTime, duration, play, pause, seek } = playback;
   /** Position shown while scrubbing, so the UI follows the finger rather than the player. */
   const [scrubFraction, setScrubFraction] = useState<number | null>(null);
@@ -41,15 +47,17 @@ export default function VideoPlaybackControls({ playback }: { playback: Playback
 
   return (
     <GlassSurface style={styles.container}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={playing ? "Pause" : "Play"}
-        onPress={playing ? pause : play}
-        hitSlop={10}
-        style={styles.playButton}
-      >
-        <PlatformIcon name={playing ? "pause" : "play"} size={18} color="white" />
-      </Pressable>
+      {showPlayButton ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={playing ? "Pause" : "Play"}
+          onPress={playing ? pause : play}
+          hitSlop={10}
+          style={styles.playButton}
+        >
+          <PlatformIcon name={playing ? "pause" : "play"} size={18} color="white" />
+        </Pressable>
+      ) : null}
 
       <Text style={styles.time}>{formatTime(fraction * duration)}</Text>
 
