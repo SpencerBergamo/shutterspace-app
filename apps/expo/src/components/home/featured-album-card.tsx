@@ -38,11 +38,14 @@ export function FeaturedAlbumCard({ album }: FeaturedAlbumCardProps) {
                 href={href}
                 testID="featured-album"
                 accessibilityLabel={`Jump back in: ${album.title}, updated ${formatRelativeTime(album.updatedAt)}`}
-                style={[styles.card, { height }]}
             >
-                    {/* Link's asChild drops function styles, so press feedback lives on an inner view. */}
+                    {/*
+                      * The inner view carries the card's size and shape: Link's asChild doesn't
+                      * reliably pass the Pressable's style through, and every other child is
+                      * absolutely positioned, so a dropped style collapsed the card to zero height.
+                      */}
                     {({ pressed }) => (
-                        <View style={[StyleSheet.absoluteFill, pressed && styles.pressedContent]}>
+                        <View style={[styles.card, { height }, pressed && styles.pressedContent]}>
                             <Link.AppleZoom>
                                 <View style={StyleSheet.absoluteFill}>
                                     <AlbumCoverImage album={album} iconSize={56} />

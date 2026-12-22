@@ -21,7 +21,7 @@ import { ReactionBar } from "./reaction-bar";
 import { applyReaction } from "./reactions";
 import { errorMessage, useMediaActions } from "./use-media-actions";
 import { HeartButton, ViewerButton, ViewerCircle } from "./viewer-buttons";
-import { actionsShown, useViewerChrome } from "./viewer-chrome";
+import { useViewerChrome } from "./viewer-chrome";
 
 export type MediaDetails = NonNullable<FunctionReturnType<typeof api.mediaDetails.getMediaDetails>>;
 
@@ -68,7 +68,7 @@ export function MediaViewerOverlay({
         });
     });
 
-    const shown = chrome ? actionsShown(chrome) : true;
+    const shown = chrome?.visible ?? true;
     /** The media whose reaction bar is open; paging or hiding the controls closes it. */
     const [reactionBarFor, setReactionBarFor] = useState<Id<"media"> | null>(null);
     const [emojiSheetOpen, setEmojiSheetOpen] = useState(false);

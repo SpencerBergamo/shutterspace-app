@@ -6,7 +6,8 @@ import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { Media } from "@shutterspace/backend/types/Media";
 import { Image } from "expo-image";
 import { Link } from "expo-router";
-import { memo, useState } from "react";
+import { useRecyclingState } from "@shopify/flash-list";
+import { memo } from "react";
 import {
     ActivityIndicator,
     Pressable,
@@ -21,7 +22,8 @@ interface GalleryTileProps {
 
 function GalleryTileComponent({ media, albumId }: GalleryTileProps) {
     const { colors } = useAppTheme();
-    const [imageError, setImageError] = useState(false);
+    // Reset when FlashList recycles this tile for another item.
+    const [imageError, setImageError] = useRecyclingState(false, [media._id]);
 
     const isReady = media.status === "ready";
     const isPending = media.status === "pending";
@@ -57,6 +59,9 @@ function GalleryTileComponent({ media, albumId }: GalleryTileProps) {
                     transition={transition}
                     style={styles.image}
                     contentFit="cover"
+                    // iOS: decode at tile size on a background thread. Rows without a thumbnail
+                    // serve the full original, which expo-image would otherwise shrink on the main thread.
+                    enforceEarlyResizing
                     cachePolicy="memory-disk"
                     recyclingKey={media._id}
                     onError={() => {
@@ -80,6 +85,7 @@ function GalleryTileComponent({ media, albumId }: GalleryTileProps) {
     return (
         <Link href={`/album/${albumId}/media/${media._id}`} asChild>
             <Pressable
+                style={styles.container}
                 accessibilityRole="button"
                 accessibilityLabel={
                     isVideo
@@ -93,13 +99,31 @@ function GalleryTileComponent({ media, albumId }: GalleryTileProps) {
     );
 }
 
-export const GalleryTile = memo(GalleryTileComponent);
+/**
+ * Convex re-sends a whole page when any row in it changes, as new objects. Compare
+ * only what the tile shows, so one row's update doesn't re-render the page's tiles.
+ */
+export function sameGalleryTileProps(a: GalleryTileProps, b: GalleryTileProps): boolean {
+    if (a.albumId !== b.albumId) return false;
+    const x = a.media;
+    const y = b.media;
+    if (x === y) return true;
+    return (
+        x._id === y._id &&
+        x.status === y.status &&
+        x.thumbId === y.thumbId &&
+        x.identifier.type === y.identifier.type &&
+        (x.identifier.type === "video" ? x.identifier.duration : undefined) ===
+            (y.identifier.type === "video" ? y.identifier.duration : undefined)
+    );
+}
+
+export const GalleryTile = memo(GalleryTileComponent, sameGalleryTileProps);
 
 const styles = StyleSheet.create({
     container: {
         width: "100%",
-        aspectRatio: 1,
-        marginBottom: 2,
+        height: "100%",
         justifyContent: "center",
         alignItems: "center",
         overflow: "hidden",

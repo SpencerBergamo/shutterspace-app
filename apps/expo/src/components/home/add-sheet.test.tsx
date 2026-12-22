@@ -31,7 +31,7 @@ jest.mock("expo-camera", () => {
         },
     };
 });
-jest.mock("expo-constants", () => ({ isDevice: true }));
+jest.mock("expo-device", () => ({ isDevice: true }));
 jest.mock("react-native-reanimated", () => {
     const { View } = require("react-native");
     return {

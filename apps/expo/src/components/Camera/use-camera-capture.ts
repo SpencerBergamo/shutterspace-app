@@ -5,7 +5,7 @@ import {
   type CameraMode,
   type CameraType,
 } from "expo-camera";
-import Constants from "expo-constants";
+import * as Device from "expo-device";
 import * as Haptics from "expo-haptics";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSharedValue } from "react-native-reanimated";
@@ -52,7 +52,7 @@ export function useCameraCapture() {
   /** True while the user's finger is down on the shutter after the hold delay. */
   const holdingRef = useRef(false);
 
-  const isMock = !Constants.isDevice;
+  const isMock = !Device.isDevice;
   const cameraAvailable = isMock || !!permission?.granted;
 
   const [mockEvents, setMockEvents] = useState<MockCameraEvent[]>([]);

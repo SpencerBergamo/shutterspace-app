@@ -1,6 +1,8 @@
+import { GlassSurface, liquidGlassEnabled } from "@/src/components/Camera/camera-control-button";
 import VideoPlaybackControls from "@/src/components/Camera/video-playback-controls";
+import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
 import { usePlayerPlayback } from "@/src/components/Camera/use-playback";
-import { actionsShown, useViewerChrome } from "@/src/components/media-viewer/viewer-chrome";
+import { useViewerChrome } from "@/src/components/media-viewer/viewer-chrome";
 import useMediaDelivery from "@/src/hooks/media/use-media-delivery";
 import {
     invalidateDeliveryEntry,
@@ -298,6 +300,8 @@ function ViewerVideo({
 
     const [started, setStarted] = useState(false);
     const [hasFirstFrame, setHasFirstFrame] = useState(false);
+    /** The player is loading its source or buffering mid-play. */
+    const [buffering, setBuffering] = useState(false);
 
     const mountedRef = useRef(true);
     const isViewableRef = useRef(isViewable);
@@ -317,17 +321,24 @@ function ViewerVideo({
         if (!isViewable) player.pause();
     }, [isViewable, player]);
 
-    // The viewer hides its actions while the on-screen video plays, and brings
-    // everything back when it stops (pause or end), even if the user had hidden it.
-    const setVideoPlaying = chrome?.setVideoPlaying;
+    // Playing hides all the chrome (see `playAndHide`); stopping (pause, end, or
+    // swiping away) brings it all back, even if the user had hidden it.
     const setChromeVisible = chrome?.setVisible;
     const wasPlayingRef = useRef(false);
     useEffect(() => {
-        if (!isViewable) return;
-        setVideoPlaying?.(playback.playing);
         if (wasPlayingRef.current && !playback.playing) setChromeVisible?.(true);
         wasPlayingRef.current = playback.playing;
-    }, [isViewable, playback.playing, setVideoPlaying, setChromeVisible]);
+    }, [playback.playing, setChromeVisible]);
+
+    /**
+     * Play and get out of the way. Hiding happens here, on the user's play, not on
+     * every `playing` change: resuming after a scrub must leave the controls up.
+     */
+    const { play: playbackPlay } = playback;
+    const playAndHide = useCallback(() => {
+        playbackPlay();
+        setChromeVisible?.(false);
+    }, [playbackPlay, setChromeVisible]);
 
     const load = useCallback(
         async (refresh: boolean) => {
@@ -344,9 +355,12 @@ function ViewerVideo({
             urlExpiresAtRef.current = peekDeliveryEntry(key, "video_playback")?.expiresAt;
             setHasFirstFrame(false);
             await player.replaceAsync({ uri: url });
-            if (mountedRef.current && isViewableRef.current) player.play();
+            if (mountedRef.current && isViewableRef.current) {
+                player.play();
+                setChromeVisible?.(false);
+            }
         },
-        [media._id, player, requestVideo],
+        [media._id, player, requestVideo, setChromeVisible],
     );
 
     const handlePlay = useCallback(() => {
@@ -359,6 +373,7 @@ function ViewerVideo({
     }, [load]);
 
     useEventListener(player, "statusChange", ({ status, error }) => {
+        setBuffering(status === "loading");
         if (status !== "error") return;
 
         const expiresAt = urlExpiresAtRef.current;
@@ -382,36 +397,24 @@ function ViewerVideo({
             <View style={[styles.container, { width, height }]}>
                 {poster}
 
-                <Pressable
-                    onPress={handlePlay}
-                    style={styles.playButtonPosition}
-                    disabled={requestingVideo}
-                    testID="viewer-play"
-                    accessibilityRole="button"
-                    accessibilityLabel="Play video"
-                >
-                    <View style={styles.playButton}>
-                        {requestingVideo ? (
-                            <ActivityIndicator size="small" color="white" />
-                        ) : (
-                            <Image
-                                source="sf:play.fill"
-                                style={styles.playIcon}
-                                tintColor="white"
-                            />
-                        )}
-                    </View>
-                </Pressable>
+                <View style={styles.playButtonPosition} pointerEvents="box-none">
+                    <CenterPlaybackButton
+                        state={requestingVideo ? "loading" : "play"}
+                        onPress={handlePlay}
+                        testID="viewer-play"
+                    />
+                </View>
             </View>
         );
     }
 
     const controlsVisible = isViewable && (chrome?.visible ?? true);
-    // Above the bottom actions when they show; otherwise just above the home indicator.
+    /** Playback isn't available yet: no first frame, or the player is loading/buffering. */
+    const loading = isViewable && (!hasFirstFrame || buffering);
+    // Shown with the rest of the chrome, so it sits right above the bottom actions
+    // (just above the home indicator outside the viewer, or before they've measured).
     const controlsBottom =
-        chrome && actionsShown(chrome) && chrome.actionsHeight > 0
-            ? chrome.actionsHeight + 8
-            : insets.bottom + 12;
+        chrome && chrome.actionsHeight > 0 ? chrome.actionsHeight + 8 : insets.bottom + 12;
     const toggleChrome = Gesture.Tap()
         .runOnJS(true)
         .onEnd(() => chrome?.toggle());
@@ -442,12 +445,23 @@ function ViewerVideo({
                             transition={0}
                         />
                     ) : null}
-                    <ActivityIndicator
-                        style={StyleSheet.absoluteFill}
-                        size="large"
-                        color="white"
-                    />
                 </View>
+            ) : null}
+
+            {/* Loading shows even with the chrome hidden; play/pause follows the chrome. */}
+            {loading || controlsVisible ? (
+                <Animated.View
+                    entering={FadeIn.duration(180)}
+                    exiting={FadeOut.duration(180)}
+                    style={styles.playButtonPosition}
+                    pointerEvents="box-none"
+                >
+                    <CenterPlaybackButton
+                        state={loading ? "loading" : playback.playing ? "pause" : "play"}
+                        onPress={playback.playing ? playback.pause : playAndHide}
+                        testID="viewer-play-pause"
+                    />
+                </Animated.View>
             ) : null}
 
             {controlsVisible ? (
@@ -457,14 +471,63 @@ function ViewerVideo({
                     style={[styles.videoControls, { bottom: controlsBottom }]}
                     testID="viewer-video-controls"
                 >
-                    <VideoPlaybackControls playback={playback} />
+                    {/* Play/pause lives in the centre; the bar is just for scrubbing. */}
+                    <VideoPlaybackControls playback={playback} showPlayButton={false} />
                 </Animated.View>
             ) : null}
         </View>
     );
 }
 
+export const CENTER_BUTTON_SIZE = 64;
+
+interface CenterPlaybackButtonProps {
+    state: "play" | "pause" | "loading";
+    onPress: () => void;
+    testID?: string;
+}
+
+/**
+ * The viewer's centred play/pause: Liquid Glass on iOS 26+, a translucent circle
+ * elsewhere (SF Symbols on iOS, Material icons on Android). Shows a spinner, and
+ * ignores taps, while the video can't play yet.
+ */
+function CenterPlaybackButton({ state, onPress, testID }: CenterPlaybackButtonProps) {
+    const loading = state === "loading";
+    return (
+        <Pressable
+            onPress={onPress}
+            disabled={loading}
+            testID={testID}
+            accessibilityRole="button"
+            accessibilityLabel={loading ? "Loading video" : state === "pause" ? "Pause video" : "Play video"}
+            accessibilityState={{ busy: loading, disabled: loading }}
+            hitSlop={8}
+            // Glass handles its own press feedback when interactive.
+            style={({ pressed }) => !liquidGlassEnabled && pressed && styles.centerButtonPressed}
+        >
+            <GlassSurface style={styles.centerButton} interactive={!loading}>
+                {loading ? (
+                    <ActivityIndicator testID={testID ? `${testID}-loading` : undefined} color="white" />
+                ) : (
+                    <PlatformIcon name={state} size={28} color="white" />
+                )}
+            </GlassSurface>
+        </Pressable>
+    );
+}
+
 const styles = StyleSheet.create({
+    centerButton: {
+        width: CENTER_BUTTON_SIZE,
+        height: CENTER_BUTTON_SIZE,
+        borderRadius: CENTER_BUTTON_SIZE / 2,
+        justifyContent: "center",
+        alignItems: "center",
+    },
+    centerButtonPressed: {
+        opacity: 0.7,
+    },
     container: {
         justifyContent: "center",
         alignItems: "center",
@@ -480,18 +543,6 @@ const styles = StyleSheet.create({
         ...StyleSheet.absoluteFill,
         justifyContent: "center",
         alignItems: "center",
-    },
-    playButton: {
-        width: 60,
-        height: 60,
-        borderRadius: 30,
-        backgroundColor: "rgba(0, 0, 0, 0.5)",
-        justifyContent: "center",
-        alignItems: "center",
-    },
-    playIcon: {
-        width: 28,
-        height: 28,
     },
     videoControls: {
         position: "absolute",

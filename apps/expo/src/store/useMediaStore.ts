@@ -1,7 +1,9 @@
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { AppState } from "react-native";
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
+import { persist } from "zustand/middleware";
+import { createDebouncedJSONStorage } from "../lib/debouncedStorage";
 import type {
     MediaIdentifier,
     ThumbnailState,
@@ -69,6 +71,17 @@ interface MediaStore {
     getPendingMediaForAlbum: (albumId: Id<'albums'>) => PendingUpload[];
     getFailedUploads: () => PendingUpload[];
 }
+
+/**
+ * The queue patches an entry at every upload stage, so writes are debounced: a burst
+ * of changes is one AsyncStorage write, not a full JSON serialisation per change.
+ */
+const mediaStoreStorage = createDebouncedJSONStorage<Pick<MediaStore, "pendingUploads">>(() => AsyncStorage);
+
+// Write the latest queue before the app can be killed in the background.
+AppState.addEventListener("change", (state) => {
+    if (state !== "active") void mediaStoreStorage.flush();
+});
 
 export const useMediaStore = create<MediaStore>()(
     persist((set, get) => ({
@@ -144,7 +157,9 @@ export const useMediaStore = create<MediaStore>()(
 
     }), {
         name: 'media-store',
-        storage: createJSONStorage(() => AsyncStorage)
+        storage: mediaStoreStorage,
+        // Only the queue is state; everything else is actions.
+        partialize: (state) => ({ pendingUploads: state.pendingUploads }),
     }
     )
 );

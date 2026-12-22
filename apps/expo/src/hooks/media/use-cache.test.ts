@@ -1,9 +1,10 @@
 import * as SQLite from "expo-sqlite";
-import { __resetUrlCacheForTests, getCached, setCache } from "./use-cache";
+import { __resetUrlCacheForTests, getCached, getCachedMany, setCache } from "./use-cache";
 
 const mockDb = {
     execAsync: jest.fn(() => Promise.resolve()),
     getFirstAsync: jest.fn((): Promise<unknown> => Promise.resolve(null)),
+    getAllAsync: jest.fn((): Promise<unknown[]> => Promise.resolve([])),
     runAsync: jest.fn(() => Promise.resolve({ changes: 0 })),
 };
 
@@ -34,5 +35,26 @@ describe("URL cache database", () => {
 
         await getCached("a", "media_thumbnail");
         expect(SQLite.openDatabaseAsync).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads many keys in one query", async () => {
+        mockDb.getAllAsync.mockResolvedValueOnce([
+            { key: "a", url: "https://cdn/a.jpg", expires_at: 123, purpose: "media_thumbnail" },
+        ]);
+
+        const found = await getCachedMany(["a", "b", "a"], "media_thumbnail");
+
+        expect(mockDb.getAllAsync).toHaveBeenCalledTimes(1);
+        const [sql, params] = mockDb.getAllAsync.mock.calls[0] as unknown as [string, unknown[]];
+        expect(sql).toContain("key IN (?, ?)");
+        expect(params[0]).toBe("media_thumbnail");
+        expect(params.slice(2)).toEqual(["a", "b"]);
+        expect(found.get("a")).toEqual({ url: "https://cdn/a.jpg", expiresAt: 123 });
+        expect(found.has("b")).toBe(false);
+    });
+
+    it("skips the query when there are no keys", async () => {
+        await expect(getCachedMany([], "media_thumbnail")).resolves.toEqual(new Map());
+        expect(mockDb.getAllAsync).not.toHaveBeenCalled();
     });
 });

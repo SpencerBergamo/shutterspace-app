@@ -1,43 +1,74 @@
-import { PendingUpload, useMediaStore } from "@/src/store/useMediaStore";
+import { useMediaStore } from "@/src/store/useMediaStore";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { Media, type MediaView } from "@shutterspace/backend/types/Media";
-import { DEFAULT_MEDIA_VIEW, viewShowsPendingUploads } from "@/src/lib/albumMediaView";
+import { getFirstMediaPageSize, TABLET_NUM_COLUMNS } from "@/src/components/gallery/gallery-layout";
+import { isTabletWindow } from "@/src/hooks/use-is-tablet";
+import { DEFAULT_MEDIA_VIEW, GALLERY_LAYOUT_MENU, viewShowsPendingUploads } from "@/src/lib/albumMediaView";
+import { useAlbumPreferences } from "@/src/store/useAlbumPreferences";
 import {
   AlbumMediaRegistryContext,
   type AlbumMediaPages,
   type AlbumMediaRegistry,
 } from "@/src/lib/albumMediaRegistry";
 import { usePaginatedQuery } from "convex/react";
-import { useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
+import { Dimensions } from "react-native";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useShallow } from "zustand/react/shallow";
 
-/** Matches the grid's columns × a few screens, so one page fills the viewport with headroom. */
+/**
+ * Each page after the first, on every device. Divisible by 3, 4 and 5, so a page
+ * always ends on a full row in every grid layout, and equal to the backend's
+ * signing batch limit (`MEDIA_DELIVERY_BATCH_LIMIT`), so a page signs in one call.
+ */
 export const MEDIA_PAGE_SIZE = 60;
+
+/**
+ * The first page: about two screens of this device's grid (see
+ * `getFirstMediaPageSize`), so opening an album reads only what's about to be shown.
+ *
+ * Read from the window and the saved column setting rather than the grid's layout,
+ * because the subscription can start before the album screen exists (prewarmed when
+ * an album tile is pressed). It's fixed once a subscription starts: changing
+ * `initialNumItems` would restart the query, so rotating or switching columns
+ * doesn't change it.
+ */
+export function currentFirstMediaPageSize(): number {
+  const { width, height } = Dimensions.get("window");
+  const columns = isTabletWindow(width, height)
+    ? TABLET_NUM_COLUMNS
+    : GALLERY_LAYOUT_MENU[useAlbumPreferences.getState().layout].columns;
+  return getFirstMediaPageSize(width, height, columns);
+}
 
 export type MediaListStatus = "LoadingFirstPage" | "CanLoadMore" | "LoadingMore" | "Exhausted";
 
-/** One cell in an album grid: committed media, or a local upload still on its way. */
+/**
+ * One cell in an album grid: committed media, or a local upload still on its way.
+ * An upload cell carries only its id; the tile reads its own queue entry, so an
+ * upload's progress re-renders that tile, not the whole list.
+ */
 export type MediaListItem =
   | { kind: "media"; key: string; media: Media }
-  | { kind: "upload"; key: string; upload: PendingUpload };
+  | { kind: "upload"; key: string; assetId: string };
 
 export interface UseInfiniteMediaListResult {
   /** Grid items: this album's in-flight uploads (newest first), then committed media (newest first). */
   items: MediaListItem[];
   /** Committed media only (what the viewer pages through). */
   media: Media[];
-  /** This album's uploads not yet visible as committed media. */
-  uploads: PendingUpload[];
   status: MediaListStatus;
-  /** Loads the next page; no-op unless more pages exist. */
+  /**
+   * Loads the next page. A no-op unless more pages exist and the list has changed
+   * length since the last request, so repeated calls can't chain-load pages.
+   */
   loadMore: () => void;
   /** Cold first load. */
   isLoading: boolean;
 }
 
 const EMPTY_MEDIA: Media[] = [];
-const EMPTY_UPLOADS: PendingUpload[] = [];
+const EMPTY_IDS: string[] = [];
 const NOOP = () => {};
 const NOT_LOADED: AlbumMediaPages = { results: EMPTY_MEDIA, status: "LoadingFirstPage", loadMore: NOOP };
 
@@ -51,10 +82,12 @@ export function usePaginatedAlbumMedia(
   albumId: Id<"albums"> | undefined,
   view: MediaView = DEFAULT_MEDIA_VIEW,
 ): AlbumMediaPages {
+  // Chosen once per subscription; see `currentFirstMediaPageSize`.
+  const [initialNumItems] = useState(currentFirstMediaPageSize);
   return usePaginatedQuery(
     api.media.paginateMedia,
     albumId ? (view === DEFAULT_MEDIA_VIEW ? { albumId } : { albumId, view }) : "skip",
-    { initialNumItems: MEDIA_PAGE_SIZE },
+    { initialNumItems },
   );
 }
 
@@ -110,45 +143,73 @@ export function useInfiniteMediaList(
   const { results, status, loadMore: loadMorePage } = registry ? (retained ?? NOT_LOADED) : direct;
   const media = results ?? EMPTY_MEDIA;
 
-  // Only this album's queue entries; `useShallow` keeps the array identity stable while
-  // they're unchanged, so other albums' upload progress doesn't re-render this grid.
+  // Only this album's upload ids, newest first. `useShallow` keeps the array identity
+  // stable while the set of ids is unchanged, so a stage change on an upload (or any
+  // other album's upload) doesn't re-render this list.
   const showUploads = viewShowsPendingUploads(view);
-  const albumUploads = useMediaStore(
-    useShallow((state) =>
-      albumId && showUploads
-        ? Object.values(state.pendingUploads).filter((upload) => upload.albumId === albumId)
-        : EMPTY_UPLOADS,
-    ),
+  const albumUploadIds = useMediaStore(
+    useShallow((state) => {
+      if (!albumId || !showUploads) return EMPTY_IDS;
+      const own = Object.values(state.pendingUploads).filter((upload) => upload.albumId === albumId);
+      if (own.length === 0) return EMPTY_IDS;
+      return own.sort((a, b) => b.timestamp - a.timestamp).map((upload) => upload.assetId);
+    }),
   );
 
-  const uploads = useMemo(() => {
-    if (albumUploads.length === 0) return EMPTY_UPLOADS;
-    // Hand-off: once the committed row is in the list, stop showing the local copy.
-    const committed = new Set(media.map((m) => m.assetId));
-    const pending = albumUploads.filter((upload) => !committed.has(upload.assetId));
-    return pending.length === 0
-      ? EMPTY_UPLOADS
-      : pending.sort((a, b) => b.timestamp - a.timestamp);
-  }, [albumUploads, media]);
+  // Hand-off: once the committed row is in the list, stop showing the local copy. The
+  // set only rebuilds when the media list changes, not on upload activity.
+  const hasUploads = albumUploadIds.length > 0;
+  const committedAssetIds = useMemo(
+    () => (hasUploads ? new Set(media.map((m) => m.assetId)) : null),
+    [media, hasUploads],
+  );
+  const uploadIds = useMemo(() => {
+    if (!committedAssetIds) return EMPTY_IDS;
+    const pending = albumUploadIds.filter((id) => !committedAssetIds.has(id));
+    return pending.length === 0 ? EMPTY_IDS : pending;
+  }, [albumUploadIds, committedAssetIds]);
 
-  const items = useMemo<MediaListItem[]>(
+  // FlashList re-arms `onEndReached` and re-processes the list whenever `data` changes
+  // identity, so keep handing back the same array until something in it changes.
+  const nextItems = useMemo<MediaListItem[]>(
     () => [
-      ...uploads.map((upload) => ({ kind: "upload" as const, key: `upload:${upload.assetId}`, upload })),
+      ...uploadIds.map((assetId) => ({ kind: "upload" as const, key: `upload:${assetId}`, assetId })),
       ...media.map((m) => ({ kind: "media" as const, key: m._id, media: m })),
     ],
-    [uploads, media],
+    [uploadIds, media],
   );
+  const [stableItems, setStableItems] = useState(nextItems);
+  const itemsChanged = stableItems !== nextItems && !sameItems(stableItems, nextItems);
+  if (itemsChanged) setStableItems(nextItems);
+  const items = itemsChanged ? nextItems : stableItems;
 
+  // Only one request per list length: a page that hasn't landed yet (or FlashList
+  // re-firing `onEndReached` after a re-render) can't queue another.
+  const requestedAtLengthRef = useRef<number | null>(null);
   const loadMore = useCallback(() => {
-    if (status === "CanLoadMore") loadMorePage(MEDIA_PAGE_SIZE);
-  }, [status, loadMorePage]);
+    if (status !== "CanLoadMore") return;
+    if (requestedAtLengthRef.current === media.length) return;
+    requestedAtLengthRef.current = media.length;
+    loadMorePage(MEDIA_PAGE_SIZE);
+  }, [status, media.length, loadMorePage]);
 
   return {
     items,
     media,
-    uploads,
     status,
     loadMore,
     isLoading: status === "LoadingFirstPage",
   };
+}
+
+/** Same cells in the same order, each pointing at the same media object. */
+function sameItems(a: MediaListItem[], b: MediaListItem[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (x.key !== y.key) return false;
+    if (x.kind === "media" && y.kind === "media" && x.media !== y.media) return false;
+  }
+  return true;
 }

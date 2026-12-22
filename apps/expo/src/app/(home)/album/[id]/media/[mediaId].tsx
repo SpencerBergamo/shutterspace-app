@@ -3,7 +3,7 @@ import { GalleryViewer } from "@/src/components/gallery";
 import { CommentsSheet } from "@/src/components/media-social/comments-sheet";
 import { MediaViewerOverlay } from "@/src/components/media-viewer/media-viewer-overlay";
 import { errorMessage } from "@/src/components/media-viewer/use-media-actions";
-import { useViewerChrome, ViewerChromeProvider } from "@/src/components/media-viewer/viewer-chrome";
+import { ViewerChromeProvider } from "@/src/components/media-viewer/viewer-chrome";
 import { useAlbumGallery } from "@/src/context/AlbumGalleryContext";
 import { useMediaUpload } from "@/src/hooks/media/use-media-upload";
 import { isAlbumReadOnly } from "@/src/lib/albumSort";
@@ -32,7 +32,6 @@ function AlbumMediaViewer() {
     const currentMediaId = mediaId as Id<"media">;
     const { albumId, album, media, loadMore, prefetchDelivery } = useAlbumGallery();
     const { deleteMedia } = useMediaUpload();
-    const setVideoPlaying = useViewerChrome()?.setVideoPlaying;
     /** Bumped when the pager must remount on a different item (after a delete or move). */
     const [viewerKey, setViewerKey] = useState(0);
     const [commentsOpen, setCommentsOpen] = useState(comments === "1");
@@ -66,11 +65,6 @@ function AlbumMediaViewer() {
             void prefetchDelivery([directMedia._id]);
         }
     }, [media, inList, listIndex, directMedia, prefetchDelivery]);
-
-    // A newly shown item isn't playing yet; a video reports once it starts.
-    useEffect(() => {
-        setVideoPlaying?.(false);
-    }, [currentMediaId, setVideoPlaying]);
 
     const close = useCallback(() => {
         if (router.canGoBack()) router.back();

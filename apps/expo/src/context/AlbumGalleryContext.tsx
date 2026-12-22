@@ -12,19 +12,18 @@ import {
 } from "@/src/lib/mediaDeliveryCache";
 import type { MediaView } from "@/src/lib/albumMediaView";
 import { useAlbumMediaView } from "@/src/store/useAlbumPreferences";
-import type { PendingUpload } from "@/src/store/useMediaStore";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { Album } from "@shutterspace/backend/types/Album";
 import { Media } from "@shutterspace/backend/types/Media";
 import { useAction, useQuery } from "convex/react";
-import { Image } from "expo-image";
 import {
     createContext,
     useCallback,
     useContext,
     useEffect,
     useMemo,
+    useRef,
     type ReactNode,
 } from "react";
 
@@ -36,8 +35,6 @@ interface AlbumGalleryContextValue {
     items: MediaListItem[];
     /** Committed media (what the viewer pages through). */
     media: Media[];
-    /** This album's uploads that haven't landed as media yet. */
-    uploads: PendingUpload[];
     status: MediaListStatus;
     loadMore: () => void;
     /** How the media is ordered or filtered (shared by the grid and the viewer). */
@@ -64,7 +61,7 @@ export function AlbumGalleryProvider({
 }: AlbumGalleryProviderProps) {
     const liveAlbum = useQuery(api.albums.queryAlbum, { albumId });
     const view = useAlbumMediaView(albumId);
-    const { items, media, uploads, status, loadMore, isLoading: mediaLoading } =
+    const { items, media, status, loadMore, isLoading: mediaLoading } =
         useInfiniteMediaList(albumId, view);
     const getMediaDeliveryUrls = useAction(api.mediaDelivery.getMediaDeliveryUrls);
 
@@ -86,24 +83,21 @@ export function AlbumGalleryProvider({
             const fetchBatch = (batch: Id<"media">[]) =>
                 getMediaDeliveryUrls({ albumId, mediaIds: batch, ...mediaDeliveryArgs("grid") });
 
-            // Shares in-flight requests with tiles; fresh cache hits are no-ops,
-            // misses are coalesced into batched calls.
+            // Signs URLs only, so a tile has its URL the moment it mounts. No image
+            // prefetch: `Image.prefetch` caches by URL, but tiles read by `cacheKey`,
+            // so every prefetched thumbnail was downloaded twice. Shares in-flight
+            // requests with tiles; fresh cache hits are no-ops, misses are batched.
             let firstError: unknown;
             await Promise.all(
-                ids.map(async (mediaId) => {
-                    const previous = getDeliveryUrlSync(
-                        mediaThumbnailKey(mediaId),
-                        "media_thumbnail",
-                    );
-                    try {
-                        const entry = await resolveMediaThumbnail(albumId, mediaId, fetchBatch);
-                        if (entry && entry.url !== previous) {
-                            void Image.prefetch(entry.url).catch(() => undefined);
+                ids
+                    .filter((mediaId) => !getDeliveryUrlSync(mediaThumbnailKey(mediaId), "media_thumbnail"))
+                    .map(async (mediaId) => {
+                        try {
+                            await resolveMediaThumbnail(albumId, mediaId, fetchBatch);
+                        } catch (e) {
+                            firstError ??= e;
                         }
-                    } catch (e) {
-                        firstError ??= e;
-                    }
-                }),
+                    }),
             );
             if (firstError) {
                 console.error("Failed to batch-sign media delivery URLs:", firstError);
@@ -112,10 +106,32 @@ export function AlbumGalleryProvider({
         [albumId, media, getMediaDeliveryUrls],
     );
 
+    // Warm only media that hasn't been prefetched yet. `media` changes on every new
+    // page and every realtime update; re-walking the whole list each time meant
+    // hundreds of cache lookups, signing calls and image prefetches in a big album.
+    const prefetchedRef = useRef<{ key: string; ids: Set<Id<"media">> }>({ key: "", ids: new Set() });
     useEffect(() => {
-        if (media.length === 0) return;
-        void prefetchDelivery();
-    }, [media, prefetchDelivery]);
+        const key = `${albumId}:${view}`;
+        if (prefetchedRef.current.key !== key) {
+            prefetchedRef.current = { key, ids: new Set() };
+        }
+        const seen = prefetchedRef.current.ids;
+        const fresh = media
+            .filter((m) => m.status === "ready" && !seen.has(m._id))
+            .map((m) => m._id);
+        if (fresh.length === 0) return;
+        // Let the open transition and the first tiles go first (they fetch what they
+        // show): run when the JS thread is idle, or after 1s at the latest.
+        // Marked as seen only once it runs, so a cancelled task's items are retried.
+        const handle = requestIdleCallback(
+            () => {
+                for (const id of fresh) seen.add(id);
+                void prefetchDelivery(fresh);
+            },
+            { timeout: 1000 },
+        );
+        return () => cancelIdleCallback(handle);
+    }, [albumId, view, media, prefetchDelivery]);
 
     const isLoading =
         liveAlbum === undefined && !snapshot && mediaLoading && media.length === 0;
@@ -126,7 +142,6 @@ export function AlbumGalleryProvider({
             album,
             items,
             media,
-            uploads,
             status,
             loadMore,
             view,
@@ -138,7 +153,6 @@ export function AlbumGalleryProvider({
             album,
             items,
             media,
-            uploads,
             status,
             loadMore,
             view,
