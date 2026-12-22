@@ -59,6 +59,9 @@ function GalleryTileComponent({ media, albumId }: GalleryTileProps) {
                     transition={transition}
                     style={styles.image}
                     contentFit="cover"
+                    // iOS: decode at tile size on a background thread. Rows without a thumbnail
+                    // serve the full original, which expo-image would otherwise shrink on the main thread.
+                    enforceEarlyResizing
                     cachePolicy="memory-disk"
                     recyclingKey={media._id}
                     onError={() => {
