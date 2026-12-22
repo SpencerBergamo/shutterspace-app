@@ -21,7 +21,7 @@
     <key>CFBundlePackageType</key>
     <string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.9</string>
+    <string>1.1.0</string>
     <key>CFBundleSignature</key>
     <string>????</string>
     <key>CFBundleURLTypes</key>
@@ -78,7 +78,7 @@
       <string>_expo._tcp</string>
     </array>
     <key>NSCameraUsageDescription</key>
-    <string>Shutterspace needs access to your camera to let you take photos.</string>
+    <string>Shutterspace needs access to your camera to let you take photos and videos.</string>
     <key>NSContactsUsageDescription</key>
     <string>Allow Shutterspace to access your contacts.</string>
     <key>NSFaceIDUsageDescription</key>
