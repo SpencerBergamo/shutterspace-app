@@ -86,6 +86,44 @@ export async function getCached(
     };
 }
 
+/** Stay under SQLite's bound-variable cap when a gallery asks for a whole page. */
+const CACHED_LOOKUP_CHUNK = 100;
+
+/**
+ * One query for many keys. Gallery tiles share this so a cold open does not
+ * run a separate statement per thumbnail.
+ */
+export async function getCachedMany(
+    keys: readonly string[],
+    purpose: CachePurpose,
+): Promise<Map<string, CacheResult>> {
+    const unique: string[] = [];
+    const seen = new Set<string>();
+    for (const key of keys) {
+        if (seen.has(key)) continue;
+        seen.add(key);
+        unique.push(key);
+    }
+
+    const found = new Map<string, CacheResult>();
+    if (unique.length === 0) return found;
+
+    const db = await getDatabase();
+    const now = Date.now();
+    for (let offset = 0; offset < unique.length; offset += CACHED_LOOKUP_CHUNK) {
+        const chunk = unique.slice(offset, offset + CACHED_LOOKUP_CHUNK);
+        const placeholders = chunk.map(() => "?").join(", ");
+        const rows = await db.getAllAsync<CacheEntry>(
+            `SELECT key, url, expires_at FROM url_cache WHERE purpose = ? AND expires_at > ? AND key IN (${placeholders})`,
+            [purpose, now, ...chunk],
+        );
+        for (const row of rows) {
+            found.set(row.key, { url: row.url, expiresAt: row.expires_at });
+        }
+    }
+    return found;
+}
+
 export async function setCache(
     key: string,
     url: string,

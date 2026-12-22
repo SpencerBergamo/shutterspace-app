@@ -2,7 +2,7 @@ import { useAppTheme } from "@/src/context/AppThemeContext";
 import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
 import { useMediaUpload } from "@/src/hooks/media/use-media-upload";
 import { OFFLINE_REASON } from "@/src/lib/uploads/upload-queue";
-import type { PendingUpload } from "@/src/store/useMediaStore";
+import { useMediaStore, type PendingUpload } from "@/src/store/useMediaStore";
 import { Image } from "expo-image";
 import { getThumbnailAsync } from "expo-video-thumbnails";
 import { memo, useEffect, useState } from "react";
@@ -92,8 +92,7 @@ const styles = StyleSheet.create({
   // Matches GalleryTile so cells line up and the hand-off doesn't shift layout.
   container: {
     width: "100%",
-    aspectRatio: 1,
-    marginBottom: 2,
+    height: "100%",
     justifyContent: "center",
     alignItems: "center",
     overflow: "hidden",
@@ -110,4 +109,14 @@ const styles = StyleSheet.create({
   overlayFailed: {
     backgroundColor: "rgba(255, 59, 48, 0.55)",
   },
+});
+
+/**
+ * A grid cell for one queued upload, by id. Subscribes to just that entry, so an
+ * upload moving through its stages re-renders this tile and nothing else. Renders
+ * nothing once the entry is gone (the committed media takes its place).
+ */
+export const GalleryUploadCell = memo(function GalleryUploadCell({ assetId }: { assetId: string }) {
+  const upload = useMediaStore((state) => state.pendingUploads[assetId]);
+  return upload ? <GalleryUploadTile upload={upload} /> : null;
 });

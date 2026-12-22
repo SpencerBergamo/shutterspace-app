@@ -82,6 +82,7 @@ function GalleryTileComponent({ media, albumId }: GalleryTileProps) {
     return (
         <Link href={`/album/${albumId}/media/${media._id}`} asChild>
             <Pressable
+                style={styles.container}
                 accessibilityRole="button"
                 accessibilityLabel={
                     isVideo
@@ -95,13 +96,31 @@ function GalleryTileComponent({ media, albumId }: GalleryTileProps) {
     );
 }
 
-export const GalleryTile = memo(GalleryTileComponent);
+/**
+ * Convex re-sends a whole page when any row in it changes, as new objects. Compare
+ * only what the tile shows, so one row's update doesn't re-render the page's tiles.
+ */
+export function sameGalleryTileProps(a: GalleryTileProps, b: GalleryTileProps): boolean {
+    if (a.albumId !== b.albumId) return false;
+    const x = a.media;
+    const y = b.media;
+    if (x === y) return true;
+    return (
+        x._id === y._id &&
+        x.status === y.status &&
+        x.thumbId === y.thumbId &&
+        x.identifier.type === y.identifier.type &&
+        (x.identifier.type === "video" ? x.identifier.duration : undefined) ===
+            (y.identifier.type === "video" ? y.identifier.duration : undefined)
+    );
+}
+
+export const GalleryTile = memo(GalleryTileComponent, sameGalleryTileProps);
 
 const styles = StyleSheet.create({
     container: {
         width: "100%",
-        aspectRatio: 1,
-        marginBottom: 2,
+        height: "100%",
         justifyContent: "center",
         alignItems: "center",
         overflow: "hidden",

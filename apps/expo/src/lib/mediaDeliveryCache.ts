@@ -4,6 +4,7 @@ import { Image } from "expo-image";
 import { createBatchCoalescer, type FetchBatch } from "@/src/lib/batchCoalescer";
 import {
     getCached,
+    getCachedMany,
     removeCache,
     setCacheUntil,
     type CachePurpose,
@@ -225,9 +226,8 @@ export interface MediaDeliveryResult {
 }
 
 /**
- * Window for collecting gallery requests into one batch. Slightly longer than a
- * tick so tiles whose SQLite lookups miss at slightly different times still land
- * in the same batch.
+ * How long a gallery burst waits before one disk read and one signing call.
+ * Tiles join synchronously, so this only has to cover the effects from one open.
  */
 export const MEDIA_DELIVERY_BATCH_WINDOW_MS = 20;
 
@@ -238,14 +238,180 @@ const createMediaDeliveryCoalescer = () =>
         windowMs: MEDIA_DELIVERY_BATCH_WINDOW_MS,
     });
 
-/** Grid and viewer requests sign different objects, so they batch separately. */
-const mediaDeliveryCoalescer = createMediaDeliveryCoalescer();
+/** Viewer requests sign a different object than grid thumbnails, so they batch alone. */
 const mediaFullCoalescer = createMediaDeliveryCoalescer();
 
+interface GridWaiter {
+    mediaId: Id<"media">;
+    force: boolean;
+    fetchBatch: FetchBatch<Id<"media">, MediaDeliveryResult>;
+    resolve: (entry: DeliveryEntry | null) => void;
+    reject: (reason: unknown) => void;
+}
+
+interface GridWindow {
+    waiters: GridWaiter[];
+    timer: ReturnType<typeof setTimeout>;
+}
+
 /**
- * Resolve a gallery thumbnail URL. All callers (tiles, viewer, album prefetch)
- * share one in-flight request per media id, and misses from the same window are
- * sent as a single batch per album.
+ * Grid tiles join this window synchronously, before any disk or network await.
+ * The flush then does one SQLite read for the whole window and one signing call
+ * for whatever that read missed.
+ */
+const gridWindows = new Map<string, GridWindow>();
+const gridInflight = new Map<string, Promise<DeliveryEntry | null>>();
+
+function gridInflightKey(albumId: string, mediaId: string): string {
+    return `${albumId}\0${mediaId}`;
+}
+
+function resetGridDelivery(): void {
+    for (const window of gridWindows.values()) clearTimeout(window.timer);
+    gridWindows.clear();
+    gridInflight.clear();
+}
+
+async function flushGridWindow(waiters: GridWaiter[]): Promise<void> {
+    const groups = new Map<string, {
+        mediaId: Id<"media">;
+        force: boolean;
+        fetchBatch: FetchBatch<Id<"media">, MediaDeliveryResult>;
+        waiters: GridWaiter[];
+    }>();
+    for (const waiter of waiters) {
+        const id = String(waiter.mediaId);
+        const group = groups.get(id);
+        if (group) {
+            group.force ||= waiter.force;
+            group.waiters.push(waiter);
+        } else {
+            groups.set(id, {
+                mediaId: waiter.mediaId,
+                force: waiter.force,
+                fetchBatch: waiter.fetchBatch,
+                waiters: [waiter],
+            });
+        }
+    }
+
+    const resolved = new Map<string, DeliveryEntry | null>();
+    const fallback = new Map<string, DeliveryEntry>();
+    const needDisk: string[] = [];
+
+    for (const [id, group] of groups) {
+        if (group.force) continue;
+        const mem = memoryCache.get(toMemoryKey("media_thumbnail", mediaThumbnailKey(id)));
+        if (mem && isFresh(mem)) resolved.set(id, mem);
+        else needDisk.push(id);
+    }
+
+    if (needDisk.length > 0) {
+        try {
+            const disk = await getCachedMany(needDisk.map(mediaThumbnailKey), "media_thumbnail");
+            for (const id of needDisk) {
+                const hit = disk.get(mediaThumbnailKey(id));
+                if (!hit) continue;
+                const entry = { url: hit.url, expiresAt: hit.expiresAt };
+                if (isFresh(entry)) {
+                    memoryCache.set(toMemoryKey("media_thumbnail", mediaThumbnailKey(id)), entry);
+                    resolved.set(id, entry);
+                } else {
+                    fallback.set(id, entry);
+                }
+            }
+        } catch (error) {
+            console.warn("Failed to read thumbnail URL cache", error);
+        }
+    }
+
+    const needNetwork = [...groups.values()].filter((group) => !resolved.has(String(group.mediaId)));
+    if (needNetwork.length > 0) {
+        const fetchBatch = needNetwork[0].fetchBatch;
+        try {
+            for (let offset = 0; offset < needNetwork.length; offset += MEDIA_DELIVERY_BATCH_LIMIT) {
+                const chunk = needNetwork.slice(offset, offset + MEDIA_DELIVERY_BATCH_LIMIT);
+                const results = await fetchBatch(chunk.map((group) => group.mediaId));
+                const byId = new Map(results.map((result) => [String(result.mediaId), result]));
+                for (const group of chunk) {
+                    const id = String(group.mediaId);
+                    const result = byId.get(id);
+                    if (result) {
+                        setDeliveryEntry(mediaThumbnailKey(id), "media_thumbnail", result.url, result.expiresAt);
+                        resolved.set(id, { url: result.url, expiresAt: result.expiresAt });
+                    } else {
+                        resolved.set(id, fallback.get(id) ?? null);
+                    }
+                }
+            }
+        } catch (error) {
+            for (const group of needNetwork) {
+                const id = String(group.mediaId);
+                if (resolved.has(id)) continue;
+                const stale = fallback.get(id);
+                if (stale) resolved.set(id, stale);
+                else for (const waiter of group.waiters) waiter.reject(error);
+            }
+        }
+    }
+
+    for (const [id, group] of groups) {
+        if (!resolved.has(id)) continue;
+        const entry = resolved.get(id) ?? null;
+        for (const waiter of group.waiters) waiter.resolve(entry);
+    }
+}
+
+function enqueueGridThumbnail(
+    albumId: Id<"albums">,
+    mediaId: Id<"media">,
+    fetchBatch: FetchBatch<Id<"media">, MediaDeliveryResult>,
+    force: boolean,
+): Promise<DeliveryEntry | null> {
+    const inflightKey = gridInflightKey(String(albumId), String(mediaId));
+    if (!force) {
+        const pending = gridInflight.get(inflightKey);
+        if (pending) return pending;
+    }
+
+    let resolve!: (entry: DeliveryEntry | null) => void;
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<DeliveryEntry | null>((res, rej) => {
+        resolve = res;
+        reject = rej;
+    });
+
+    if (!force) {
+        gridInflight.set(inflightKey, promise);
+        void promise.finally(() => {
+            if (gridInflight.get(inflightKey) === promise) gridInflight.delete(inflightKey);
+        });
+    }
+
+    const groupKey = String(albumId);
+    let window = gridWindows.get(groupKey);
+    if (!window) {
+        const created: GridWindow = {
+            waiters: [],
+            timer: setTimeout(() => {
+                if (gridWindows.get(groupKey) !== created) return;
+                gridWindows.delete(groupKey);
+                void flushGridWindow(created.waiters);
+            }, MEDIA_DELIVERY_BATCH_WINDOW_MS),
+        };
+        window = created;
+        gridWindows.set(groupKey, created);
+    }
+    window.waiters.push({ mediaId, force, fetchBatch, resolve, reject });
+    return promise;
+}
+
+/**
+ * Resolve a gallery thumbnail URL. Tiles, inbox rows, and the album prefetch
+ * share one in-flight request per media id. A burst joins the batch window
+ * synchronously (before SQLite), so a cold open signs once even when disk
+ * reads are slow. The viewer uses `resolveMediaFull`, which still reads
+ * SQLite one id at a time. `force` skips the disk read and signs again.
  */
 export function resolveMediaThumbnail(
     albumId: Id<"albums">,
@@ -253,19 +419,11 @@ export function resolveMediaThumbnail(
     fetchBatch: FetchBatch<Id<"media">, MediaDeliveryResult>,
     options?: EnsureDeliveryOptions,
 ): Promise<DeliveryEntry | null> {
-    return ensureDeliveryUrl(
-        mediaThumbnailKey(mediaId),
-        "media_thumbnail",
-        async () => {
-            const entry = await mediaDeliveryCoalescer.request(
-                String(albumId),
-                mediaId,
-                fetchBatch,
-            );
-            return entry ? { url: entry.url, expiresAt: entry.expiresAt } : null;
-        },
-        options,
-    );
+    if (!options?.force) {
+        const cached = memoryCache.get(toMemoryKey("media_thumbnail", mediaThumbnailKey(mediaId)));
+        if (cached && isFresh(cached)) return Promise.resolve(cached);
+    }
+    return enqueueGridThumbnail(albumId, mediaId, fetchBatch, options?.force ?? false);
 }
 
 /**
@@ -313,6 +471,6 @@ export function clearDeliveryMemoryCache(): void {
 export function __resetDeliveryCacheForTests(): void {
     memoryCache.clear();
     inflight.clear();
-    mediaDeliveryCoalescer.reset();
     mediaFullCoalescer.reset();
+    resetGridDelivery();
 }

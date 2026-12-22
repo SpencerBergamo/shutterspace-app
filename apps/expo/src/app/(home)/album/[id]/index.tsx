@@ -15,7 +15,7 @@ import { useAlbumPreferences } from "@/src/store/useAlbumPreferences";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { useQuery } from "convex/react";
 import { router, Stack } from "expo-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 
 export { AlbumErrorBoundary as ErrorBoundary };
@@ -32,6 +32,27 @@ function AlbumDetailScreen() {
     const actions = useAlbumActions(album, role);
     const [aboutOpen, setAboutOpen] = useState(false);
     const [uploadOpen, setUploadOpen] = useState(false);
+
+    // The About and Upload sheets are native hosts the user may never open. Mount them
+    // once the JS thread is idle, not while the album opens. A tap that beats that
+    // mounts them first and presents on the next frame.
+    const [sheetsMounted, setSheetsMounted] = useState(false);
+    useEffect(() => {
+        if (sheetsMounted) return;
+        const handle = requestIdleCallback(() => setSheetsMounted(true), { timeout: 1500 });
+        return () => cancelIdleCallback(handle);
+    }, [sheetsMounted]);
+    const presentSheet = useCallback(
+        (present: () => void) => {
+            if (sheetsMounted) {
+                present();
+                return;
+            }
+            setSheetsMounted(true);
+            requestAnimationFrame(present);
+        },
+        [sheetsMounted],
+    );
 
     // Phones choose 3 or 4 columns; tablets always show 5. The filter and layout
     // menus live in the header toolbar (tablets get the filter only).
@@ -145,7 +166,7 @@ function AlbumDetailScreen() {
             />
 
             <AlbumHeaderToolbar
-                onShowInfo={() => setAboutOpen(true)}
+                onShowInfo={() => presentSheet(() => setAboutOpen(true))}
                 tintColor={colors.text}
                 view={view}
                 onViewChange={(next) => setView(albumId, next)}
@@ -170,12 +191,13 @@ function AlbumDetailScreen() {
                 to the system photo picker and get a camera button beside the +. */}
             <AlbumBottomToolbar
                 canAdd={actions.canUpload}
-                onAdd={usesUploadSheet ? () => setUploadOpen(true) : () => void pickWithSystemPicker()}
+                onAdd={usesUploadSheet ? () => presentSheet(() => setUploadOpen(true)) : () => void pickWithSystemPicker()}
                 onCamera={() => router.push({ pathname: "/(home)/camera", params: { albumId } })}
                 showCamera={!usesUploadSheet}
             />
 
 
+            {sheetsMounted ? (
             <AlbumAboutSheet
                 album={album}
                 role={role}
@@ -184,8 +206,9 @@ function AlbumDetailScreen() {
                 actionGroups={actionGroups}
                 canInvite={actions.canInvite}
             />
+            ) : null}
 
-            {usesUploadSheet ? (
+            {usesUploadSheet && sheetsMounted ? (
                 <AlbumUploadSheet
                     albumId={albumId}
                     albumTitle={album.title}

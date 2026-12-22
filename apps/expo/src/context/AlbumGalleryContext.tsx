@@ -12,7 +12,6 @@ import {
 } from "@/src/lib/mediaDeliveryCache";
 import type { MediaView } from "@/src/lib/albumMediaView";
 import { useAlbumMediaView } from "@/src/store/useAlbumPreferences";
-import type { PendingUpload } from "@/src/store/useMediaStore";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { Album } from "@shutterspace/backend/types/Album";
@@ -27,7 +26,6 @@ import {
     useRef,
     type ReactNode,
 } from "react";
-import { InteractionManager } from "react-native";
 
 interface AlbumGalleryContextValue {
     albumId: Id<"albums">;
@@ -37,8 +35,6 @@ interface AlbumGalleryContextValue {
     items: MediaListItem[];
     /** Committed media (what the viewer pages through). */
     media: Media[];
-    /** This album's uploads that haven't landed as media yet. */
-    uploads: PendingUpload[];
     status: MediaListStatus;
     loadMore: () => void;
     /** How the media is ordered or filtered (shared by the grid and the viewer). */
@@ -65,7 +61,7 @@ export function AlbumGalleryProvider({
 }: AlbumGalleryProviderProps) {
     const liveAlbum = useQuery(api.albums.queryAlbum, { albumId });
     const view = useAlbumMediaView(albumId);
-    const { items, media, uploads, status, loadMore, isLoading: mediaLoading } =
+    const { items, media, status, loadMore, isLoading: mediaLoading } =
         useInfiniteMediaList(albumId, view);
     const getMediaDeliveryUrls = useAction(api.mediaDelivery.getMediaDeliveryUrls);
 
@@ -124,13 +120,17 @@ export function AlbumGalleryProvider({
             .filter((m) => m.status === "ready" && !seen.has(m._id))
             .map((m) => m._id);
         if (fresh.length === 0) return;
-        // Let the open transition and the first tiles go first; they fetch what they show.
+        // Let the open transition and the first tiles go first (they fetch what they
+        // show): run when the JS thread is idle, or after 1s at the latest.
         // Marked as seen only once it runs, so a cancelled task's items are retried.
-        const task = InteractionManager.runAfterInteractions(() => {
-            for (const id of fresh) seen.add(id);
-            void prefetchDelivery(fresh);
-        });
-        return () => task.cancel();
+        const handle = requestIdleCallback(
+            () => {
+                for (const id of fresh) seen.add(id);
+                void prefetchDelivery(fresh);
+            },
+            { timeout: 1000 },
+        );
+        return () => cancelIdleCallback(handle);
     }, [albumId, view, media, prefetchDelivery]);
 
     const isLoading =
@@ -142,7 +142,6 @@ export function AlbumGalleryProvider({
             album,
             items,
             media,
-            uploads,
             status,
             loadMore,
             view,
@@ -154,7 +153,6 @@ export function AlbumGalleryProvider({
             album,
             items,
             media,
-            uploads,
             status,
             loadMore,
             view,

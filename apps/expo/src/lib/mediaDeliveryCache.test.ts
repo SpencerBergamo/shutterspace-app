@@ -19,14 +19,22 @@ jest.mock("expo-image", () => ({
 
 jest.mock("@/src/hooks/media/use-cache", () => ({
     getCached: jest.fn(async () => null),
+    getCachedMany: jest.fn(async () => new Map()),
     setCacheUntil: jest.fn(async () => undefined),
     removeCache: jest.fn(async () => undefined),
 }));
+
+const cacheMock = jest.requireMock("@/src/hooks/media/use-cache") as {
+    getCached: jest.Mock;
+    getCachedMany: jest.Mock;
+};
 
 describe("mediaDeliveryCache", () => {
     beforeEach(() => {
         __resetDeliveryCacheForTests();
         jest.clearAllMocks();
+        cacheMock.getCached.mockImplementation(async () => null);
+        cacheMock.getCachedMany.mockImplementation(async () => new Map());
     });
 
     it("returns sync URLs after setDeliveryEntry", () => {
@@ -128,6 +136,53 @@ describe("mediaDeliveryCache", () => {
             await resolveMediaThumbnail(albumId, "m1" as any, fetchBatch);
             await resolveMediaThumbnail(albumId, "m1" as any, fetchBatch, { force: true });
             expect(fetchBatch).toHaveBeenCalledTimes(2);
+        });
+
+        it("uses one disk read and one signing call when disk lookups are slow", async () => {
+            let reads = 0;
+            cacheMock.getCached.mockImplementation(
+                () =>
+                    new Promise((resolve) => {
+                        reads += 1;
+                        setTimeout(() => resolve(null), reads * 30);
+                    }),
+            );
+            cacheMock.getCachedMany.mockImplementation(
+                () => new Promise((resolve) => setTimeout(() => resolve(new Map()), 40)),
+            );
+
+            const fetchBatch = makeFetch();
+            const ids = Array.from({ length: 12 }, (_, i) => `slow${i}` as any);
+            const results = await Promise.all(
+                ids.map((id) => resolveMediaThumbnail(albumId, id, fetchBatch)),
+            );
+
+            expect(cacheMock.getCachedMany).toHaveBeenCalledTimes(1);
+            expect(cacheMock.getCachedMany.mock.calls[0][0]).toHaveLength(12);
+            expect(cacheMock.getCached).not.toHaveBeenCalled();
+            expect(fetchBatch).toHaveBeenCalledTimes(1);
+            expect(fetchBatch.mock.calls[0][0]).toHaveLength(12);
+            expect(results.every((result) => result?.url.startsWith("https://cdn/"))).toBe(true);
+        });
+
+        it("skips signing for ids already on disk", async () => {
+            cacheMock.getCachedMany.mockResolvedValue(
+                new Map([
+                    ["m1", { url: "https://cdn/from-disk.jpg", expiresAt: Date.now() + 60 * 60_000 }],
+                ]),
+            );
+            const fetchBatch = makeFetch();
+            const [fromDisk, signed] = await Promise.all([
+                resolveMediaThumbnail(albumId, "m1" as any, fetchBatch),
+                resolveMediaThumbnail(albumId, "m2" as any, fetchBatch),
+            ]);
+
+            expect(cacheMock.getCachedMany).toHaveBeenCalledTimes(1);
+            expect(fetchBatch).toHaveBeenCalledTimes(1);
+            expect(fetchBatch.mock.calls[0][0]).toEqual(["m2"]);
+            expect(fromDisk?.url).toBe("https://cdn/from-disk.jpg");
+            expect(signed?.url).toBe("https://cdn/m2.jpg");
+            expect(getDeliveryUrlSync("m1", "media_thumbnail")).toBe("https://cdn/from-disk.jpg");
         });
     });
 

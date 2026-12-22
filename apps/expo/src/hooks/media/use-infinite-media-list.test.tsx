@@ -1,7 +1,8 @@
+import { useAlbumPreferences } from "@/src/store/useAlbumPreferences";
 import { useMediaStore, type PendingUpload } from "@/src/store/useMediaStore";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react-native";
-import { Pressable, Text, View } from "react-native";
+import { Dimensions, Pressable, Text, View } from "react-native";
 
 jest.mock("@react-native-async-storage/async-storage", () =>
     require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
@@ -30,17 +31,26 @@ import {
 } from "@/src/lib/albumMediaRegistry";
 import { useContext, useState, useSyncExternalStore } from "react";
 import type { MediaView } from "@/src/lib/albumMediaView";
-import { MEDIA_PAGE_SIZE, useInfiniteMediaList } from "./use-infinite-media-list";
+import {
+    currentFirstMediaPageSize,
+    MEDIA_PAGE_SIZE,
+    useInfiniteMediaList,
+    type MediaListItem,
+} from "./use-infinite-media-list";
 
 const ALBUM = "album1" as Id<"albums">;
 
+/** Every `items` array the hook returned, in render order. */
+let renderedItems: MediaListItem[][] = [];
+
 function HookProbe({ albumId, view }: { albumId?: Id<"albums">; view?: MediaView }) {
-    const { items, media, uploads, status, loadMore, isLoading } = useInfiniteMediaList(albumId, view);
+    const { items, media, status, loadMore, isLoading } = useInfiniteMediaList(albumId, view);
+    renderedItems.push(items);
 
     return (
         <View>
             <Text testID="media-count">{media.length}</Text>
-            <Text testID="upload-count">{uploads.length}</Text>
+            <Text testID="upload-count">{items.filter((item) => item.kind === "upload").length}</Text>
             <Text testID="item-keys">{items.map((item) => item.key).join(",")}</Text>
             <Text testID="status">{status}</Text>
             <Text testID="is-loading">{String(isLoading)}</Text>
@@ -69,6 +79,7 @@ describe("useInfiniteMediaList", () => {
         loadMorePage.mockClear();
         mockUsePaginatedQuery.mockReset();
         useMediaStore.setState({ pendingUploads: {} });
+        renderedItems = [];
     });
 
     it("returns media and pages when CanLoadMore", async () => {
@@ -99,7 +110,7 @@ describe("useInfiniteMediaList", () => {
         expect(mockUsePaginatedQuery).toHaveBeenCalledWith(
             "media.paginateMedia",
             "skip",
-            { initialNumItems: MEDIA_PAGE_SIZE },
+            { initialNumItems: currentFirstMediaPageSize() },
         );
         expect(screen.getByTestId("media-count")).toHaveTextContent("0");
         expect(screen.getByTestId("is-loading")).toHaveTextContent("true");
@@ -167,6 +178,99 @@ describe("useInfiniteMediaList", () => {
     });
 });
 
+describe("useInfiniteMediaList paging and identity", () => {
+    const m1 = { _id: "m1", assetId: "x1" };
+    const m2 = { _id: "m2", assetId: "x2" };
+
+    beforeEach(() => {
+        loadMorePage.mockClear();
+        mockUsePaginatedQuery.mockReset();
+        useMediaStore.setState({ pendingUploads: {} });
+        renderedItems = [];
+    });
+
+    it("asks for the next page once per list length, however often loadMore is called", async () => {
+        const page = { results: [m1], status: "CanLoadMore", loadMore: loadMorePage };
+        mockUsePaginatedQuery.mockReturnValue(page);
+        const view = await render(<HookProbe albumId={ALBUM} />);
+
+        await fireEvent.press(screen.getByTestId("load-more"));
+        await fireEvent.press(screen.getByTestId("load-more"));
+        await view.rerender(<HookProbe albumId={ALBUM} />);
+        await fireEvent.press(screen.getByTestId("load-more"));
+        expect(loadMorePage).toHaveBeenCalledTimes(1);
+
+        // The page lands: the list grew, so the next request goes through.
+        mockUsePaginatedQuery.mockReturnValue({ ...page, results: [m1, m2] });
+        await view.rerender(<HookProbe albumId={ALBUM} />);
+        await fireEvent.press(screen.getByTestId("load-more"));
+        expect(loadMorePage).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the first page size once subscribed, even if the column setting changes", async () => {
+        // A phone window, where the column setting decides the size.
+        const original = Dimensions.get("window");
+        const phone = { width: 390, height: 844, scale: 3, fontScale: 1 };
+        Dimensions.set({ window: phone, screen: phone });
+        mockUsePaginatedQuery.mockReturnValue({ results: [m1], status: "CanLoadMore", loadMore: loadMorePage });
+        useAlbumPreferences.setState({ layout: "grid3" });
+        const view = await render(<HookProbe albumId={ALBUM} />);
+        const first = mockUsePaginatedQuery.mock.calls[0][2];
+
+        // Switching columns would change the size; restarting the query must not happen.
+        await act(async () => useAlbumPreferences.setState({ layout: "grid4" }));
+        expect(currentFirstMediaPageSize()).not.toBe(first.initialNumItems);
+        await view.rerender(<HookProbe albumId={ALBUM} />);
+
+        for (const call of mockUsePaginatedQuery.mock.calls) expect(call[2]).toEqual(first);
+        expect(first).toEqual({ initialNumItems: 36 });
+        useAlbumPreferences.setState({ layout: "grid3" });
+        Dimensions.set({ window: original, screen: original });
+    });
+
+    it("keeps the same items array when a re-delivery changes nothing", async () => {
+        const results = [m1, m2];
+        mockUsePaginatedQuery.mockReturnValue({ results, status: "Exhausted", loadMore: loadMorePage });
+        const view = await render(<HookProbe albumId={ALBUM} />);
+
+        // Same rows, new array (as after an unrelated re-render or re-subscription).
+        mockUsePaginatedQuery.mockReturnValue({ results: [...results], status: "Exhausted", loadMore: loadMorePage });
+        await view.rerender(<HookProbe albumId={ALBUM} />);
+
+        expect(renderedItems.length).toBeGreaterThan(1);
+        expect(renderedItems.at(-1)).toBe(renderedItems[0]);
+    });
+
+    it("keeps the same items array while an upload moves through its stages", async () => {
+        mockUsePaginatedQuery.mockReturnValue({ results: [m1], status: "Exhausted", loadMore: loadMorePage });
+        useMediaStore.setState({ pendingUploads: { a1: upload("a1") } });
+        await render(<HookProbe albumId={ALBUM} />);
+        const before = renderedItems.at(-1);
+
+        await act(async () => {
+            useMediaStore.getState().patchPendingUpload("a1", { stage: "uploading" as never });
+            useMediaStore.getState().updatePendingUpload("a1", "waiting");
+        });
+
+        expect(renderedItems.at(-1)).toBe(before);
+    });
+
+    it("hands back a new array when a row changes", async () => {
+        mockUsePaginatedQuery.mockReturnValue({ results: [m1], status: "Exhausted", loadMore: loadMorePage });
+        const view = await render(<HookProbe albumId={ALBUM} />);
+        const before = renderedItems.at(-1);
+
+        mockUsePaginatedQuery.mockReturnValue({
+            results: [{ ...m1, status: "ready" }],
+            status: "Exhausted",
+            loadMore: loadMorePage,
+        });
+        await view.rerender(<HookProbe albumId={ALBUM} />);
+
+        expect(renderedItems.at(-1)).not.toBe(before);
+    });
+});
+
 describe("useInfiniteMediaList views", () => {
     beforeEach(() => {
         mockUsePaginatedQuery.mockReset();
@@ -177,7 +281,7 @@ describe("useInfiniteMediaList views", () => {
     it("sends no view arg for Recents, so it shares the default subscription", async () => {
         await render(<HookProbe albumId={ALBUM} view="recents" />);
         expect(mockUsePaginatedQuery).toHaveBeenCalledWith("media.paginateMedia", { albumId: ALBUM }, {
-            initialNumItems: MEDIA_PAGE_SIZE,
+            initialNumItems: currentFirstMediaPageSize(),
         });
     });
 
@@ -186,7 +290,7 @@ describe("useInfiniteMediaList views", () => {
         expect(mockUsePaginatedQuery).toHaveBeenCalledWith(
             "media.paginateMedia",
             { albumId: ALBUM, view: "captured" },
-            { initialNumItems: MEDIA_PAGE_SIZE },
+            { initialNumItems: currentFirstMediaPageSize() },
         );
     });
 
@@ -286,7 +390,7 @@ describe("useInfiniteMediaList inside AlbumMediaRegistryProvider", () => {
         expect(mockUsePaginatedQuery).toHaveBeenCalledWith(
             "media.paginateMedia",
             { albumId: ALBUM, view: "oldest" },
-            { initialNumItems: MEDIA_PAGE_SIZE },
+            { initialNumItems: currentFirstMediaPageSize() },
         );
     });
 
@@ -296,7 +400,7 @@ describe("useInfiniteMediaList inside AlbumMediaRegistryProvider", () => {
         // The screen's own call is skipped; only the host subscribes with real args.
         expect(subscribedAlbums()).toEqual(new Set([ALBUM]));
         expect(mockUsePaginatedQuery).toHaveBeenCalledWith("media.paginateMedia", "skip", {
-            initialNumItems: MEDIA_PAGE_SIZE,
+            initialNumItems: currentFirstMediaPageSize(),
         });
     });
 

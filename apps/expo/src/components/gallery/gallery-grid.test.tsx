@@ -1,6 +1,6 @@
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import type { MediaListItem } from "@/src/hooks/media/use-infinite-media-list";
-import type { PendingUpload } from "@/src/store/useMediaStore";
+import { useMediaStore, type PendingUpload } from "@/src/store/useMediaStore";
 import { Media } from "@shutterspace/backend/types/Media";
 import { fireEvent, render } from "@testing-library/react-native";
 import { Dimensions } from "react-native";
@@ -8,10 +8,14 @@ import { AppThemeProvider } from "@/src/context/AppThemeContext";
 import { GalleryGrid } from "./gallery-grid";
 import {
     COLUMN_GAP,
-    getGalleryGridItemSpacing,
+    getGalleryCellFrame,
     NUM_COLUMNS,
     TABLET_NUM_COLUMNS,
 } from "./gallery-layout";
+
+jest.mock("@react-native-async-storage/async-storage", () =>
+    require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
+);
 
 jest.mock("expo-router", () => {
     const { View } = require("react-native");
@@ -36,6 +40,10 @@ jest.mock("@shopify/flash-list", () => {
             contentContainerStyle,
             numColumns = 1,
             onEndReached,
+            onScrollBeginDrag,
+            onScrollEndDrag,
+            onLayout,
+            onContentSizeChange,
             ListEmptyComponent,
             ListHeaderComponent,
         }: {
@@ -45,6 +53,10 @@ jest.mock("@shopify/flash-list", () => {
             contentContainerStyle?: { paddingHorizontal?: number };
             numColumns?: number;
             onEndReached?: () => void;
+            onScrollBeginDrag?: () => void;
+            onScrollEndDrag?: () => void;
+            onLayout?: (event: { nativeEvent: { layout: { height: number } } }) => void;
+            onContentSizeChange?: (width: number, height: number) => void;
             ListEmptyComponent?: () => React.ReactElement | null;
             ListHeaderComponent?: () => React.ReactElement | null;
         }) {
@@ -60,6 +72,15 @@ jest.mock("@shopify/flash-list", () => {
                 <View testID="gallery-list-content" style={contentContainerStyle}>
                     {ListHeaderComponent ? <ListHeaderComponent /> : null}
                     <Pressable testID="gallery-list-end" onPress={() => onEndReached?.()} />
+                    <Pressable testID="gallery-list-drag" onPress={() => onScrollBeginDrag?.()} />
+                    <Pressable testID="gallery-list-drag-end" onPress={() => onScrollEndDrag?.()} />
+                    <Pressable
+                        testID="gallery-list-short-content"
+                        onPress={() => {
+                            onLayout?.({ nativeEvent: { layout: { height: 800 } } });
+                            onContentSizeChange?.(390, 400);
+                        }}
+                    />
                     <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
                         {data.map((item, index) => (
                             <View key={keyExtractor(item, index)} style={{ width: columnWidth }}>
@@ -179,20 +200,17 @@ describe("GalleryGrid", () => {
         expect(NUM_COLUMNS).toBe(3);
 
         items.forEach((item, index) => {
-            expect(item).toHaveStyle({
-                flex: 1,
-                ...getGalleryGridItemSpacing(index),
-            });
+            expect(item).toHaveStyle(getGalleryCellFrame(390, index));
         });
 
         const tiles = getAllByTestId("gallery-tile");
         expect(tiles[0]).toHaveStyle({
             width: "100%",
-            aspectRatio: 1,
+            height: "100%",
         });
     });
 
-    it("invokes onEndReached from the list", async () => {
+    it("loads more only after the user scrolls toward the end", async () => {
         const media = [0, 1, 2].map((i) => createMedia(`m${i}`, i));
         const onEndReached = jest.fn();
 
@@ -206,13 +224,63 @@ describe("GalleryGrid", () => {
         { wrapper: AppThemeProvider },
         );
 
-        fireEvent.press(getByTestId("gallery-list-end"));
-        expect(onEndReached).toHaveBeenCalled();
+        // FlashList re-firing on its own (e.g. after a data change) loads nothing.
+        await fireEvent.press(getByTestId("gallery-list-end"));
+        expect(onEndReached).not.toHaveBeenCalled();
+
+        await fireEvent.press(getByTestId("gallery-list-drag"));
+        await fireEvent.press(getByTestId("gallery-list-end"));
+        expect(onEndReached).toHaveBeenCalledTimes(1);
+    });
+
+    it("re-arms the scroll gate when a page lands", async () => {
+        const onEndReached = jest.fn();
+        const first = asItems([0, 1, 2].map((i) => createMedia(`m${i}`, i)));
+        const { getByTestId, rerender } = await render(
+            <GalleryGrid items={first} albumId={albumId} status="CanLoadMore" onEndReached={onEndReached} />,
+            { wrapper: AppThemeProvider },
+        );
+        await fireEvent.press(getByTestId("gallery-list-drag"));
+        await fireEvent.press(getByTestId("gallery-list-end"));
+        expect(onEndReached).toHaveBeenCalledTimes(1);
+
+        // The drag ended before the page arrived, so FlashList re-firing after it lands
+        // loads nothing...
+        await fireEvent.press(getByTestId("gallery-list-drag-end"));
+        const next = asItems([0, 1, 2, 3, 4, 5].map((i) => createMedia(`m${i}`, i)));
+        await rerender(
+            <GalleryGrid items={next} albumId={albumId} status="CanLoadMore" onEndReached={onEndReached} />,
+        );
+        await fireEvent.press(getByTestId("gallery-list-end"));
+        expect(onEndReached).toHaveBeenCalledTimes(1);
+
+        // ...until the user scrolls again.
+        await fireEvent.press(getByTestId("gallery-list-drag"));
+        await fireEvent.press(getByTestId("gallery-list-end"));
+        expect(onEndReached).toHaveBeenCalledTimes(2);
+    });
+
+    it("loads more without a scroll when the content doesn't fill the screen", async () => {
+        const onEndReached = jest.fn();
+        const { getByTestId } = await render(
+            <GalleryGrid
+                items={asItems([createMedia("m0", 0)])}
+                albumId={albumId}
+                status="CanLoadMore"
+                onEndReached={onEndReached}
+            />,
+            { wrapper: AppThemeProvider },
+        );
+
+        await fireEvent.press(getByTestId("gallery-list-short-content"));
+        await fireEvent.press(getByTestId("gallery-list-end"));
+        expect(onEndReached).toHaveBeenCalledTimes(1);
     });
 
     it("renders in-flight uploads ahead of committed media", async () => {
+        useMediaStore.setState({ pendingUploads: { a1: createUpload("a1", "uploading") } });
         const items: MediaListItem[] = [
-            { kind: "upload", key: "upload:a1", upload: createUpload("a1", "uploading") },
+            { kind: "upload", key: "upload:a1", assetId: "a1" },
             ...asItems([createMedia("m0", 0)]),
         ];
 
@@ -222,7 +290,7 @@ describe("GalleryGrid", () => {
         );
 
         expect(getAllByTestId("gallery-grid-item")).toHaveLength(2);
-        expect(getByTestId("gallery-upload-tile")).toHaveStyle({ width: "100%", aspectRatio: 1 });
+        expect(getByTestId("gallery-upload-tile")).toHaveStyle({ width: "100%", height: "100%" });
         expect(getAllByTestId("gallery-tile")).toHaveLength(1);
     });
 
@@ -255,11 +323,11 @@ describe("GalleryGrid", () => {
 
         const items = getAllByTestId("gallery-grid-item");
         items.forEach((item, index) => {
-            expect(item).toHaveStyle(getGalleryGridItemSpacing(index, TABLET_NUM_COLUMNS));
+            expect(item).toHaveStyle(getGalleryCellFrame(1024, index, TABLET_NUM_COLUMNS));
         });
         // Last column of the first row, then the start of the second row.
-        expect(items[4]).toHaveStyle({ paddingLeft: COLUMN_GAP / 2, paddingRight: 0 });
-        expect(items[5]).toHaveStyle({ paddingLeft: 0, paddingRight: COLUMN_GAP / 2 });
+        expect(items[4]).toHaveStyle({ paddingLeft: (4 * COLUMN_GAP) / 5, paddingRight: 0 });
+        expect(items[5]).toHaveStyle({ paddingLeft: 0, paddingRight: (4 * COLUMN_GAP) / 5 });
     });
 
     it("shows the empty message once the list is exhausted", async () => {
