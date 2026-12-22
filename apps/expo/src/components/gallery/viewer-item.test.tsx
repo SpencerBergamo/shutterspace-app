@@ -7,13 +7,14 @@ import { ViewerItem } from "./viewer-item";
 // ---- Mocks -----------------------------------------------------------------
 
 const mockRequestVideo = jest.fn<Promise<string | undefined>, []>();
+let mockRequestingVideo = false;
 jest.mock("@/src/hooks/media/use-media-delivery", () => ({
     __esModule: true,
     default: () => ({
         thumbnail: "https://cdn/poster.jpg",
         imageCacheKey: "m1:full",
         requesting: false,
-        requestingVideo: false,
+        requestingVideo: mockRequestingVideo,
         requestVideo: mockRequestVideo,
         handleImageError: jest.fn(),
     }),
@@ -38,13 +39,19 @@ jest.mock("expo-video", () => ({
         setup?.(mockPlayer);
         return mockPlayer;
     },
-    // Reports a first frame right away, so the centred play/pause control can show.
+    // Reports a first frame right away (unless a test holds it back).
     VideoView: ({ onFirstFrameRender }: { onFirstFrameRender?: () => void }) => {
         const { useEffect: useMountEffect } = jest.requireActual("react");
-        useMountEffect(() => onFirstFrameRender?.(), []);
+        useMountEffect(() => {
+            if (mockAutoFirstFrame) onFirstFrameRender?.();
+            else mockFirstFrame = onFirstFrameRender;
+        }, []);
         return null;
     },
 }));
+
+let mockAutoFirstFrame = true;
+let mockFirstFrame: (() => void) | undefined;
 
 type StatusListener = (event: { status: string; error?: { message: string } }) => void;
 let mockStatusListener: StatusListener | undefined;
@@ -149,6 +156,9 @@ function InViewer({ show }: { show?: boolean }) {
 beforeEach(() => {
     jest.clearAllMocks();
     mockPlaying = false;
+    mockRequestingVideo = false;
+    mockAutoFirstFrame = true;
+    mockFirstFrame = undefined;
     mockStatusListener = undefined;
     mockExpiresAt = undefined;
     mockRequestVideo.mockResolvedValue("https://stream/manifest/video.m3u8");
@@ -298,5 +308,41 @@ describe("ViewerItem video chrome", () => {
         await fireEvent.press(screen.getByTestId("viewer-play-pause"));
         expect(mockPlaybackPlay).toHaveBeenCalledTimes(1);
         expect(screen.getByTestId("chrome").props.children).toBe("hidden");
+    });
+});
+
+describe("ViewerItem video loading", () => {
+    it("shows a spinner in the play button while the video URL is requested", async () => {
+        mockRequestingVideo = true;
+        const screen = await render(<ViewerItem media={video} isViewable width={300} height={600} />);
+
+        expect(screen.getByTestId("viewer-play-loading")).toBeTruthy();
+        expect(screen.getByTestId("viewer-play").props.accessibilityLabel).toBe("Loading video");
+    });
+
+    it("shows loading, even with the chrome hidden, until the first frame renders", async () => {
+        mockAutoFirstFrame = false;
+        const screen = await render(<InViewer />);
+        await fireEvent.press(screen.getByTestId("viewer-play"));
+        await flush();
+
+        expect(screen.getByTestId("chrome").props.children).toBe("hidden");
+        expect(screen.getByTestId("viewer-play-pause-loading")).toBeTruthy();
+
+        await act(async () => mockFirstFrame?.());
+        expect(screen.queryByTestId("viewer-play-pause-loading")).toBeNull();
+        expect(screen.queryByTestId("viewer-play-pause")).toBeNull();
+    });
+
+    it("shows loading while the player buffers, and play/pause once it's ready", async () => {
+        const screen = await render(<InViewer />);
+        await fireEvent.press(screen.getByTestId("viewer-play"));
+        await flush();
+
+        await emitStatus({ status: "loading" });
+        expect(screen.getByTestId("viewer-play-pause-loading")).toBeTruthy();
+
+        await emitStatus({ status: "readyToPlay" });
+        expect(screen.queryByTestId("viewer-play-pause-loading")).toBeNull();
     });
 });

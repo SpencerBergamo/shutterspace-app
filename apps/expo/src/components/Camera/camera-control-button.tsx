@@ -19,7 +19,8 @@ import {
 export const CONTROL_BUTTON_SIZE = 48;
 export const ACTIVE_ICON_COLOR = "#FFD60A";
 
-const liquidGlassEnabled =
+/** iOS 26+ with the glass effect API: `GlassSurface` draws Liquid Glass. */
+export const liquidGlassEnabled =
   Platform.OS === "ios" && isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
 
 interface CameraControlButtonProps {
