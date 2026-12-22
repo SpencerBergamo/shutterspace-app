@@ -288,7 +288,9 @@ export const createMedia = mutation({
             filename: args.filename,
             identifier: args.identifier,
             size: args.size,
-            ...(thumbnail ? { thumbId: thumbnail.thumbId, thumbSize: thumbnail.size } : {}),
+            ...(thumbnail
+                ? { thumbId: thumbnail.thumbId, thumbSize: thumbnail.size, thumbExcludedFromUsage: true }
+                : {}),
             dateTaken: parseExifToEpoch(args.dateTaken),
             location: args.location,
             status,
@@ -307,8 +309,9 @@ export const createMedia = mutation({
         // Inbox: tell the rest of the album, off the commit's critical path.
         await ctx.scheduler.runAfter(0, internal.notifications.notifyMediaAdded, { mediaId });
 
-        // ADR-0004: increment global storage usage on commit (original + thumbnail).
-        await adjustStorageUsed(ctx, profile._id, (args.size ?? 0) + (thumbnail?.size ?? 0));
+        // ADR-0004: increment global storage usage on commit. The original only: the
+        // grid thumbnail isn't billed to the user (`thumbExcludedFromUsage` above).
+        await adjustStorageUsed(ctx, profile._id, args.size ?? 0);
 
         const pin = !!args.setThumbnail;
         if (pin || (album.isDynamicThumbnail && status === 'ready')) {
@@ -461,7 +464,7 @@ export const deleteMediaDoc = internalMutation({
 
         const album = await ctx.db.get(media.albumId);
 
-        // ADR-0004: decrement global storage usage on hard delete (original + thumbnail).
+        // ADR-0004: decrement global storage usage on hard delete (what the commit added).
         await adjustStorageUsed(ctx, media.createdBy, -mediaStorageBytes(media));
 
         // Clear comments, reactions and reports referencing this media.

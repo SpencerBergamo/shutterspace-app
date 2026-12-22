@@ -20,11 +20,20 @@ export function storageLimit(profile: Pick<Doc<"profiles">, "storageLimitBytes">
     return profile.storageLimitBytes ?? DEFAULT_STORAGE_LIMIT_BYTES;
 }
 
-/** Bytes a media row holds in storage: the original plus its grid thumbnail. */
+/**
+ * Bytes a media row contributes to its uploader's `storageUsage` counter.
+ *
+ * Users are billed for their originals only; the grid thumbnail is platform
+ * overhead. Rows committed before that policy had their thumbnail counted, and
+ * keep it here until `migrations.removeThumbnailBytesFromUsage` credits it back
+ * (setting `thumbExcludedFromUsage`), so a delete always subtracts exactly what
+ * its commit added.
+ */
 export function mediaStorageBytes(
-    media: Pick<Doc<"media">, "size" | "thumbSize">,
+    media: Pick<Doc<"media">, "size" | "thumbSize" | "thumbExcludedFromUsage">,
 ): number {
-    return (media.size ?? 0) + (media.thumbSize ?? 0);
+    const billedThumb = media.thumbExcludedFromUsage ? 0 : (media.thumbSize ?? 0);
+    return (media.size ?? 0) + billedThumb;
 }
 
 /** Apply a delta to a byte count, clamped at zero. */

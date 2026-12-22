@@ -7,8 +7,10 @@ import { syncPublicCover } from "./lib/publicCoverSync";
 import { currentPublicCoverRevision, needsPublicCoverBackfill } from "./lib/publicCover";
 import { parseExifToEpoch } from "./lib/dates";
 import {
+    adjustStorageUsed,
     DEFAULT_STORAGE_LIMIT_BYTES,
     getStorageUsageRow,
+    mediaStorageBytes,
     resolveBytesUsed,
 } from "./lib/storage";
 
@@ -28,6 +30,7 @@ import {
  *   2. backfillAlbumLifecycleAndTimes
  *   3. backfillProfileStorageAccounting  (optional: recomputes usage from media)
  *   3b. backfillStorageUsage             (copies profiles.storageUsedBytes → storageUsage)
+ *   3c. removeThumbnailBytesFromUsage    (1.2.0: thumbnails stop counting toward quota)
  *   4. backfillAlbumCovers
  *   4b. backfillPublicCovers             (issue #13; run after 4, re-runnable)
  *   … later, after rollout verification …
@@ -389,7 +392,7 @@ export const backfillProfileStorageAccounting = internalMutation({
             // Skip soft-deleted media still present during the dual-write window.
             if ((m as { isDeleted?: boolean }).isDeleted) continue;
             const prev = usedByProfile.get(m.createdBy) ?? 0;
-            usedByProfile.set(m.createdBy, prev + (m.size ?? 0));
+            usedByProfile.set(m.createdBy, prev + mediaStorageBytes(m));
         }
 
         let profilesPatched = 0;
@@ -409,6 +412,58 @@ export const backfillProfileStorageAccounting = internalMutation({
         }
 
         return { profilesPatched };
+    },
+});
+
+/** Media rows per `removeThumbnailBytesFromUsage` page. */
+const THUMB_USAGE_BATCH = 200;
+
+/**
+ * 1.2.0: grid thumbnails are no longer billed to the uploader. Rows committed
+ * before that added `size + thumbSize` to `storageUsage`; this credits each one's
+ * `thumbSize` back and sets `thumbExcludedFromUsage`, which is what makes
+ * `mediaStorageBytes` (and so every later delete) leave the thumbnail out.
+ *
+ * Idempotent per row (marked rows are skipped), so it is safe to re-run or to run
+ * while uploads continue: rows committed after deploy are already marked. One page
+ * per run; schedules itself for the next.
+ *
+ *   npx convex run migrations:removeThumbnailBytesFromUsage
+ *   npx convex run migrations:removeThumbnailBytesFromUsage '{"dryRun":true}'
+ */
+export const removeThumbnailBytesFromUsage = internalMutation({
+    args: {
+        cursor: v.optional(v.union(v.string(), v.null())),
+        dryRun: v.optional(v.boolean()),
+    },
+    returns: v.object({
+        scanned: v.number(),
+        credited: v.number(),
+        bytesCredited: v.number(),
+        isDone: v.boolean(),
+    }),
+    handler: async (ctx, { cursor, dryRun }) => {
+        const page = await ctx.db.query("media").paginate({ cursor: cursor ?? null, numItems: THUMB_USAGE_BATCH });
+
+        let credited = 0;
+        let bytesCredited = 0;
+        for (const m of page.page) {
+            if (m.thumbExcludedFromUsage || !m.thumbSize) continue;
+            credited++;
+            bytesCredited += m.thumbSize;
+            if (dryRun) continue;
+            await adjustStorageUsed(ctx, m.createdBy, -m.thumbSize);
+            await ctx.db.patch(m._id, { thumbExcludedFromUsage: true });
+        }
+
+        // A dry run reports one page only; it doesn't walk the table.
+        if (!page.isDone && !dryRun) {
+            await ctx.scheduler.runAfter(0, internal.migrations.removeThumbnailBytesFromUsage, {
+                cursor: page.continueCursor,
+            });
+        }
+
+        return { scanned: page.page.length, credited, bytesCredited, isDone: page.isDone };
     },
 });
 

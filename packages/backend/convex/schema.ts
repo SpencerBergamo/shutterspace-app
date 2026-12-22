@@ -198,6 +198,11 @@ export default defineSchema({
         // thumbnails existed; delivery then falls back to the original.
         thumbId: v.optional(v.string()),
         thumbSize: v.optional(v.number()),
+        // True when `thumbSize` is NOT in the uploader's `storageUsage` counter.
+        // Thumbnails are platform overhead, not billed to the user; rows committed
+        // before that change were billed until `removeThumbnailBytesFromUsage`
+        // credits them back and sets this. See `mediaStorageBytes`.
+        thumbExcludedFromUsage: v.optional(v.boolean()),
         // Transitional: legacy EXIF/ISO string OR epoch ms.
         dateTaken: v.optional(v.union(v.string(), v.number())),
         location: v.optional(v.object({

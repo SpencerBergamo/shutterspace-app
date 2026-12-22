@@ -10,6 +10,11 @@ import {
 import { selectImageObjectId } from "@shutterspace/backend/convex/lib/mediaDelivery";
 import { selectMediaForDelivery } from "@shutterspace/backend/convex/lib/selectMediaForDelivery";
 import { mediaStorageBytes } from "@shutterspace/backend/convex/lib/storage";
+import {
+    needsThumbnailBackfill,
+    secretsMatch,
+    thumbnailBackfillItem,
+} from "@shutterspace/backend/convex/lib/thumbnailBackfill";
 import { assertValidSize, MAX_THUMBNAIL_BYTES } from "@shutterspace/backend/convex/lib/uploadPolicy";
 import { Doc, Id } from "@shutterspace/backend/convex/_generated/dataModel";
 
@@ -89,10 +94,17 @@ describe("selectMediaForDelivery", () => {
 });
 
 describe("storage and deletion", () => {
-    it("counts the thumbnail toward a row's stored bytes", () => {
-        expect(mediaStorageBytes({ size: 3_000_000, thumbSize: 40_000 })).toBe(3_040_000);
+    it("bills only the original for rows committed since thumbnails left the quota", () => {
+        expect(
+            mediaStorageBytes({ size: 3_000_000, thumbSize: 40_000, thumbExcludedFromUsage: true }),
+        ).toBe(3_000_000);
         expect(mediaStorageBytes({ size: 3_000_000 })).toBe(3_000_000);
         expect(mediaStorageBytes({})).toBe(0);
+    });
+
+    it("still subtracts the thumbnail for older rows the usage migration hasn't credited", () => {
+        // Their commit added size + thumbSize; a delete must remove the same amount.
+        expect(mediaStorageBytes({ size: 3_000_000, thumbSize: 40_000 })).toBe(3_040_000);
     });
 
     it("deletes both R2 objects for an image with a thumbnail, one for legacy rows, none for video", () => {
@@ -108,5 +120,48 @@ describe("storage and deletion", () => {
                 identifier: { type: "video", videoUid: "v", duration: 1 },
             }),
         ).toEqual([]);
+    });
+});
+
+describe("thumbnail backfill (1.2.0)", () => {
+    const image = { type: "image" as const, imageId: `${UUID}.heic`, width: 1, height: 1 };
+    const row = (overrides: Partial<Doc<"media">>): Doc<"media"> => ({
+        _id: "m1" as Id<"media">,
+        _creationTime: 1,
+        albumId: ALBUM,
+        createdBy: "p1" as Id<"profiles">,
+        assetId: "a1",
+        filename: "a1",
+        identifier: image,
+        status: "ready",
+        isDeleted: false,
+        ...overrides,
+    });
+
+    it("targets live images without a thumbnail, keyed from the server's own ids", () => {
+        expect(thumbnailBackfillItem(row({}))).toEqual({
+            mediaId: "m1",
+            sourceKey: `album/${ALBUM}/${UUID}.heic`,
+            thumbKey: `album/${ALBUM}/${UUID}-thumb.jpg`,
+            thumbId: `${UUID}-thumb.jpg`,
+        });
+    });
+
+    it("skips rows that have a thumbnail, are deleted, are videos, or carry a malformed id", () => {
+        expect(needsThumbnailBackfill(row({ thumbId: `${UUID}-thumb.jpg` }))).toBe(false);
+        expect(needsThumbnailBackfill(row({ isDeleted: true }))).toBe(false);
+        expect(needsThumbnailBackfill(row({ identifier: { type: "video", videoUid: "v", duration: 1 } }))).toBe(false);
+        expect(needsThumbnailBackfill(row({ identifier: { ...image, imageId: "../x.heic" } }))).toBe(false);
+        expect(needsThumbnailBackfill(row({ identifier: { ...image, imageId: `${UUID}-thumb.jpg` } }))).toBe(false);
+    });
+
+    it("compares the shared secret exactly", () => {
+        expect(secretsMatch("s3cret-value", "s3cret-value")).toBe(true);
+        expect(secretsMatch("s3cret-valuE", "s3cret-value")).toBe(false);
+        expect(secretsMatch("s3cret", "s3cret-value")).toBe(false);
+        expect(secretsMatch(null, "s3cret-value")).toBe(false);
+        // Closed when the deployment has no secret configured.
+        expect(secretsMatch("anything", undefined)).toBe(false);
+        expect(secretsMatch("", "")).toBe(false);
     });
 });

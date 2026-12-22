@@ -101,8 +101,9 @@ export const prepareImageUpload = action({
 
 /**
  * Signed PUT for an image's grid thumbnail (`<uuid>-thumb.jpg` next to the original).
- * Same gates as the original: membership, album accepting uploads, JPEG only, exact
- * size under the thumbnail cap and within quota. The key is derived from `imageId`,
+ * Same gates as the original (membership, album accepting uploads), JPEG only, exact
+ * size under the thumbnail cap. No quota check: thumbnails aren't billed to the user
+ * (see `mediaStorageBytes`), and the original's upload already passed it. The key is derived from `imageId`,
  * so retries are idempotent (same key, overwritten), and an id that's already
  * committed to a media row is refused: thumbnails are only written before commit,
  * so no member can replace another member's committed thumbnail.
@@ -125,7 +126,6 @@ export const prepareThumbnailUpload = action({
         if (!membership || membership === 'not-a-member') throw new Error("Not a member of this album");
 
         await ctx.runQuery(internal.albums.assertAlbumAcceptsUploads, { albumId });
-        await ctx.runQuery(internal.media.assertStorageWithinQuota, { incomingSize });
         if (await ctx.runQuery(internal.media.isImageIdCommitted, { imageId })) {
             throw new ConvexError("Image already committed");
         }
