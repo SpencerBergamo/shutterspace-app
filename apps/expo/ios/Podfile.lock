@@ -213,6 +213,8 @@ PODS:
     - ExpoModulesCore
   - ExpoCrypto (56.0.4):
     - ExpoModulesCore
+  - ExpoDevice (56.0.4):
+    - ExpoModulesCore
   - ExpoDomWebView (56.0.6):
     - ExpoModulesCore
   - ExpoFileSystem (56.0.8):
@@ -2701,6 +2703,7 @@ DEPENDENCIES:
   - ExpoClipboard (from `../../../node_modules/expo-clipboard/ios`)
   - ExpoContacts (from `../../../node_modules/expo-contacts/ios/ExpoContacts.podspec`)
   - ExpoCrypto (from `../../../node_modules/expo-crypto/ios`)
+  - ExpoDevice (from `../../../node_modules/expo-device/ios`)
   - "ExpoDomWebView (from `../../../node_modules/@expo/dom-webview/ios`)"
   - ExpoFileSystem (from `../../../node_modules/expo-file-system/ios/ExpoFileSystem.podspec`)
   - ExpoFont (from `../../../node_modules/expo-font/ios/ExpoFont.podspec`)
@@ -2884,6 +2887,8 @@ EXTERNAL SOURCES:
     :podspec: "../../../node_modules/expo-contacts/ios/ExpoContacts.podspec"
   ExpoCrypto:
     :path: "../../../node_modules/expo-crypto/ios"
+  ExpoDevice:
+    :path: "../../../node_modules/expo-device/ios"
   ExpoDomWebView:
     :path: "../../../node_modules/@expo/dom-webview/ios"
   ExpoFileSystem:
@@ -3157,6 +3162,7 @@ SPEC CHECKSUMS:
   ExpoClipboard: 342ae52697ff1cf89b8849bee624a9a320e77d3c
   ExpoContacts: b60c8d45d9a8d313fc2b5394c5e56a5ffa702f20
   ExpoCrypto: b54a97c4357d46d7f8de079e69fa89029572244b
+  ExpoDevice: f527f8bbefa6efa12f8ef63e9038dd1d5d903697
   ExpoDomWebView: 4e53b05879dc73ba374f76bff93dd64c8a0d91b3
   ExpoFileSystem: 9dc04ec1e11bc3c7b965d7feb2de12c789755c7b
   ExpoFont: 274487aa78f8c65d6551e2558eca3ec6ce3432ce

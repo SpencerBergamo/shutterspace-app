@@ -28,7 +28,7 @@ jest.mock("expo-camera", () => {
         },
     };
 });
-jest.mock("expo-constants", () => ({
+jest.mock("expo-device", () => ({
     get isDevice() {
         return mockIsDevice;
     },

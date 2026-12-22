@@ -5,7 +5,7 @@ import {
   useCameraPermissions,
   type BarcodeScanningResult,
 } from "expo-camera";
-import Constants from "expo-constants";
+import * as Device from "expo-device";
 import * as Haptics from "expo-haptics";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -283,7 +283,7 @@ function QrScannerView<T>({
   };
 
   // The simulator draws no camera feed: mark the edges where it would render.
-  if (!Constants.isDevice) {
+  if (!Device.isDevice) {
     return (
       <View testID="scanner-simulator" style={[styles.fill, styles.centered]}>
         <CameraEdgeMarks />
