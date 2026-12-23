@@ -1,8 +1,12 @@
 import { baseFilename } from "@/src/utils/mediaHelper";
-import { libraryAssetKey } from "./library-assets";
+import { Asset } from "expo-media-library";
+import { File } from "expo-file-system";
+import { libraryAssetKey, prepareLibraryAsset } from "./library-assets";
 
-jest.mock("expo-media-library", () => ({ Asset: jest.fn(), MediaType: {} }));
-jest.mock("expo-file-system", () => ({ File: jest.fn() }));
+jest.mock("expo-media-library", () => ({ Asset: jest.fn(), MediaType: { IMAGE: "image", VIDEO: "video" } }));
+jest.mock("expo-file-system", () => ({ File: jest.fn(), Paths: { cache: "file:///cache" } }));
+
+jest.mock("expo-crypto", () => ({ randomUUID: () => "uuid" }));
 
 describe("libraryAssetKey", () => {
     it("drops the ph:// scheme so iOS ids match what expo-image-picker stored", () => {
@@ -24,5 +28,48 @@ describe("baseFilename", () => {
         [".hidden", ".hidden"],
     ])("%s → %s", (name, expected) => {
         expect(baseFilename(name)).toBe(expected);
+    });
+});
+
+describe("prepareLibraryAsset", () => {
+    const copy = jest.fn();
+    let size: number;
+    const libraryUri = "file:///var/mobile/Media/DCIM/100APPLE/IMG_0001.PNG";
+
+    beforeEach(() => {
+        size = 1234;
+        copy.mockReset().mockResolvedValue(undefined);
+        jest.spyOn(console, "warn").mockImplementation(() => {});
+        jest.mocked(Asset).mockImplementation((() => ({
+            getInfo: async () => ({
+                id: "ph://A/L0/001", uri: libraryUri, filename: "IMG_0001.PNG", mediaType: "image", width: 10, height: 20,
+            }),
+        })) as never);
+        jest.mocked(File).mockImplementation(((...parts: string[]) => ({
+            uri: parts.join("/"),
+            info: () => ({ exists: true, size }),
+            copy: (to: { uri: string }) => copy(parts.join("/"), to.uri),
+        })) as never);
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it("copies the library file into the cache and uploads the copy", async () => {
+        const result = await prepareLibraryAsset("ph://A/L0/001");
+        expect(copy).toHaveBeenCalledWith(libraryUri, "file:///cache/upload-uuid.PNG");
+        expect(result).toMatchObject({
+            ok: true,
+            asset: { assetId: "A/L0/001", uri: "file:///cache/upload-uuid.PNG", extension: "png", mimeType: "image/png" },
+        });
+    });
+
+    it("doesn't copy a file over the size limit", async () => {
+        size = 20_000_000;
+        expect((await prepareLibraryAsset("ph://A/L0/001")).ok).toBe(false);
+        expect(copy).not.toHaveBeenCalled();
+    });
+
+    it("keeps the underlying error when the copy fails", async () => {
+        copy.mockRejectedValue(new Error("no permission"));
+        expect(await prepareLibraryAsset("ph://A/L0/001")).toMatchObject({ ok: false, detail: "no permission" });
     });
 });

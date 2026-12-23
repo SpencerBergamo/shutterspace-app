@@ -277,6 +277,25 @@ export default defineSchema({
         .index("by_mediaId_reportedBy", ["mediaId", "reportedBy"])
         .index("by_reportedBy", ["reportedBy"]),
 
+    // Uploads that failed on the device. Those that never reach R2 or Stream leave no
+    // trace anywhere else. Capped per profile (reports.reportUploadFailure).
+    uploadFailures: defineTable({
+        profileId: v.id("profiles"),
+        albumId: v.optional(v.id("albums")),
+        stage: v.string(),
+        error: v.string(),
+        /** True when the app gave up; false when it will retry on its own. */
+        final: v.boolean(),
+        attempts: v.number(),
+        mediaType: v.optional(v.string()),
+        extension: v.optional(v.string()),
+        size: v.optional(v.number()),
+        platform: v.string(),
+        osVersion: v.string(),
+        appVersion: v.optional(v.string()),
+        createdAt: v.number(),
+    }).index("by_profileId", ["profileId"]),
+
     // In-app inbox (types/Notification.ts). One row per recipient; grouped kinds
     // (reactions, photos added, joins) fold into the recipient's latest unread row
     // with the same `groupKey` instead of adding another (lib/notifications.ts).

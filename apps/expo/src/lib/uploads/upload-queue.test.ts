@@ -57,6 +57,11 @@ const isThumbUpload = (call: unknown[]) => String(call[0]).includes("/thumb/");
 const originalUploads = () => mockUpload.mock.calls.filter((c) => !isThumbUpload(c));
 const thumbUploads = () => mockUpload.mock.calls.filter(isThumbUpload);
 
+/** `reports.reportUploadFailure` calls carry `final`; `createMedia` commits don't. */
+const isReport = (call: unknown[]) => "final" in (call[1] as object);
+const reports = () => mutation.mock.calls.filter(isReport).map((c) => c[1]);
+const commits = () => mutation.mock.calls.filter((c) => !isReport(c));
+
 const ALBUM = "album1" as never;
 
 const image = (id = "a1"): UploadAsset => ({
@@ -174,7 +179,7 @@ test("network drop during transfer: backs off, then retries the same signed URL"
   await flush();
 
   expect(job("a1")).toMatchObject({ status: "waiting", stage: "upload", retryCount: 1 });
-  expect(mutation).not.toHaveBeenCalled();
+  expect(commits()).toHaveLength(0);
 
   await flush(1_000); // attempt 1 backoff = 2s * 0.5
   expect(job("a1").status).toBe("success");
@@ -212,7 +217,7 @@ test("commit failure retries only the commit (no re-upload)", async () => {
 
   await flush(1_000);
   expect(originalUploads()).toHaveLength(1);
-  expect(mutation).toHaveBeenCalledTimes(2);
+  expect(commits()).toHaveLength(2);
   expect(job("a1").status).toBe("success");
 });
 
@@ -285,7 +290,7 @@ test("jobs persisted before a restart resume from their checkpoint", async () =>
 
   expect(action).not.toHaveBeenCalled();
   expect(mockUpload).not.toHaveBeenCalled();
-  expect(mutation).toHaveBeenCalledTimes(1);
+  expect(commits()).toHaveLength(1);
   expect(job("a1").status).toBe("success");
 });
 
@@ -299,7 +304,7 @@ test("sends the exact size and the server's canonical Content-Type (part of the 
     expect.objectContaining({ headers: { "Content-Type": "image/jpeg" } }),
   );
   // Status is server-decided; the client no longer sends it.
-  expect(mutation.mock.calls[0][1]).not.toHaveProperty("status");
+  expect(commits()[0][1]).not.toHaveProperty("status");
 });
 
 // ---------------------------------------------------------------------------
@@ -321,7 +326,7 @@ describe("thumbnail step", () => {
     ]);
     // Original first, then the thumbnail, then the commit.
     expect(isThumbUpload(mockUpload.mock.calls[0])).toBe(false);
-    expect(mutation.mock.calls[0][1].thumbnail).toEqual({ thumbId: "a1-thumb.jpg", size: 321 });
+    expect(commits()[0][1].thumbnail).toEqual({ thumbId: "a1-thumb.jpg", size: 321 });
     expect(job("a1").status).toBe("success");
   });
 
@@ -330,7 +335,7 @@ describe("thumbnail step", () => {
     await flush();
     expect(mockGenerate).not.toHaveBeenCalled();
     expect(thumbPrepareCalls()).toHaveLength(0);
-    expect(mutation.mock.calls[0][1].thumbnail).toBeUndefined();
+    expect(commits()[0][1].thumbnail).toBeUndefined();
   });
 
   test("transient thumbnail failure resumes at the thumbnail step, reusing the file and signed URL", async () => {
@@ -342,7 +347,7 @@ describe("thumbnail step", () => {
 
     expect(job("a1")).toMatchObject({ status: "waiting", stage: "thumbnail" });
     expect(job("a1").thumbnail).toMatchObject({ attempts: 1, size: 321 });
-    expect(mutation).not.toHaveBeenCalled();
+    expect(commits()).toHaveLength(0);
 
     await flush(1_000);
     expect(job("a1").status).toBe("success");
@@ -351,7 +356,7 @@ describe("thumbnail step", () => {
     expect(mockGenerate).toHaveBeenCalledTimes(1);
     expect(thumbPrepareCalls()).toHaveLength(1);
     expect(thumbUploads()).toHaveLength(2);
-    expect(mutation.mock.calls[0][1].thumbnail).toEqual({ thumbId: "a1-thumb.jpg", size: 321 });
+    expect(commits()[0][1].thumbnail).toEqual({ thumbId: "a1-thumb.jpg", size: 321 });
   });
 
   test("a refused thumbnail signature re-signs only the thumbnail", async () => {
@@ -380,7 +385,7 @@ describe("thumbnail step", () => {
     await flush();
 
     expect(job("a1").status).toBe("success");
-    expect(mutation.mock.calls[0][1].thumbnail).toBeUndefined();
+    expect(commits()[0][1].thumbnail).toBeUndefined();
     expect(mockDelete).toHaveBeenCalledWith("file:///cache/a1-thumb.jpg"); // generated file cleaned up
   });
 
@@ -392,8 +397,8 @@ describe("thumbnail step", () => {
     expect(mockGenerate).toHaveBeenCalledTimes(3);
     expect(job("a1")).toBeUndefined(); // succeeded, then dropped after the success linger
     expect(originalUploads()).toHaveLength(1);
-    expect(mutation).toHaveBeenCalledTimes(1);
-    expect(mutation.mock.calls[0][1].thumbnail).toBeUndefined();
+    expect(commits()).toHaveLength(1);
+    expect(commits()[0][1].thumbnail).toBeUndefined();
   });
 
   const persistedAtThumbnail = (thumbnail: object) => ({
@@ -431,7 +436,7 @@ describe("thumbnail step", () => {
     expect(action).not.toHaveBeenCalled();
     expect(originalUploads()).toHaveLength(0);
     expect(thumbUploads()).toHaveLength(1);
-    expect(mutation.mock.calls[0][1].thumbnail).toEqual({ thumbId: "a1-thumb.jpg", size: 321 });
+    expect(commits()[0][1].thumbnail).toEqual({ thumbId: "a1-thumb.jpg", size: 321 });
   });
 
   test("after a restart, regenerates a purged thumbnail and re-signs for its new size", async () => {
@@ -470,6 +475,88 @@ describe("thumbnail step", () => {
 
     expect(mockGenerate).not.toHaveBeenCalled();
     expect(mockUpload).not.toHaveBeenCalled();
-    expect(mutation.mock.calls[0][1].thumbnail).toEqual({ thumbId: "a1-thumb.jpg", size: 321 });
+    expect(commits()[0][1].thumbnail).toEqual({ thumbId: "a1-thumb.jpg", size: 321 });
+  });
+});
+
+describe("stalled transfers", () => {
+  /** Never settles, like a transfer iOS has parked; ignores the abort signal too. */
+  const hang = () => new Promise(() => {});
+
+  test("uploads use a foreground session", async () => {
+    enqueueUpload(ALBUM, image());
+    await flush();
+    for (const call of mockUpload.mock.calls) expect(call[1]).toMatchObject({ sessionType: "foreground" });
+  });
+
+  test("no progress for 60s: cancels, reports and retries, without blocking the next job", async () => {
+    mockUpload.mockImplementationOnce(hang);
+    enqueueUpload(ALBUM, image("a1"));
+    enqueueUpload(ALBUM, image("a2"));
+    await flush(59_000);
+    expect(job("a1")).toMatchObject({ status: "uploading", stage: "upload" });
+
+    await flush(1_000);
+    expect(mockUpload.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(job("a1")).toMatchObject({ status: "waiting", retryCount: 1 });
+    expect(job("a2").status).toBe("success");
+    expect(reports()).toEqual([
+      expect.objectContaining({ stage: "upload", final: false, attempts: 1, error: expect.stringContaining("stalled") }),
+    ]);
+
+    await flush(1_000);
+    expect(job("a1").status).toBe("success");
+  });
+
+  test("a slow transfer that keeps progressing isn't cancelled", async () => {
+    let finish!: (r: object) => void;
+    mockUpload.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    enqueueUpload(ALBUM, image());
+    await flush();
+    for (let i = 0; i < 4; i++) {
+      await flush(50_000);
+      mockUpload.mock.calls[0][1].onProgress({ bytesSent: i, totalBytes: 10 });
+    }
+    finish({ status: 200 });
+    await flush();
+    expect(job("a1").status).toBe("success");
+  });
+
+  test("a timer that fires late after a suspension starts over instead of cancelling", async () => {
+    mockUpload.mockImplementationOnce(hang);
+    enqueueUpload(ALBUM, image());
+    await flush(1_000);
+    jest.setSystemTime(Date.now() + 10 * 60_000); // suspended for 10 minutes
+    await flush(59_000);
+    expect(mockUpload.mock.calls[0][1].signal.aborted).toBe(false);
+    await flush(60_000);
+    expect(mockUpload.mock.calls[0][1].signal.aborted).toBe(true);
+  });
+});
+
+describe("failure reports", () => {
+  test("a permanent failure is reported once, with URLs stripped", async () => {
+    action.mockRejectedValueOnce(new ConvexError("Can't read file:///var/mobile/IMG_1.PNG now"));
+    enqueueUpload(ALBUM, image());
+    await flush();
+    expect(reports()).toEqual([
+      expect.objectContaining({ albumId: ALBUM, stage: "prepare", final: true, error: "Can't read <url> now" }),
+    ]);
+  });
+
+  test("giving up reports the first and last failure only", async () => {
+    mockUpload.mockRejectedValue(new Error("boom"));
+    enqueueUpload(ALBUM, image());
+    await flush(10 * 60_000);
+    expect(job("a1").status).toBe("error");
+    expect(reports().map((r) => [r.final, r.attempts])).toEqual([[false, 1], [true, 8]]);
+  });
+
+  test("a failing report doesn't affect the upload", async () => {
+    mockUpload.mockRejectedValueOnce(new Error("boom"));
+    mutation.mockRejectedValueOnce(new Error("Could not find public function"));
+    enqueueUpload(ALBUM, image());
+    await flush(1_000);
+    expect(job("a1").status).toBe("success");
   });
 });
