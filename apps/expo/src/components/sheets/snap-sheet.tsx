@@ -3,6 +3,7 @@ import { BottomSheet } from "@expo/ui/community/bottom-sheet";
 import type { ReactNode } from "react";
 import { Platform } from "react-native";
 import { SheetFooterInsetProvider } from "./sheet-footer-inset";
+import { SheetResizePump } from "./sheet-resize-pump";
 
 /** Half height first; drag up for full height. */
 const SNAP_POINTS = ["60%", "100%"];
@@ -29,14 +30,17 @@ interface SnapSheetProps {
 export function SnapSheet({ open, onClose, pinnedFooter = false, children }: SnapSheetProps) {
     const { colors } = useAppTheme();
     return (
-        <BottomSheet
-            index={open ? 0 : -1}
-            snapPoints={pinnedFooter && Platform.OS === "android" ? FULL_HEIGHT : SNAP_POINTS}
-            enablePanDownToClose
-            backgroundStyle={{ backgroundColor: colors.background }}
-            onClose={onClose}
-        >
-            <SheetFooterInsetProvider>{children}</SheetFooterInsetProvider>
-        </BottomSheet>
+        <>
+            {open && pinnedFooter ? <SheetResizePump /> : null}
+            <BottomSheet
+                index={open ? 0 : -1}
+                snapPoints={pinnedFooter && Platform.OS === "android" ? FULL_HEIGHT : SNAP_POINTS}
+                enablePanDownToClose
+                backgroundStyle={{ backgroundColor: colors.background }}
+                onClose={onClose}
+            >
+                <SheetFooterInsetProvider>{children}</SheetFooterInsetProvider>
+            </BottomSheet>
+        </>
     );
 }

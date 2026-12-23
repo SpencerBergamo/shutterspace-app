@@ -206,6 +206,7 @@ function CommentsContent({ mediaId, canComment }: { mediaId: Id<"media">; canCom
                     sending={sending}
                     replyingTo={replyTarget ? (replyTarget.author?.nickname ?? "Deleted user") : null}
                     onCancelReply={() => setReplyTo(null)}
+                    autoFocus
                 />
             ) : null}
         </View>

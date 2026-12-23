@@ -17,6 +17,8 @@ export { SheetCard, sheetCardStyle } from "./sheet-card";
 export { SheetBackButton, SheetHeader } from "./sheet-header";
 export { SnapSheet } from "./snap-sheet";
 export { useSheetFooterInset } from "./sheet-footer-inset";
+export { useSheetAutoFocus } from "./use-sheet-auto-focus";
+export { useFormSheetBottomInset } from "./form-sheet-inset";
 export { useSheetWidth } from "./sheet-width";
 export {
     concentricRadius,
