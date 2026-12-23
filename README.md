@@ -73,7 +73,7 @@ npm run web:dev     # http://localhost:3000
 npm run web:build
 ```
 
-`apps/web/public/.well-known/` serves the iOS and Android app-link files for `/invite/*` and `/shareId/*`. Keep them in sync with the app's bundle ID and signing certificates.
+`apps/web/public/.well-known/` serves the iOS and Android app-link files for `/invite/*` and `/shareId/*`. Keep them in sync with the app's bundle ID and signing certificates. In Vercel, `shutterspace.app` must serve the site directly (with `www` redirecting to it, not the reverse): Android refuses to verify app links when `assetlinks.json` is behind a redirect.
 
 ## 🤝 Contributing
 

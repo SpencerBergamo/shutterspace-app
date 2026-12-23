@@ -3,7 +3,7 @@ import { AppThemeProvider } from "@/src/context/AppThemeContext";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
-import { Share } from "react-native";
+import { Platform, Share } from "react-native";
 import { FriendCodeSheet } from "./friend-code-sheet";
 
 const mockEnsureShareCode = jest.fn(() => Promise.resolve("ABCD2345"));
@@ -120,7 +120,20 @@ describe("FriendCodeSheet: my code", () => {
         await fireEvent.press(screen.getByTestId("friend-code-copy"));
         expect(Clipboard.setStringAsync).toHaveBeenCalledWith(link);
         await fireEvent.press(screen.getByTestId("friend-code-share"));
-        expect(share).toHaveBeenCalledWith(expect.objectContaining({ url: link }));
+        // Exact match: the link must not also appear in the text, or it's sent twice.
+        expect(share).toHaveBeenCalledWith({ message: "Add me on Shutterspace", url: link });
+    });
+
+    it("puts the link in the text on Android, which ignores `url`", async () => {
+        const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction" });
+        const os = jest.replaceProperty(Platform, "OS", "android");
+        try {
+            await renderSheet();
+            await fireEvent.press(screen.getByTestId("friend-code-share"));
+            expect(share).toHaveBeenCalledWith({ message: `Add me on Shutterspace: ${link}` });
+        } finally {
+            os.restore();
+        }
     });
 });
 
