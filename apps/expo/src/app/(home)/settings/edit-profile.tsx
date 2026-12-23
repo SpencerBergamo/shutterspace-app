@@ -130,7 +130,8 @@ export default function () {
             }
 
             await updateProfile({ nickname: data.nickname, avatarKey });
-            reset(data);
+            // Drop the saved photo from the form so a later name-only save doesn't re-upload it.
+            reset({ ...data, avatar: undefined });
         } catch (e) {
             console.error("EditProfile saveChanges: ", e);
             Alert.alert("Error", "Failed to save changes. Please try again.");

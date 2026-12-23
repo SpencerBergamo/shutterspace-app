@@ -111,9 +111,10 @@ export const updateProfile = mutation({
         const profile = await getCurrentProfile(ctx);
         if (!profile) return;
 
+        // Patching a field to `undefined` deletes it, so only touch what was sent.
         await ctx.db.patch(profile._id, {
-            avatarKey: avatarKey,
-            nickname: nickname,
+            ...(avatarKey !== undefined && { avatarKey }),
+            ...(nickname !== undefined && { nickname }),
         });
     },
 });
