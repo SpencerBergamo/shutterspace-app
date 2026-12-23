@@ -1,5 +1,6 @@
 import Avatar from "@/src/components/Avatar";
 import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
+import { useFormSheetBottomInset } from "@/src/components/sheets";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import type { ShareCodeConnection } from "@shutterspace/backend/types/Friend";
@@ -37,6 +38,7 @@ function close() {
 export default function ShareProfileScreen() {
     const { code } = useLocalSearchParams<{ code: string }>();
     const { colors } = useAppTheme();
+    const bottomInset = useFormSheetBottomInset();
     const result = useQuery(api.friendships.getConnectionByShareCode, code ? { code } : "skip");
     const sendRequest = useMutation(api.friendships.sendFriendRequestByShareCode);
     const [sending, setSending] = useState(false);
@@ -111,8 +113,12 @@ export default function ShareProfileScreen() {
     }
 
     return (
-        // The sheet adds the home indicator's space below this, so no safe-area padding here.
-        <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        <View
+            style={[
+                styles.screen,
+                { backgroundColor: colors.background, paddingBottom: styles.screen.paddingBottom + bottomInset },
+            ]}
+        >
             {content}
         </View>
     );

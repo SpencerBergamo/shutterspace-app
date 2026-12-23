@@ -75,9 +75,10 @@ export function ShareCodePanel({
         if (!url) return;
         void Haptics.selectionAsync();
         try {
-            // iOS shares `url` as its own item; Android only sends `message`.
+            // iOS shares `url` as its own item, so repeating it in the text would
+            // send the link twice. Android ignores `url` and only sends `message`.
             await Share.share(
-                Platform.OS === "ios" ? { message: `${shareMessage}: ${url}`, url } : { message: `${shareMessage}: ${url}` },
+                Platform.OS === "ios" ? { message: shareMessage, url } : { message: `${shareMessage}: ${url}` },
             );
         } catch (error) {
             console.error("Couldn't share link:", error);

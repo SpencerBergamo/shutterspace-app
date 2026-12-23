@@ -41,7 +41,8 @@ export default function Avatar({
         borderColor: colors.border,
     };
 
-    const avatarUrl = ssoAvatarUrl || (avatarKey ? `https://avatar.shutterspace.app/${avatarKey}` : null) || localUri;
+    // A just-picked photo previews first, then the uploaded avatar; the sign-in photo is only a fallback.
+    const avatarUrl = localUri || (avatarKey ? `https://avatar.shutterspace.app/${avatarKey}` : null) || ssoAvatarUrl;
 
     return (
         <TouchableOpacity onPress={handlePress} onLongPress={onLongPress} style={[styles.container, containerStyle]}>

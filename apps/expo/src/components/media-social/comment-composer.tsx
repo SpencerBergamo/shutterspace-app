@@ -1,9 +1,9 @@
-import { SHEET_INSET, useSheetFooterInset } from "@/src/components/sheets";
+import { SHEET_INSET, useSheetAutoFocus, useSheetFooterInset } from "@/src/components/sheets";
 import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
 import type { PlatformIconName } from "@/src/components/PlatformIcon/platform-icon.types";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { MAX_COMMENT_LENGTH } from "@shutterspace/backend/types/Comment";
-import { forwardRef } from "react";
+import { forwardRef, useImperativeHandle, useRef } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 const SEND_SIZE = 32;
@@ -22,6 +22,7 @@ interface CommentComposerProps {
     maxLength?: number;
     /** Whether Send is enabled; by default, once there is text and nothing is sending. */
     canSend?: boolean;
+    /** Open the keyboard as the sheet opens. */
     autoFocus?: boolean;
     testID?: string;
 }
@@ -40,12 +41,15 @@ export const CommentComposer = forwardRef<TextInput, CommentComposerProps>(funct
         sendIcon = "send",
         maxLength = MAX_COMMENT_LENGTH,
         canSend: canSendProp,
-        autoFocus,
+        autoFocus = false,
         testID = "comment",
     },
     ref,
 ) {
     const { colors } = useAppTheme();
+    const inputRef = useRef<TextInput>(null);
+    useImperativeHandle(ref, () => inputRef.current as TextInput, []);
+    const nativeAutoFocus = useSheetAutoFocus(inputRef, autoFocus);
     const footerInset = useSheetFooterInset();
     const canSend = (canSendProp ?? value.trim().length > 0) && !sending;
 
@@ -77,7 +81,7 @@ export const CommentComposer = forwardRef<TextInput, CommentComposerProps>(funct
             ) : null}
             <View style={[styles.field, { backgroundColor: colors.grey3, borderColor: colors.border }]}>
                 <TextInput
-                    ref={ref}
+                    ref={inputRef}
                     testID={`${testID}-input`}
                     value={value}
                     onChangeText={onChangeText}
@@ -86,7 +90,7 @@ export const CommentComposer = forwardRef<TextInput, CommentComposerProps>(funct
                     style={[styles.input, { color: colors.text }]}
                     multiline
                     maxLength={maxLength}
-                    autoFocus={autoFocus}
+                    autoFocus={nativeAutoFocus}
                     submitBehavior="newline"
                     autoCapitalize="sentences"
                 />

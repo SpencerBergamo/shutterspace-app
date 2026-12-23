@@ -4,6 +4,7 @@ import {
   concentricRadius,
   SHEET_CARD_RADIUS,
   sheetCorner,
+  useFormSheetBottomInset,
 } from "@/src/components/sheets";
 import {
   QrScanReveal,
@@ -17,7 +18,14 @@ import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 /** Every row shares this width, centred with equal margins like the friend code sheet. */
@@ -42,6 +50,7 @@ export default function AddAlbumSheet() {
   const [input, setInput] = useState("");
   const [touched, setTouched] = useState(false);
   const insets = useSafeAreaInsets();
+  const bottomInset = useFormSheetBottomInset();
 
   const code = parseInviteInput(input);
   const showError = touched && input.trim().length > 0 && !code;
@@ -73,8 +82,9 @@ export default function AddAlbumSheet() {
     <QrScanReveal
       groupWidth={GROUP_WIDTH}
       minMargin={MIN_MARGIN}
-      // The sheet adds the bottom safe area below its content; the scanner bleeds into it.
-      bleedBottom={insets.bottom}
+      // iOS adds the bottom safe area below the content, and the scanner bleeds into it.
+      // On Android the content already reaches the screen's edge (see bottomInset).
+      bleedBottom={Platform.OS === "ios" ? insets.bottom : 0}
       parse={parseScannedInvite}
       onScanned={(scanned) => join(scanned)}
       hint="Point at an album's invite code"
@@ -88,7 +98,7 @@ export default function AddAlbumSheet() {
             // The heading shares the scan button's row; below it, the sides and bottom share one margin.
             {
               paddingHorizontal: layout.margin,
-              paddingBottom: layout.paddingBottom,
+              paddingBottom: layout.paddingBottom + bottomInset,
             },
           ]}
           accessibilityElementsHidden={layout.hidden}
