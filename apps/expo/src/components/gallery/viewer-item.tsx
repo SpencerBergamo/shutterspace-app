@@ -9,6 +9,7 @@ import {
     peekDeliveryEntry,
     videoPlaybackKey,
 } from "@/src/lib/mediaDeliveryCache";
+import { viewerRendition } from "@/src/lib/viewerRendition";
 import { Media } from "@shutterspace/backend/types/Media";
 import { useEventListener } from "expo";
 import { Image } from "expo-image";
@@ -55,8 +56,12 @@ export function ViewerItem({
     onZoomStart,
     onTap,
 }: ViewerItemProps) {
+    const { variant, previewWithThumbnail } = viewerRendition(media);
     const { thumbnail, imageCacheKey, requesting, requestingVideo, requestVideo, handleImageError } =
-        useMediaDelivery({ media, variant: "viewer" });
+        useMediaDelivery({ media, variant });
+    const { thumbnail: preview, imageCacheKey: previewCacheKey } = useMediaDelivery({
+        media: previewWithThumbnail ? media : undefined,
+    });
 
     const scale = useSharedValue(1);
     const savedScale = useSharedValue(1);
@@ -186,7 +191,7 @@ export function ViewerItem({
         ],
     }));
 
-    if (thumbnail === null) {
+    if (thumbnail === null && !preview) {
         return (
             <View style={[styles.container, { width, height }]}>
                 <Image
@@ -203,9 +208,11 @@ export function ViewerItem({
             {/* The detector stays on an untransformed view so touch coordinates don't move with the zoom. */}
             <View collapsable={false} style={{ width, height }}>
                 <Animated.View style={[{ width, height, justifyContent: "center", alignItems: "center" }, animatedStyle]}>
-                    {thumbnail ? (
+                    {thumbnail || preview ? (
                         <Image
-                            source={{ uri: thumbnail, cacheKey: imageCacheKey }}
+                            source={thumbnail ? { uri: thumbnail, cacheKey: imageCacheKey } : undefined}
+                            placeholder={preview ? { uri: preview, cacheKey: previewCacheKey } : undefined}
+                            placeholderContentFit="contain"
                             style={{ width, height }}
                             contentFit="contain"
                             cachePolicy="memory-disk"
@@ -227,7 +234,7 @@ export function ViewerItem({
         return (
             <ViewerVideo
                 media={media}
-                thumbnail={thumbnail}
+                thumbnail={thumbnail ?? undefined}
                 imageCacheKey={imageCacheKey}
                 isViewable={isViewable}
                 width={width}
@@ -243,7 +250,7 @@ export function ViewerItem({
         <View style={[styles.container, { width, height }]}>
             {poster}
 
-            {requesting && !thumbnail ? (
+            {requesting && !thumbnail && !preview ? (
                 <ActivityIndicator
                     style={StyleSheet.absoluteFill}
                     size="large"

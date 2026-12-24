@@ -108,7 +108,7 @@ function imageTypeForObjectId(objectId: string): { extension: string; contentTyp
 
 /**
  * Pick the bytes to publish for a cover: the custom `cover.jpg`, else the gallery
- * image's ~400px thumbnail when its row has one, else the original. Videos use the
+ * image's thumbnail when its row has one, else the original. Videos use the
  * Stream poster. Returns null when nothing safe can be published.
  */
 export function selectPublicCoverSource(
