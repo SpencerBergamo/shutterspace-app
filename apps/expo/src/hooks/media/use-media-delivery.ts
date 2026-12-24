@@ -17,7 +17,7 @@ import {
 interface UseMediaDeliveryProps {
     media: Media | undefined;
     /**
-     * "grid" (default): tile-sized thumbnail / video still.
+     * "grid" (default): image thumbnail / tile-sized video still.
      * "viewer": original image / full-size video poster, cached separately.
      */
     variant?: MediaDeliveryVariant;

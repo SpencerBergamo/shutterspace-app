@@ -46,7 +46,7 @@ describe("thumbnailResize", () => {
     it("constrains the long edge and never upscales", () => {
         expect(thumbnailResize(4032, 3024)).toEqual({ width: THUMBNAIL_LONG_EDGE });
         expect(thumbnailResize(3024, 4032)).toEqual({ height: THUMBNAIL_LONG_EDGE });
-        expect(thumbnailResize(400, 300)).toBeNull();
+        expect(thumbnailResize(1200, 900)).toBeNull();
     });
 });
 
@@ -55,7 +55,7 @@ describe("generateThumbnail", () => {
         // An EXIF-rotated portrait: the picker may report 4032×3024, but the decoded
         // (orientation-corrected) image is 3024×4032.
         mockDecoded = fakeImage(3024, 4032, "file:///decoded.jpg");
-        mockResized = fakeImage(300, 400, "file:///thumb.jpg");
+        mockResized = fakeImage(900, 1200, "file:///thumb.jpg");
 
         const result = await generateThumbnail("file:///photo.heic");
 
@@ -68,7 +68,7 @@ describe("generateThumbnail", () => {
 
     it("sizes a landscape by its width", async () => {
         mockDecoded = fakeImage(4032, 3024, "file:///decoded.jpg");
-        mockResized = fakeImage(400, 300, "file:///thumb.jpg");
+        mockResized = fakeImage(1200, 900, "file:///thumb.jpg");
 
         await generateThumbnail("file:///photo.jpg");
 

@@ -2,12 +2,13 @@ import { File } from "expo-file-system";
 import { ImageManipulator, SaveFormat, type ImageRef } from "expo-image-manipulator";
 
 /**
- * Grid thumbnails (#11): a ~400px JPEG uploaded next to each original so gallery
- * tiles (~130pt, ~400px at 3x) don't download multi-megabyte originals.
+ * Thumbnails (#11, #56): a 1200px JPEG uploaded next to each original. The grid and
+ * the full-screen viewer share it, so opening a photo needs no second download and
+ * the multi-megabyte original is only fetched to save it.
  */
 
 /** Long edge of the generated thumbnail, in pixels. */
-export const THUMBNAIL_LONG_EDGE = 400;
+export const THUMBNAIL_LONG_EDGE = 1200;
 /** JPEG quality (0–1). */
 export const THUMBNAIL_QUALITY = 0.7;
 
@@ -32,7 +33,7 @@ export function thumbnailResize(
  *
  * The source is decoded first (both platforms apply EXIF orientation while loading:
  * iOS via ImageFixOrientationTransformer, Android via Expo's image loader), and the
- * resize is chosen from that upright image so the long edge is always 400px.
+ * resize is chosen from that upright image so the long edge is never over `THUMBNAIL_LONG_EDGE`.
  */
 export async function generateThumbnail(sourceUri: string): Promise<{ uri: string; size: number }> {
   const decodeContext = ImageManipulator.manipulate(sourceUri);
