@@ -1,6 +1,7 @@
 import type { UploadAsset } from "@/src/lib/uploads/types";
 import { baseFilename, EXTENSION_TO_MIME, isAllowedExtension, MAX_SIZE } from "@/src/utils/mediaHelper";
-import { File } from "expo-file-system";
+import * as Crypto from "expo-crypto";
+import { File, Paths } from "expo-file-system";
 import { Asset, MediaType } from "expo-media-library";
 
 /**
@@ -15,12 +16,17 @@ export function libraryAssetKey(id: string): string {
 
 export type PreparedLibraryAsset =
     | { ok: true; asset: UploadAsset }
-    | { ok: false; id: string; filename?: string; reason: string };
+    | { ok: false; id: string; filename?: string; reason: string; /** Underlying error, for diagnostics. */ detail?: string };
 
 /**
  * Resolves a photo-library asset to a local file and shapes it for the upload queue,
  * with the same type and size rules as the image picker path (`validateAssets`).
  * On iOS this may download the original from iCloud first.
+ *
+ * The file is copied into the app's cache and the returned `uri` is that copy: the
+ * library's own file sits outside the app's sandbox, and access to it isn't
+ * guaranteed to last until the queue gets to it. The caller owns the copy (enqueue
+ * with `deleteFileOnSuccess`, or `discardPreparedAsset`).
  */
 export async function prepareLibraryAsset(id: string): Promise<PreparedLibraryAsset> {
     try {
@@ -41,11 +47,15 @@ export async function prepareLibraryAsset(id: string): Promise<PreparedLibraryAs
             return { ok: false, id, filename: info.filename, reason: `Larger than the ${limit} MB limit for ${type}s.` };
         }
 
+        const uriExtension = info.uri.match(/\.(\w+)(?:[?#].*)?$/)?.[1] ?? extension;
+        const copy = new File(Paths.cache, `upload-${Crypto.randomUUID()}.${uriExtension}`);
+        await new File(info.uri).copy(copy);
+
         return {
             ok: true,
             asset: {
                 assetId: libraryAssetKey(info.id),
-                uri: info.uri,
+                uri: copy.uri,
                 filename: baseFilename(info.filename),
                 extension,
                 mimeType: EXTENSION_TO_MIME[extension],
@@ -60,6 +70,21 @@ export async function prepareLibraryAsset(id: string): Promise<PreparedLibraryAs
         };
     } catch (error) {
         console.warn("Couldn't prepare library asset", id, error);
-        return { ok: false, id, reason: "The file couldn't be read." };
+        return {
+            ok: false,
+            id,
+            reason: "The file couldn't be read.",
+            detail: error instanceof Error ? error.message : String(error),
+        };
+    }
+}
+
+/** Deletes the cache copy of a prepared asset that won't be enqueued. */
+export function discardPreparedAsset(asset: UploadAsset) {
+    try {
+        const file = new File(asset.uri);
+        if (file.exists) file.delete();
+    } catch (error) {
+        console.warn("Couldn't delete prepared upload copy", error);
     }
 }

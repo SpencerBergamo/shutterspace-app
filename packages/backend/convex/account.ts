@@ -189,7 +189,7 @@ export const nextOwnMediaBatch = internalQuery({
  */
 type RowTable =
     | "reactions" | "mediaReports" | "inviteCodes" | "albumMembers" | "friendships"
-    | "notifications" | "inboxState";
+    | "notifications" | "inboxState" | "uploadFailures";
 
 export const deleteAccountRowsBatch = internalMutation({
     args: { profileId: v.id("profiles") },
@@ -223,6 +223,7 @@ export const deleteAccountRowsBatch = internalMutation({
             () => ctx.db.query("friendships").withIndex("by_recipientId", q => q.eq("recipientId", profileId)).take(budget),
             () => ctx.db.query("notifications").withIndex("by_recipient_updatedAt", q => q.eq("recipientId", profileId)).take(budget),
             () => ctx.db.query("inboxState").withIndex("by_profileId", q => q.eq("profileId", profileId)).take(budget),
+            () => ctx.db.query("uploadFailures").withIndex("by_profileId", q => q.eq("profileId", profileId)).take(budget),
         ];
         for (const next of tables) {
             const rows = await next();

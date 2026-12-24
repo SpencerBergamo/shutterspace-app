@@ -3,7 +3,8 @@ import { GalleryVideoBadge } from "@/src/components/gallery/gallery-video-badge"
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { useMediaUpload } from "@/src/hooks/media/use-media-upload";
 import { useUploadedAssetKeys } from "@/src/hooks/media/use-uploaded-asset-keys";
-import { libraryAssetKey, prepareLibraryAsset } from "@/src/lib/uploads/library-assets";
+import { discardPreparedAsset, libraryAssetKey, prepareLibraryAsset } from "@/src/lib/uploads/library-assets";
+import { reportRejectedAsset } from "@/src/lib/uploads/upload-queue";
 import { FlashList } from "@shopify/flash-list";
 import * as Haptics from "expo-haptics";
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
@@ -128,13 +129,18 @@ export function AlbumUploadSheet({
             for (const id of selected) prepared.push(await prepareLibraryAsset(id));
 
             // Re-check: an upload may have committed while the sheet was open.
-            const fresh = prepared
-                .flatMap((result) => (result.ok ? [result.asset] : []))
-                .filter((asset) => !keys.uploaded.has(asset.assetId) && !keys.inFlight.has(asset.assetId));
-            for (const asset of fresh) enqueue(albumId, asset, { albumTitle });
+            const ready = prepared.flatMap((result) => (result.ok ? [result.asset] : []));
+            const isNew = (key: string) => !keys.uploaded.has(key) && !keys.inFlight.has(key);
+            const fresh = ready.filter((asset) => isNew(asset.assetId));
+            for (const asset of ready) if (!isNew(asset.assetId)) discardPreparedAsset(asset);
+            // The queue owns the cache copies and deletes them when done.
+            for (const asset of fresh) enqueue(albumId, asset, { albumTitle, deleteFileOnSuccess: true });
             if (fresh.length) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
             const failed = prepared.flatMap((result) => (result.ok ? [] : [result]));
+            for (const f of failed) {
+                reportRejectedAsset(albumId, f.detail ?? f.reason, f.filename?.split(".").pop());
+            }
             close();
             if (failed.length) {
                 setTimeout(() => {

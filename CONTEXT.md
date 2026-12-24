@@ -140,6 +140,8 @@ Two deliberate asymmetries:
   to the target album's R2 prefix, videos only change album.
 - **Flag** — A member may flag someone else's media as inappropriate
   (`mediaReports`, one per member per media). No review queue yet.
+- **Upload failures**: uploads that fail on the device are recorded in `uploadFailures` (latest 50
+  per profile, no filenames or URLs) and logged, since they never reach Cloudflare.
 
 ## Storage & subscriptions
 

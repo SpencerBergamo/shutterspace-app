@@ -3,9 +3,10 @@ import { api } from "@shutterspace/backend/convex/_generated/api";
 import type { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import type { ConvexReactClient } from "convex/react";
 import { ConvexError } from "convex/values";
-import { File, UploadType } from "expo-file-system";
+import Constants from "expo-constants";
+import { File, UploadType, type UploadOptions, type UploadResult } from "expo-file-system";
 import { addNetworkStateListener, getNetworkStateAsync, type NetworkState } from "expo-network";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import { generateThumbnail } from "./thumbnail";
 import type { MediaIdentifier, ThumbnailState, UploadAsset, UploadTarget } from "./types";
 
@@ -38,6 +39,8 @@ const SIMULATED_UPLOAD_MS = 1_200;
  * than `MAX_ATTEMPTS` so a broken thumbnail never costs the user the original.
  */
 const THUMBNAIL_MAX_ATTEMPTS = 3;
+/** A transfer that moves no bytes for this long is cancelled and retried. */
+const STALL_TIMEOUT_MS = 60_000;
 /** `error` on jobs parked because the device is offline (UIs key off this). */
 export const OFFLINE_REASON = "Waiting for connection";
 
@@ -362,9 +365,40 @@ async function prepareTarget(job: PendingUpload, convex: ConvexReactClient): Pro
 }
 
 /**
- * Streams the file natively from disk (no JS blob in memory). A background session on iOS
- * lets the transfer continue briefly if the app is backgrounded mid-upload.
+ * `File.upload` in a foreground session, cancelled if it stops making progress.
+ *
+ * Not a background session: iOS schedules those itself and can defer them
+ * indefinitely without an error, and since jobs run one at a time a single stuck
+ * transfer blocks the whole queue. The cost is that a transfer drops when the app is
+ * suspended; the queue then retries it.
  */
+async function uploadWithStallTimeout(file: File, url: string, options: UploadOptions): Promise<UploadResult> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await new Promise<UploadResult>((resolve, reject) => {
+      const arm = () => {
+        clearTimeout(timer);
+        const armedAt = Date.now();
+        timer = setTimeout(() => {
+          // Fired very late: the app was suspended, not the transfer stalled. Start over.
+          if (Date.now() - armedAt > STALL_TIMEOUT_MS * 1.5) return arm();
+          // Reject first, so a native task that ignores the cancel can't hang the queue.
+          reject(new Error(`Upload stalled: no progress for ${STALL_TIMEOUT_MS / 1000}s`));
+          controller.abort();
+        }, STALL_TIMEOUT_MS);
+      };
+      arm();
+      file
+        .upload(url, { ...options, sessionType: "foreground", signal: controller.signal, onProgress: arm })
+        .then(resolve, reject);
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Streams the file natively from disk (no JS blob in memory). */
 async function transferFile(asset: UploadAsset, target: UploadTarget): Promise<MediaIdentifier> {
   const file = new File(asset.uri);
   if (!file.exists) throw new PermanentUploadError("The file is no longer on this device.");
@@ -372,19 +406,17 @@ async function transferFile(asset: UploadAsset, target: UploadTarget): Promise<M
   const result =
     target.kind === "r2"
       ? // R2 presigned PUT: raw bytes; Content-Type (and length) must match the signature.
-      await file.upload(target.url, {
+      await uploadWithStallTimeout(file, target.url, {
         httpMethod: "PUT",
         uploadType: UploadType.BINARY_CONTENT,
         headers: { "Content-Type": target.contentType },
-        sessionType: "background",
       })
       : // Stream direct creator upload: multipart POST with a `file` field.
-      await file.upload(target.url, {
+      await uploadWithStallTimeout(file, target.url, {
         httpMethod: "POST",
         uploadType: UploadType.MULTIPART,
         fieldName: "file",
         mimeType: asset.mimeType,
-        sessionType: "background",
       });
 
   const { status } = result;
@@ -479,11 +511,10 @@ async function uploadThumbnail(
   }
 
   const target = thumb.target!;
-  const { status } = await new File(thumb.uri!).upload(target.url, {
+  const { status } = await uploadWithStallTimeout(new File(thumb.uri!), target.url, {
     httpMethod: "PUT",
     uploadType: UploadType.BINARY_CONTENT,
     headers: { "Content-Type": target.contentType },
-    sessionType: "background",
   });
   if (status < 200 || status >= 300) {
     // 4xx other than 408/429: the signature was refused; sign a fresh one next attempt.
@@ -516,10 +547,56 @@ async function commitMedia(job: PendingUpload, convex: ConvexReactClient) {
   });
 }
 
+/**
+ * Best effort: tells the backend an upload failed on this device. Failures before the
+ * file reaches R2 or Stream are invisible to both otherwise. URLs are stripped (they
+ * can be signed, or contain filenames).
+ */
+function reportFailure(report: {
+  albumId: Id<"albums">;
+  stage: string;
+  error: string;
+  final: boolean;
+  attempts: number;
+  mediaType?: string;
+  extension?: string;
+  size?: number;
+}) {
+  if (!client) return;
+  client
+    .mutation(api.reports.reportUploadFailure, {
+      ...report,
+      error: report.error.replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, "<url>"),
+      platform: Platform.OS,
+      osVersion: String(Platform.Version),
+      appVersion: Constants.expoConfig?.version,
+    })
+    .catch((error) => console.warn("[upload-queue] couldn't report failure", error));
+}
+
+/** Reports a photo or video that couldn't be prepared, so never entered the queue. */
+export function reportRejectedAsset(albumId: Id<"albums">, error: string, extension?: string) {
+  reportFailure({ albumId, stage: "select", error, final: true, attempts: 0, extension });
+}
+
 function handleFailure(assetId: string, error: unknown) {
   const job = getJob(assetId);
   if (!job) return;
   const message = describeUploadError(error);
+
+  const report = (final: boolean, attempts: number) => {
+    if (job.simulated) return;
+    reportFailure({
+      albumId: job.albumId,
+      stage: job.stage ?? "unknown",
+      error: message,
+      final,
+      attempts,
+      mediaType: job.type,
+      extension: job.asset?.extension,
+      size: job.asset?.size,
+    });
+  };
 
   if (error instanceof TargetRejectedError) {
     // Restart from a fresh signed URL; still counts toward the attempt budget.
@@ -529,6 +606,7 @@ function handleFailure(assetId: string, error: unknown) {
   if (isPermanent(error)) {
     console.warn(`[upload-queue] ${assetId} failed permanently: ${message}`);
     patch(assetId, { status: "error", error: message, nextAttemptAt: undefined });
+    report(true, job.retryCount + 1);
     return;
   }
 
@@ -536,8 +614,11 @@ function handleFailure(assetId: string, error: unknown) {
   if (attempts >= MAX_ATTEMPTS) {
     console.warn(`[upload-queue] ${assetId} gave up after ${attempts} attempts: ${message}`);
     patch(assetId, { status: "error", error: message, retryCount: attempts, nextAttemptAt: undefined });
+    report(true, attempts);
     return;
   }
+  // First failure too: users often close the app long before the last attempt.
+  if (attempts === 1 && online) report(false, attempts);
 
   const delay = backoffDelay(attempts);
   console.warn(`[upload-queue] ${assetId} attempt ${attempts} failed (${message}); retrying in ${delay}ms`);
