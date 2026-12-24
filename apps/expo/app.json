@@ -14,6 +14,7 @@
       "usesAppleSignIn": true,
       "supportsTablet": true,
       "bundleIdentifier": "org.bbtechnologies.shutterspace",
+      "appleTeamId": "CP4Q4CVK88",
       "googleServicesFile": "./GoogleService-Info.plist",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
@@ -162,6 +163,10 @@
       "eas": {
         "projectId": "6b2ea930-bc68-4cea-9720-6f4df870d758"
       }
+    },
+    "runtimeVersion": "1.0.0",
+    "updates": {
+      "url": "https://u.expo.dev/6b2ea930-bc68-4cea-9720-6f4df870d758"
     }
   }
 }

@@ -30,6 +30,9 @@ import Animated, {
     useSharedValue,
     withTiming,
 } from "react-native-reanimated";
+import { clampTranslate, contentPointAt, translateToHold } from "./zoom-transform";
+
+const DOUBLE_TAP_SCALE = 2;
 
 interface ViewerItemProps {
     media: Media;
@@ -59,8 +62,12 @@ export function ViewerItem({
     const savedScale = useSharedValue(1);
     const translateX = useSharedValue(0);
     const translateY = useSharedValue(0);
-    const savedTranslateX = useSharedValue(0);
-    const savedTranslateY = useSharedValue(0);
+    // Set while two fingers are down: the scale to multiply the pinch's by, and the
+    // content point held under the fingers.
+    const pinching = useSharedValue(false);
+    const pinchBaseScale = useSharedValue(1);
+    const pinchPointX = useSharedValue(0);
+    const pinchPointY = useSharedValue(0);
 
     const notifyZoom = useCallback(
         (zoomed: boolean) => {
@@ -80,27 +87,40 @@ export function ViewerItem({
             savedScale.set(1);
             translateX.set(withTiming(0, { duration: 200 }));
             translateY.set(withTiming(0, { duration: 200 }));
-            savedTranslateX.set(0);
-            savedTranslateY.set(0);
             notifyZoom(false);
         }
-    }, [isViewable, notifyZoom, scale, savedScale, translateX, translateY, savedTranslateX, savedTranslateY]);
+    }, [isViewable, notifyZoom, scale, savedScale, translateX, translateY]);
 
     const pinchGesture = Gesture.Pinch()
         .onStart(() => {
             runOnJS(notifyZoomStart)();
         })
         .onUpdate((event) => {
-            scale.set(savedScale.get() * event.scale);
+            // iOS keeps the pinch alive after one finger lifts, with the focal point
+            // jumping to the other: hold still, and re-anchor if a second one returns.
+            if (event.numberOfPointers < 2) {
+                pinching.set(false);
+                savedScale.set(scale.get());
+                return;
+            }
+            if (!pinching.get()) {
+                pinching.set(true);
+                pinchBaseScale.set(scale.get() / event.scale);
+                pinchPointX.set(contentPointAt(event.focalX, translateX.get(), scale.get(), width));
+                pinchPointY.set(contentPointAt(event.focalY, translateY.get(), scale.get(), height));
+            }
+            const zoom = pinchBaseScale.get() * event.scale;
+            scale.set(zoom);
+            translateX.set(translateToHold(pinchPointX.get(), event.focalX, zoom, width));
+            translateY.set(translateToHold(pinchPointY.get(), event.focalY, zoom, height));
         })
         .onEnd(() => {
+            pinching.set(false);
             if (scale.get() < 1) {
                 scale.set(withTiming(1));
                 savedScale.set(1);
                 translateX.set(withTiming(0));
                 translateY.set(withTiming(0));
-                savedTranslateX.set(0);
-                savedTranslateY.set(0);
                 runOnJS(notifyZoom)(false);
             } else {
                 savedScale.set(scale.get());
@@ -118,47 +138,30 @@ export function ViewerItem({
                 manager.fail();
             }
         })
-        .onUpdate((event) => {
+        // Per-event deltas, so a pinch that moves the content mid-pan doesn't make it jump.
+        .onChange((event) => {
             const zoom = savedScale.get();
-            if (zoom > 1) {
-                const maxTranslateX = (width * zoom - width) / 2;
-                const maxTranslateY = (height * zoom - height) / 2;
-
-                translateX.set(
-                    Math.max(
-                        -maxTranslateX,
-                        Math.min(maxTranslateX, savedTranslateX.get() + event.translationX),
-                    ),
-                );
-                translateY.set(
-                    Math.max(
-                        -maxTranslateY,
-                        Math.min(maxTranslateY, savedTranslateY.get() + event.translationY),
-                    ),
-                );
-            }
-        })
-        .onEnd(() => {
-            if (savedScale.get() > 1) {
-                savedTranslateX.set(translateX.get());
-                savedTranslateY.set(translateY.get());
-            }
+            if (zoom <= 1 || pinching.get()) return;
+            translateX.set(clampTranslate(translateX.get() + event.changeX, zoom, width));
+            translateY.set(clampTranslate(translateY.get() + event.changeY, zoom, height));
         });
 
     const doubleTapGesture = Gesture.Tap()
         .numberOfTaps(2)
-        .onEnd(() => {
-            if (scale.get() > 1) {
+        .onEnd((event) => {
+            if (savedScale.get() > 1) {
                 scale.set(withTiming(1));
                 savedScale.set(1);
                 translateX.set(withTiming(0));
                 translateY.set(withTiming(0));
-                savedTranslateX.set(0);
-                savedTranslateY.set(0);
                 runOnJS(notifyZoom)(false);
             } else {
-                scale.set(withTiming(2));
-                savedScale.set(2);
+                const pointX = contentPointAt(event.x, translateX.get(), scale.get(), width);
+                const pointY = contentPointAt(event.y, translateY.get(), scale.get(), height);
+                scale.set(withTiming(DOUBLE_TAP_SCALE));
+                savedScale.set(DOUBLE_TAP_SCALE);
+                translateX.set(withTiming(translateToHold(pointX, event.x, DOUBLE_TAP_SCALE, width)));
+                translateY.set(withTiming(translateToHold(pointY, event.y, DOUBLE_TAP_SCALE, height)));
                 runOnJS(notifyZoom)(true);
             }
         });
@@ -197,23 +200,26 @@ export function ViewerItem({
 
     const poster = (
         <GestureDetector gesture={composedGesture}>
-            <Animated.View style={[{ width, height, justifyContent: "center", alignItems: "center" }, animatedStyle]}>
-                {thumbnail ? (
-                    <Image
-                        source={{ uri: thumbnail, cacheKey: imageCacheKey }}
-                        style={{ width, height }}
-                        contentFit="contain"
-                        cachePolicy="memory-disk"
-                        recyclingKey={media._id}
-                        transition={0}
-                        onError={() => {
-                            void handleImageError();
-                        }}
-                    />
-                ) : (
-                    <ActivityIndicator size="large" color="white" />
-                )}
-            </Animated.View>
+            {/* The detector stays on an untransformed view so touch coordinates don't move with the zoom. */}
+            <View collapsable={false} style={{ width, height }}>
+                <Animated.View style={[{ width, height, justifyContent: "center", alignItems: "center" }, animatedStyle]}>
+                    {thumbnail ? (
+                        <Image
+                            source={{ uri: thumbnail, cacheKey: imageCacheKey }}
+                            style={{ width, height }}
+                            contentFit="contain"
+                            cachePolicy="memory-disk"
+                            recyclingKey={media._id}
+                            transition={0}
+                            onError={() => {
+                                void handleImageError();
+                            }}
+                        />
+                    ) : (
+                        <ActivityIndicator size="large" color="white" />
+                    )}
+                </Animated.View>
+            </View>
         </GestureDetector>
     );
 
