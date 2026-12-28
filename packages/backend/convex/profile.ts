@@ -3,7 +3,6 @@ import { Profile, PublicProfile } from "../types/Profile";
 import { isPendingAccountDeletion } from "./lib/accountDeletion";
 import { getCurrentProfile } from "./lib/auth";
 import { internalQuery, mutation, query } from "./_generated/server";
-import { DEFAULT_STORAGE_LIMIT_BYTES } from "./lib/storage";
 
 
 // --------------------------------
@@ -39,7 +38,6 @@ export const createNewProfile = mutation({
             nickname: nickname ?? email.split('@')[0],
             ssoAvatarUrl: ssoAvatar ?? session.pictureUrl,
             // ADR-0004: usage lives in `storageUsage` (created on first upload).
-            storageLimitBytes: DEFAULT_STORAGE_LIMIT_BYTES,
         })
     }
 })

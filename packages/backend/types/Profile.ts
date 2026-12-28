@@ -12,6 +12,7 @@ export interface Profile {
     shareCode?: string;
     // ADR-0004: per-user global storage accounting.
     storageUsedBytes?: number;
+    /** @deprecated Unused: the storage limit was removed. */
     storageLimitBytes?: number;
     /** @deprecated Dual-read until dropLegacyProfileStorageQuota. */
     storageQuota?: number;

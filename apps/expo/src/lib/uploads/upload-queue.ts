@@ -48,7 +48,7 @@ export const OFFLINE_REASON = "Waiting for connection";
 // Errors
 // ---------------------------------------------------------------------------
 
-/** Won't succeed by retrying (validation, permissions, archived album, quota, missing file). */
+/** Won't succeed by retrying (validation, permissions, archived album, missing file). */
 class PermanentUploadError extends Error { }
 /** The signed upload URL was refused (expired / already used); get a fresh one and retry. */
 class TargetRejectedError extends Error { }
@@ -330,7 +330,7 @@ async function runStages(assetId: string, convex: ConvexReactClient) {
   }
 }
 
-/** Exact byte size: required by the backend (quota check, and signed into R2 URLs). */
+/** Exact byte size: required by the backend (per-file cap, usage tracking, and signed into R2 URLs). */
 function resolveSize(asset: UploadAsset): number {
   if (asset.size && asset.size > 0) return asset.size;
   const file = new File(asset.uri);

@@ -1,8 +1,10 @@
 import { Doc, Id } from "../_generated/dataModel";
 import { MutationCtx, QueryCtx } from "../_generated/server";
 
-/** ADR-0004: default free-tier storage cap — 5 GB. */
-export const DEFAULT_STORAGE_LIMIT_BYTES = 5_368_709_120;
+/**
+ * Per-profile storage usage. Tracked only: there is no limit on how much a user
+ * can store (per-file caps live in lib/uploadPolicy.ts).
+ */
 
 /**
  * Bytes used, read from the `storageUsage` row. Falls back to the legacy
@@ -16,10 +18,6 @@ export function resolveBytesUsed(
     return usage?.bytesUsed ?? profile.storageUsedBytes ?? 0;
 }
 
-export function storageLimit(profile: Pick<Doc<"profiles">, "storageLimitBytes">): number {
-    return profile.storageLimitBytes ?? DEFAULT_STORAGE_LIMIT_BYTES;
-}
-
 /** Bytes a media row holds in storage: the original plus its grid thumbnail. */
 export function mediaStorageBytes(
     media: Pick<Doc<"media">, "size" | "thumbSize">,
@@ -30,15 +28,6 @@ export function mediaStorageBytes(
 /** Apply a delta to a byte count, clamped at zero. */
 export function applyStorageDelta(current: number, deltaBytes: number): number {
     return Math.max(0, current + deltaBytes);
-}
-
-/** ADR-0004 enforcement: would this upload exceed the user's cap? */
-export function wouldExceedQuota(
-    usedBytes: number,
-    limitBytes: number,
-    incomingSize: number,
-): boolean {
-    return usedBytes + incomingSize > limitBytes;
 }
 
 export async function getStorageUsageRow(

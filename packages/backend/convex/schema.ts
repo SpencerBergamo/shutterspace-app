@@ -28,6 +28,7 @@ export default defineSchema({
         // `storageUsage` so uploads don't rewrite the profile. Read only as a
         // fallback until `backfillStorageUsage` has run; no longer written.
         storageUsedBytes: v.optional(v.number()),
+        // Unused: the storage limit was removed. Kept because existing rows have it.
         storageLimitBytes: v.optional(v.number()),
         // ADR-0004 legacy — drop via dropLegacyProfileStorageQuota
         storageQuota: v.optional(v.number()),

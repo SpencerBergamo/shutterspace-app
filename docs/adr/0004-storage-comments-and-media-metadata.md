@@ -19,6 +19,9 @@ features needed a moderation model consistent with ADR-0001.
 
 ### Storage (per-user, global)
 
+> Partly superseded (2026-12): the storage limit and its enforcement (point 4) were
+> removed. Usage is still tracked, in the `storageUsage` table.
+
 1. Replace `storageQuota` with two fields on `profiles`:
    - **`storageUsedBytes`** — running total of bytes currently stored by this
      profile **globally** (all albums).

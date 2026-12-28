@@ -375,10 +375,10 @@ describe("thumbnail step", () => {
     expect(originalUploads()).toHaveLength(1);
   });
 
-  test("a permanent thumbnail error (e.g. quota) commits the original without a thumbnail", async () => {
+  test("a permanent thumbnail error (e.g. rejected by the backend) commits the original without a thumbnail", async () => {
     action.mockImplementation((_ref: unknown, args: { filename: string; imageId?: string }) =>
       args.imageId
-        ? Promise.reject(new ConvexError("Storage limit reached"))
+        ? Promise.reject(new ConvexError("Image already committed"))
         : Promise.resolve({ uploadUrl: `https://r2/${args.filename}`, imageId: `${args.filename}.jpg`, contentType: "image/jpeg" }),
     );
     enqueueUpload(ALBUM, image());

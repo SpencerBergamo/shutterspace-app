@@ -15,7 +15,7 @@ export interface UploadAsset {
   height?: number;
   /** Video length in milliseconds (the app-wide unit; see `formatVideoDuration`). */
   duration?: number;
-  /** Bytes; used for the storage quota check. */
+  /** Bytes; checked against the per-file cap and counted toward usage. */
   size?: number;
   /** EXIF `DateTimeOriginal` or ISO string; the backend normalizes it to epoch ms. */
   dateTaken?: string;

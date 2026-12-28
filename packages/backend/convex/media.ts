@@ -27,10 +27,7 @@ import { getAlbumMediaById } from "./lib/mediaById";
 import { VIDEO_STATUS_POLL_DELAYS_MS } from "./lib/streamStatus";
 import {
     adjustStorageUsed,
-    getBytesUsed,
     mediaStorageBytes,
-    storageLimit,
-    wouldExceedQuota,
 } from "./lib/storage";
 import { assertValidSize, MAX_THUMBNAIL_BYTES } from "./lib/uploadPolicy";
 import { syncPublicCover } from "./lib/publicCoverSync";
@@ -427,28 +424,6 @@ export const listMediaForAlbum = internalQuery({
         return await ctx.db.query('media')
             .withIndex('by_albumId', q => q.eq('albumId', albumId))
             .collect();
-    },
-})
-
-/**
- * ADR-0004: quota gate for upload-URL mint time. Throws if the authenticated
- * caller's projected usage would exceed their storage limit.
- */
-export const assertStorageWithinQuota = internalQuery({
-    args: { incomingSize: v.optional(v.number()) },
-    handler: async (ctx, { incomingSize }) => {
-        const identity = await ctx.auth.getUserIdentity();
-        if (!identity) throw new Error('Not authenticated');
-
-        const profile = await ctx.db.query('profiles')
-            .withIndex('by_firebase_uid', q => q.eq('firebaseUID', identity.user_id as string))
-            .first();
-        if (!profile) throw new Error('User Profile Not Found');
-
-        const used = await getBytesUsed(ctx, profile);
-        if (wouldExceedQuota(used, storageLimit(profile), incomingSize ?? 0)) {
-            throw new Error('Storage limit reached. Free up space or upgrade your plan.');
-        }
     },
 })
 

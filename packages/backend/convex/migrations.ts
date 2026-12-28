@@ -7,8 +7,8 @@ import { syncPublicCover } from "./lib/publicCoverSync";
 import { currentPublicCoverRevision, needsPublicCoverBackfill } from "./lib/publicCover";
 import { parseExifToEpoch } from "./lib/dates";
 import {
-    DEFAULT_STORAGE_LIMIT_BYTES,
     getStorageUsageRow,
+    mediaStorageBytes,
     resolveBytesUsed,
 } from "./lib/storage";
 
@@ -372,8 +372,7 @@ export const migrateAlbumLifecycleAndTimes = backfillAlbumLifecycleAndTimes;
 // -----------------------------------------------------------------------------
 
 /**
- * Phase 1 (ADR-0004): recompute usage from media into `storageUsage` and
- * backfill missing `storageLimitBytes`. KEEPS legacy `storageQuota` for older
+ * Phase 1 (ADR-0004): recompute usage from media into `storageUsage`. KEEPS legacy `storageQuota` for older
  * clients. Does not write `profiles.storageUsedBytes` (see backfillStorageUsage).
  * Safe to re-run: overwrites each profile's usage with the recomputed total.
  */
@@ -389,22 +388,13 @@ export const backfillProfileStorageAccounting = internalMutation({
             // Skip soft-deleted media still present during the dual-write window.
             if ((m as { isDeleted?: boolean }).isDeleted) continue;
             const prev = usedByProfile.get(m.createdBy) ?? 0;
-            usedByProfile.set(m.createdBy, prev + (m.size ?? 0));
+            usedByProfile.set(m.createdBy, prev + mediaStorageBytes(m));
         }
 
         let profilesPatched = 0;
         const profiles = await ctx.db.query("profiles").collect();
         for (const profile of profiles) {
-            const legacy = profile as unknown as {
-                storageLimitBytes?: number;
-            };
-
             await setStorageUsage(ctx, profile._id, usedByProfile.get(profile._id) ?? 0);
-            if (legacy.storageLimitBytes === undefined) {
-                await ctx.db.patch(profile._id, {
-                    storageLimitBytes: DEFAULT_STORAGE_LIMIT_BYTES,
-                });
-            }
             profilesPatched++;
         }
 

@@ -70,7 +70,7 @@ export const prepareImageUpload = action({
         filename: v.string(),
         contentType: v.string(),
         extension: v.string(),
-        /** Exact byte size. Required: it's checked against the quota and signed into the URL. */
+        /** Exact byte size. Required: it's checked against the per-file cap and signed into the URL. */
         incomingSize: v.number(),
     },
     handler: async (ctx, { albumId, contentType: rawContentType, extension: rawExtension, incomingSize }): Promise<{ uploadUrl: string, imageId: string, contentType: string }> => {
@@ -81,7 +81,6 @@ export const prepareImageUpload = action({
         if (!membership || membership === 'not-a-member') throw new Error("Not a member of this album");
 
         await ctx.runQuery(internal.albums.assertAlbumAcceptsUploads, { albumId });
-        await ctx.runQuery(internal.media.assertStorageWithinQuota, { incomingSize });
 
         const imageId = `${uuidv4()}.${extension}`;
 
@@ -90,7 +89,7 @@ export const prepareImageUpload = action({
             Key: galleryObjectKey(albumId, imageId),
             ContentType: contentType,
             // Signed into the URL: R2 rejects a body of any other length, so the size we
-            // charged against the quota is the size that gets stored.
+            // validated is the size that gets stored.
             ContentLength: incomingSize,
         }), { expiresIn: MEDIA_DELIVERY_URL_TTL_SECONDS });
 
@@ -101,8 +100,8 @@ export const prepareImageUpload = action({
 
 /**
  * Signed PUT for an image's grid thumbnail (`<uuid>-thumb.jpg` next to the original).
- * Same gates as the original: membership, album accepting uploads, JPEG only, exact
- * size under the thumbnail cap and within quota. The key is derived from `imageId`,
+ * Same gates as the original (membership, album accepting uploads), JPEG only, exact
+ * size under the thumbnail cap. The key is derived from `imageId`,
  * so retries are idempotent (same key, overwritten), and an id that's already
  * committed to a media row is refused: thumbnails are only written before commit,
  * so no member can replace another member's committed thumbnail.
@@ -125,7 +124,6 @@ export const prepareThumbnailUpload = action({
         if (!membership || membership === 'not-a-member') throw new Error("Not a member of this album");
 
         await ctx.runQuery(internal.albums.assertAlbumAcceptsUploads, { albumId });
-        await ctx.runQuery(internal.media.assertStorageWithinQuota, { incomingSize });
         if (await ctx.runQuery(internal.media.isImageIdCommitted, { imageId })) {
             throw new ConvexError("Image already committed");
         }
@@ -145,14 +143,14 @@ export const prepareThumbnailUpload = action({
 export const prepareCoverUpload = action({
     args: {
         albumId: v.id('albums'),
+        /** Unused since the storage limit was removed; accepted because app builds send it. */
         incomingSize: v.optional(v.number()),
     },
-    handler: async (ctx, { albumId, incomingSize }): Promise<{ uploadUrl: string, imageId: string }> => {
+    handler: async (ctx, { albumId }): Promise<{ uploadUrl: string, imageId: string }> => {
         const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId });
         if (!membership || membership === 'not-a-member') throw new Error("Not a member of this album");
 
         await ctx.runQuery(internal.albums.assertAlbumAcceptsEdits, { albumId });
-        await ctx.runQuery(internal.media.assertStorageWithinQuota, { incomingSize });
 
         const uploadUrl = await getSignedUrl(s3, new PutObjectCommand({
             Bucket: "uploads",

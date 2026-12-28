@@ -37,6 +37,7 @@ import type * as lib_selectMediaForDelivery from "../lib/selectMediaForDelivery.
 import type * as lib_storage from "../lib/storage.js";
 import type * as lib_streamStatus from "../lib/streamStatus.js";
 import type * as lib_streamWebhook from "../lib/streamWebhook.js";
+import type * as lib_thumbnailBackfill from "../lib/thumbnailBackfill.js";
 import type * as lib_uploadPolicy from "../lib/uploadPolicy.js";
 import type * as media from "../media.js";
 import type * as mediaDelivery from "../mediaDelivery.js";
@@ -49,6 +50,7 @@ import type * as r2 from "../r2.js";
 import type * as reactions from "../reactions.js";
 import type * as reports from "../reports.js";
 import type * as shareCodes from "../shareCodes.js";
+import type * as thumbnailBackfill from "../thumbnailBackfill.js";
 
 import type {
   ApiFromModules,
@@ -86,6 +88,7 @@ declare const fullApi: ApiFromModules<{
   "lib/storage": typeof lib_storage;
   "lib/streamStatus": typeof lib_streamStatus;
   "lib/streamWebhook": typeof lib_streamWebhook;
+  "lib/thumbnailBackfill": typeof lib_thumbnailBackfill;
   "lib/uploadPolicy": typeof lib_uploadPolicy;
   media: typeof media;
   mediaDelivery: typeof mediaDelivery;
@@ -98,6 +101,7 @@ declare const fullApi: ApiFromModules<{
   reactions: typeof reactions;
   reports: typeof reports;
   shareCodes: typeof shareCodes;
+  thumbnailBackfill: typeof thumbnailBackfill;
 }>;
 
 /**

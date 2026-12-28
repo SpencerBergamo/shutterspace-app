@@ -57,7 +57,7 @@ export const prepareVideoUpload = action({
     args: {
         albumId: v.id('albums'),
         filename: v.string(),
-        /** Byte size, checked against the storage quota. */
+        /** Byte size, checked against the per-file cap. */
         incomingSize: v.number(),
     },
     handler: async (ctx, { albumId, filename, incomingSize }): Promise<{ uploadURL: string, uid: string }> => {
@@ -67,7 +67,6 @@ export const prepareVideoUpload = action({
         if (!membership || membership === 'not-a-member') throw new ConvexError("Not a member of this album");
 
         await ctx.runQuery(internal.albums.assertAlbumAcceptsUploads, { albumId });
-        await ctx.runQuery(internal.media.assertStorageWithinQuota, { incomingSize });
 
         const url = `${UPLOAD_BASE_URL}/stream/direct_upload`;
         const response = await axios.post(url, {

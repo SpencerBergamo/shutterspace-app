@@ -143,19 +143,14 @@ Two deliberate asymmetries:
 - **Upload failures**: uploads that fail on the device are recorded in `uploadFailures` (latest 50
   per profile, no filenames or URLs) and logged, since they never reach Cloudflare.
 
-## Storage & subscriptions
+## Storage
 
 - **`storageUsedBytes`** — Running total of bytes this Profile currently has stored
   **globally** across all albums (images and videos counted as actual file bytes).
   Incremented on upload; **decremented on hard delete**.
 
-- **`storageLimitBytes`** — Maximum bytes this Profile may store, determined by
-  their **subscription tier**. Default free tier: **5 GB** (`5_368_709_120` bytes).
-
-- **Enforcement** — Block at **upload-URL mint time** (`prepareImageUpload` /
-  `prepareVideoUpload`): refuse to issue a signed URL if
-  `storageUsedBytes + incomingSize > storageLimitBytes`. Prevents orphaned R2/Stream
-  objects from late rejection.
+- **No storage limit** — Usage is tracked, not capped. `profiles.storageLimitBytes`
+  is an unused leftover. Per-file size caps still apply (`lib/uploadPolicy.ts`).
 
 ## Comments & reactions
 

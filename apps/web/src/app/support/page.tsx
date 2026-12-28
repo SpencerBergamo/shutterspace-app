@@ -74,7 +74,7 @@ const groups: { heading: string; items: Faq[] }[] = [
     items: [
       {
         q: "How much storage do I get?",
-        a: "Every account includes 5 GB. It counts the photos and videos you upload across all of your albums, and deleting something frees that space again.",
+        a: "There's no limit on how much you can store across your albums. Individual files can be up to 10 MB for a photo and 200 MB for a video.",
       },
       {
         q: "How do I sign in?",
