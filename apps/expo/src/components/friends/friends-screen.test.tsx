@@ -92,6 +92,7 @@ jest.mock("expo-haptics", () => ({
     NotificationFeedbackType: {},
 }));
 jest.mock("@/src/components/PlatformIcon/toolbar-icon", () => ({ toolbarIcon: (name: string) => name }));
+jest.mock("@/src/components/PlatformIcon/image-icon", () => ({ imageIcon: (name: string) => name }));
 jest.mock("@/src/components/Avatar", () => () => null);
 jest.mock("@/src/components/toolbars", () => ({ FriendsToolbar: () => null }));
 jest.mock("@/src/components/friends/friend-code-sheet", () => ({ FriendCodeSheet: () => null }));

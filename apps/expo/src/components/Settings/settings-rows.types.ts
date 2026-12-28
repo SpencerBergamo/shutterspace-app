@@ -1,9 +1,9 @@
-import type { PlatformIconName } from "@/src/components/PlatformIcon/platform-icon.types";
+import type { ImageIconName } from "@/src/components/PlatformIcon/platform-icon.types";
 import type { AppThemeColors } from "@/src/constants/styles";
 
 export interface SettingsRowProps {
     title: string;
-    icon: PlatformIconName;
+    icon: ImageIconName;
     onPress?: () => void;
     /** Secondary text shown at the trailing edge, e.g. a size or current setting. */
     value?: string;
@@ -33,7 +33,7 @@ export interface SettingsPickerOption<T extends string> {
 /** A row that shows its current value and opens a native menu to change it. */
 export interface SettingsPickerRowProps<T extends string> {
     title: string;
-    icon: PlatformIconName;
+    icon: ImageIconName;
     value: T;
     options: SettingsPickerOption<T>[];
     onChange: (value: T) => void;

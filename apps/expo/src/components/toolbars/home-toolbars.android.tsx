@@ -131,7 +131,7 @@ export function HomeBottomToolbar({ onCreate, onJoin, onCamera }: HomeBottomTool
                 <ToolbarMenuItem icon="albumAdd" onPress={onCreate}>
                     New Album
                 </ToolbarMenuItem>
-                <ToolbarMenuItem icon="ticket" onPress={onJoin}>
+                <ToolbarMenuItem icon="link" onPress={onJoin}>
                     Join with Invite
                 </ToolbarMenuItem>
             </FabMenu>

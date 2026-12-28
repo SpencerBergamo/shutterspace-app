@@ -1,5 +1,5 @@
-import type { PlatformIconName } from "@/src/components/PlatformIcon/platform-icon.types";
-import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import type { ImageIconName } from "@/src/components/PlatformIcon/platform-icon.types";
+import { imageIcon } from "@/src/components/PlatformIcon/image-icon";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { DropdownMenu, FloatingActionButton, Host, Icon } from "@expo/ui/jetpack-compose";
 import { useState, type ReactNode } from "react";
@@ -19,8 +19,8 @@ export const FAB_SIZE = 56;
 export const FAB_MARGIN = 16;
 
 interface FabBaseProps {
-    /** A Material Symbol, through `toolbarIcon`. */
-    icon: PlatformIconName;
+    /** A Material Symbol, through `imageIcon`. */
+    icon: ImageIconName;
     /** Read by screen readers; the button shows only the icon. */
     accessibilityLabel: string;
     /** Bottom corner: `start` (left) or `end` (right). Defaults to `end`. */
@@ -66,7 +66,7 @@ function FabButton({
         <FloatingActionButton containerColor={fabColors.container} onClick={onPress}>
             <FloatingActionButton.Icon>
                 <Icon
-                    source={toolbarIcon(icon) as ImageSourcePropType}
+                    source={imageIcon(icon) as ImageSourcePropType}
                     tint={fabColors.icon}
                     size={24}
                     contentDescription={accessibilityLabel}

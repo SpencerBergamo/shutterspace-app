@@ -1,73 +1,133 @@
 import {
   iosIconMap,
   materialSymbolMap,
-  type PlatformIconName,
+  TOOLBAR_ICON_NAMES,
+  type ToolbarIconName,
 } from "@/src/components/PlatformIcon/platform-icon.types";
+import { Directory, File, Paths } from "expo-file-system";
 import { unstable_getMaterialSymbolSourceAsync } from "expo-symbols";
 import { useEffect, useState } from "react";
-import { Platform, type ImageSourcePropType } from "react-native";
+import { PixelRatio, Platform, type ImageSourcePropType } from "react-native";
 import type { SFSymbol } from "sf-symbols-typescript";
 
 /**
  * Icon for `Stack.Toolbar` items (Button / Menu / MenuAction), driven by the
- * same `PlatformIconName` keys as `<PlatformIcon>`:
+ * same names as `<PlatformIcon>`:
  *
  * - iOS → the SF Symbol name.
- * - Android → a Material Symbol rendered to an image by expo-symbols. Native
- *   toolbars on Android only accept an `ImageSourcePropType` (SF Symbols are
- *   dropped). Glyphs are drawn white; the toolbar tints them.
+ * - Android → a Material Symbol (`materialSymbolMap`) drawn to a PNG by
+ *   expo-symbols. Native toolbars on Android only accept an
+ *   `ImageSourcePropType` (SF Symbols are dropped). Glyphs are drawn white; the
+ *   toolbar tints them.
  *
- * Rendering is async, so on Android the root layout waits on
- * `useToolbarIconsReady()` before mounting any screen; after that this lookup
- * is synchronous.
+ * Each PNG's path follows from its symbol, so this lookup is synchronous and
+ * survives a hot reload. The root layout waits on `useToolbarIconsReady()`, which
+ * draws any that are missing before a screen mounts.
  */
-export function toolbarIcon(name: PlatformIconName): SFSymbol | ImageSourcePropType {
+export function toolbarIcon(
+  name: ToolbarIconName,
+): SFSymbol | ImageSourcePropType {
   if (Platform.OS !== "android") return iosIconMap[name];
-  const source = rendered.get(name);
-  if (!source && __DEV__) {
-    console.warn(`toolbarIcon("${name}") was used before the toolbar icons finished rendering.`);
-  }
-  // An empty source draws nothing rather than crashing the toolbar.
-  return source ?? { uri: "" };
+  return {
+    uri: iconFile(materialSymbolMap[name]).uri,
+    width: ICON_SIZE,
+    height: ICON_SIZE,
+    scale: PixelRatio.get(),
+  };
 }
+
+type MaterialSymbol = (typeof materialSymbolMap)[ToolbarIconName];
 
 /** Same size the expo-router NativeTabs `md` icons use. */
 const ICON_SIZE = 24;
 
-const rendered = new Map<PlatformIconName, ImageSourcePropType>();
-let preload: Promise<void> | null = null;
-let preloaded = false;
+/**
+ * Kept in documents, not the cache directory expo-symbols draws into: Android can
+ * empty that while the app is in the background, leaving blank icons until a restart.
+ * Bump the version to redraw every icon (e.g. if the symbol font or the size changes).
+ */
+const ICON_DIRECTORY = "toolbar-icons-v1";
 
-/** Renders every toolbar icon once per launch. Android only; resolves at once elsewhere. */
-function preloadToolbarIcons(): Promise<void> {
-  if (Platform.OS !== "android") return Promise.resolve();
-  preload ??= Promise.all(
-    (Object.keys(materialSymbolMap) as PlatformIconName[]).map(async (name) => {
-      try {
-        const source = await unstable_getMaterialSymbolSourceAsync(materialSymbolMap[name], ICON_SIZE, "white");
-        if (source) rendered.set(name, source);
-      } catch (error) {
-        console.warn(`Failed to render toolbar icon "${name}"`, error);
-      }
-    }),
-  ).then(() => {
-    preloaded = true;
-  });
-  return preload;
+const DRAW_ATTEMPTS = 3;
+
+const iconDirectory = () => new Directory(Paths.document, ICON_DIRECTORY);
+
+/** The pixel density is in the name because a display-size change needs sharper or smaller PNGs. */
+const iconFile = (symbol: MaterialSymbol) =>
+  new File(iconDirectory(), `${symbol}@${PixelRatio.get()}x.png`);
+
+function missingSymbols(): MaterialSymbol[] {
+  const symbols = new Set(
+    TOOLBAR_ICON_NAMES.map((name) => materialSymbolMap[name]),
+  );
+  return [...symbols].filter((symbol) => !iconFile(symbol).exists);
 }
 
-/** True once `toolbarIcon` can be called. Always true off Android. */
+async function drawIcon(symbol: MaterialSymbol): Promise<void> {
+  const source = await unstable_getMaterialSymbolSourceAsync(
+    symbol,
+    ICON_SIZE,
+    "white",
+  );
+  const uri = (source as { uri?: string } | null)?.uri;
+  if (!uri) throw new Error(`No image for Material Symbol "${symbol}"`);
+  await new File(uri).move(iconFile(symbol), { overwrite: true });
+}
+
+/** Draws the icons that aren't on disk yet. Never rejects: an icon that can't be drawn is left blank. */
+async function drawMissingIcons(): Promise<void> {
+  try {
+    iconDirectory().create({ intermediates: true, idempotent: true });
+    for (let attempt = 1; attempt <= DRAW_ATTEMPTS; attempt++) {
+      const missing = missingSymbols();
+      if (missing.length === 0) return;
+      const results = await Promise.allSettled(missing.map(drawIcon));
+      const failed = results.filter((result) => result.status === "rejected");
+      if (failed.length === 0) return;
+      console.warn(
+        `Failed to draw ${failed.length} toolbar icons (attempt ${attempt} of ${DRAW_ATTEMPTS})`,
+        failed[0].reason,
+      );
+    }
+  } catch (error) {
+    console.warn("Failed to prepare toolbar icons", error);
+  }
+}
+
+let ready: boolean | null = null;
+let drawing: Promise<void> | null = null;
+
+/** Every icon is on disk, or drawing has finished. Reads the disk once per launch (and per hot reload). */
+function iconsReady(): boolean {
+  if (Platform.OS !== "android") return true;
+  if (ready === null) {
+    try {
+      ready = missingSymbols().length === 0;
+    } catch {
+      ready = false;
+    }
+  }
+  return ready;
+}
+
+/** True once `toolbarIcon` images can be shown. Always true off Android. */
 export function useToolbarIconsReady(): boolean {
-  const [ready, setReady] = useState(Platform.OS !== "android" || preloaded);
+  // `ready` stays in the module, not in state: a hot reload resets the module but
+  // keeps state, and a newly added icon still has to be drawn.
+  const [, rerender] = useState(0);
+  const isReady = iconsReady();
   useEffect(() => {
-    if (ready) return;
+    if (isReady) return;
     let active = true;
-    void preloadToolbarIcons().then(() => {
-      if (active) setReady(true);
+    drawing ??= drawMissingIcons().then(() => {
+      ready = true;
+    });
+    void drawing.then(() => {
+      if (active) rerender((count) => count + 1);
     });
     return () => {
       active = false;
     };
-  }, [ready]);
-  return ready;
+  }, [isReady]);
+  return isReady;
 }

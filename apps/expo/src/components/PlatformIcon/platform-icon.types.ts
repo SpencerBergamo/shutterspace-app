@@ -1,79 +1,4 @@
 import type { AndroidSymbol } from "expo-symbols";
-import {
-  Grid3x3,
-  History,
-  UserPlus,
-  UserMinus,
-  UserCog,
-  Undo2,
-  Info,
-  MapPin,
-  Flag,
-  FolderInput,
-  MessageSquareText,
-  Smile,
-  ArrowUp,
-  Bell,
-  Camera,
-  Check,
-  CheckCircle,
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  Eye,
-  EyeOff,
-  FileText,
-  HelpCircle,
-  Heart,
-  Home,
-  Images,
-  Inbox,
-  ListFilter,
-  Download,
-  Ellipsis,
-  Lock,
-  LockOpen,
-  MessageCircle,
-  LayoutGrid,
-  LogOut,
-  Pause,
-  Pencil,
-  Reply,
-  Play,
-  Plus,
-  Search,
-  Settings,
-  Share2,
-  Shield,
-  SquarePen,
-  Star,
-  SwitchCamera,
-  Trash2,
-  User,
-  Users,
-  X,
-  XCircle,
-  Zap,
-  ZapOff,
-  Archive,
-  ArrowUpDown,
-  ClipboardPaste,
-  ImagePlus,
-  Link,
-  List,
-  Ticket,
-  Clock,
-  Calendar,
-  Type,
-  SunMoon,
-  Hand,
-  HardDrive,
-  Crown,
-  QrCode,
-  ScanQrCode,
-  type LucideIcon,
-  CloudUpload,
-} from "lucide-react-native";
 import type { SFSymbol } from "sf-symbols-typescript";
 
 export type PlatformIconName =
@@ -153,7 +78,85 @@ export type PlatformIconName =
   | "person"
   | "history"
   | "grid3x3"
-  | "grid4x4";
+  | "grid4x4"
+  | "mail";
+
+/**
+ * Icons passed to `Stack.Toolbar`, on either platform. Android draws each of these
+ * to a PNG on disk (see `toolbarIcon`), so list only what a toolbar uses.
+ */
+export const TOOLBAR_ICON_NAMES = [
+  "add",
+  "albumAdd",
+  "calendar",
+  "camera",
+  "checkmark",
+  "clock",
+  "close",
+  "filter",
+  "friends",
+  "grid2x2",
+  "grid3x3",
+  "grid4x4",
+  "history",
+  "inbox",
+  "info",
+  "like",
+  "list",
+  "more",
+  "move",
+  "person",
+  "qrcode",
+  "textformat",
+  "ticket",
+] as const satisfies readonly PlatformIconName[];
+
+export type ToolbarIconName = (typeof TOOLBAR_ICON_NAMES)[number];
+
+/**
+ * Icons for native slots outside `Stack.Toolbar` that need an image source on
+ * Android: `MenuView` actions and `@expo/ui` icons. Each needs an XML asset in
+ * `image-icon.android.ts`.
+ */
+export type ImageIconName = Extract<
+  PlatformIconName,
+  | "add"
+  | "albumAdd"
+  | "appearance"
+  | "camera"
+  | "caption"
+  | "checkmark"
+  | "clock"
+  | "close"
+  | "copy"
+  | "delete"
+  | "document"
+  | "filter"
+  | "flag"
+  | "friends"
+  | "grid3x3"
+  | "grid4x4"
+  | "help"
+  | "history"
+  | "like"
+  | "link"
+  | "logout"
+  | "more"
+  | "move"
+  | "notifications"
+  | "permissions"
+  | "person"
+  | "personRemove"
+  | "plan"
+  | "profile"
+  | "qrcode"
+  | "reply"
+  | "save"
+  | "settings"
+  | "shield"
+  | "star"
+  | "storage"
+>;
 
 
 export interface PlatformIconProps {
@@ -240,86 +243,7 @@ export const iosIconMap: Record<PlatformIconName, SFSymbol> = {
   history: "clock.arrow.circlepath",
   grid3x3: "square.grid.3x3",
   grid4x4: "square.grid.4x3.fill",
-};
-
-export const androidIconMap: Record<PlatformIconName, LucideIcon> = {
-  flash: Zap,
-  flashOff: ZapOff,
-  flipCamera: SwitchCamera,
-  lock: Lock,
-  lockOpen: LockOpen,
-  play: Play,
-  pause: Pause,
-  save: Download,
-  profile: User,
-  friends: Users,
-  eye: Eye,
-  eyeOff: EyeOff,
-  home: Home,
-  search: Search,
-  settings: Settings,
-  logout: LogOut,
-  add: Plus,
-  edit: Pencil,
-  delete: Trash2,
-  cancel: XCircle,
-  confirm: CheckCircle,
-  gallery: Images,
-  notifications: Bell,
-  camera: Camera,
-  grid2x2: LayoutGrid,
-  chevronRight: ChevronRight,
-  chevronLeft: ChevronLeft,
-  share: Share2,
-  star: Star,
-  help: HelpCircle,
-  document: FileText,
-  shield: Shield,
-  inbox: Inbox,
-  close: X,
-  more: Ellipsis,
-  filter: ListFilter,
-  checkmark: Check,
-  uploaded: CloudUpload,
-  compose: SquarePen,
-  list: List,
-  link: Link,
-  paste: ClipboardPaste,
-  ticket: Ticket,
-  albumAdd: ImagePlus,
-  magnifier: Search,
-  cameraFill: Camera,
-  sort: ArrowUpDown,
-  archive: Archive,
-  clock: Clock,
-  calendar: Calendar,
-  textformat: Type,
-  like: Heart,
-  liked: Heart,
-  comment: MessageCircle,
-  send: ArrowUp,
-  reply: Reply,
-  copy: Copy,
-  react: Smile,
-  flag: Flag,
-  move: FolderInput,
-  caption: MessageSquareText,
-  appearance: SunMoon,
-  permissions: Hand,
-  storage: HardDrive,
-  plan: Crown,
-  info: Info,
-  location: MapPin,
-  personAdd: UserPlus,
-  personRemove: UserMinus,
-  members: UserCog,
-  restore: Undo2,
-  qrcode: QrCode,
-  scan: ScanQrCode,
-  person: User,
-  history: History,
-  grid3x3: Grid3x3,
-  grid4x4: Grid3x3,
+  mail: "envelope",
 };
 
 /**
@@ -371,14 +295,14 @@ export const materialSymbolMap: Record<PlatformIconName, AndroidSymbol> = {
   link: "link",
   paste: "content_paste",
   ticket: "confirmation_number",
-  albumAdd: "library_add",
+  albumAdd: "photo_album",
   magnifier: "search",
   cameraFill: "photo_camera",
   sort: "swap_vert",
   archive: "archive",
   clock: "schedule",
   calendar: "calendar_today",
-  textformat: "text_fields",
+  textformat: "match_case",
   like: "favorite",
   liked: "favorite",
   comment: "chat_bubble",
@@ -405,4 +329,5 @@ export const materialSymbolMap: Record<PlatformIconName, AndroidSymbol> = {
   history: "history",
   grid3x3: "grid_on",
   grid4x4: "view_comfy",
+  mail: "mail",
 };

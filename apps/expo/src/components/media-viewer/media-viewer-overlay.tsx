@@ -1,6 +1,6 @@
 import Avatar from "@/src/components/Avatar";
 import { CaptionSheet } from "@/src/components/media-social/caption-sheet";
-import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import { imageIcon } from "@/src/components/PlatformIcon/image-icon";
 import { formatMediaTimestamp } from "@/src/utils/formatters";
 import { MenuView, type MenuAction } from "@expo/ui/community/menu";
 import { api } from "@shutterspace/backend/convex/_generated/api";
@@ -96,20 +96,20 @@ export function MediaViewerOverlay({
                 {
                     id: "caption",
                     title: details?.caption ? "Edit Caption" : "Add Caption",
-                    image: toolbarIcon("caption"),
+                    image: imageIcon("caption"),
                     attributes: { hidden: !permissions?.editCaption || albumReadOnly },
                 },
                 {
                     id: "download",
                     title: downloading ? "Saving…" : "Save to Photos",
-                    image: toolbarIcon("save"),
+                    image: imageIcon("save"),
                     // Stream serves videos as HLS only; there's no file to save yet.
                     attributes: { hidden: media?.identifier.type !== "image", disabled: downloading },
                 },
                 {
                     id: "move",
                     title: "Move to Album",
-                    image: toolbarIcon("move"),
+                    image: imageIcon("move"),
                     attributes: { hidden: !permissions?.move },
                 },
             ],
@@ -122,13 +122,13 @@ export function MediaViewerOverlay({
                 {
                     id: "report",
                     title: details?.reportedByMe ? "Flagged" : "Flag Inappropriate",
-                    image: toolbarIcon("flag"),
+                    image: imageIcon("flag"),
                     attributes: { hidden: !permissions?.report, disabled: details?.reportedByMe },
                 },
                 {
                     id: "delete",
                     title: `Delete ${kindLabel}`,
-                    image: toolbarIcon("delete"),
+                    image: imageIcon("delete"),
                     attributes: { destructive: true, hidden: !permissions?.delete },
                 },
             ],

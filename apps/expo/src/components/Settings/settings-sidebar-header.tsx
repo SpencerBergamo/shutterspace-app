@@ -1,4 +1,4 @@
-import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import { imageIcon } from "@/src/components/PlatformIcon/image-icon";
 import { Host, Icon, IconButton } from "@expo/ui/jetpack-compose";
 import type { ImageSourcePropType } from "react-native";
 import { StyleSheet, Text, View } from "react-native";
@@ -14,7 +14,7 @@ export function SettingsSidebarHeader({ onClose, colors }: SettingsSidebarHeader
             <Host matchContents>
                 <IconButton onClick={onClose}>
                     <Icon
-                        source={toolbarIcon("close") as ImageSourcePropType}
+                        source={imageIcon("close") as ImageSourcePropType}
                         tint={colors.text}
                         size={24}
                         contentDescription="Close"

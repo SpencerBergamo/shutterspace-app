@@ -1,5 +1,5 @@
 import Avatar from "@/src/components/Avatar";
-import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import { imageIcon } from "@/src/components/PlatformIcon/image-icon";
 import { fieldGroupStyle } from "@/src/components/Settings/field-group-style";
 import { ToolbarColorsProvider, ToolbarMenu, ToolbarMenuItem } from "@/src/components/toolbars/android/toolbar-items";
 import type { AppThemeColors } from "@/src/constants/styles";
@@ -38,7 +38,7 @@ export function FriendsList({ overview, onRemove, onAccept, onDecline, onCancelR
                             >
                                 <IconButton onClick={() => onDecline(entry)}>
                                     <Icon
-                                        source={toolbarIcon("close") as ImageSourcePropType}
+                                        source={imageIcon("close") as ImageSourcePropType}
                                         tint={colors.text}
                                         size={20}
                                         contentDescription={`Decline ${entry.nickname}`}
@@ -49,7 +49,7 @@ export function FriendsList({ overview, onRemove, onAccept, onDecline, onCancelR
                                     colors={{ containerColor: colors.primary, contentColor: "#FFFFFF" }}
                                 >
                                     <Icon
-                                        source={toolbarIcon("checkmark") as ImageSourcePropType}
+                                        source={imageIcon("checkmark") as ImageSourcePropType}
                                         tint="#FFFFFF"
                                         size={20}
                                         contentDescription={`Accept ${entry.nickname}`}

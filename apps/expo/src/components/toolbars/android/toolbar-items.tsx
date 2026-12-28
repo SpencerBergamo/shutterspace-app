@@ -1,5 +1,5 @@
-import type { PlatformIconName } from "@/src/components/PlatformIcon/platform-icon.types";
-import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import type { ImageIconName } from "@/src/components/PlatformIcon/platform-icon.types";
+import { imageIcon } from "@/src/components/PlatformIcon/image-icon";
 import {
     DropdownMenu,
     DropdownMenuItem,
@@ -37,7 +37,7 @@ function useToolbarColors(): ToolbarColors {
     return colors;
 }
 
-const source = (name: PlatformIconName) => toolbarIcon(name) as ImageSourcePropType;
+const source = (name: ImageIconName) => imageIcon(name) as ImageSourcePropType;
 
 /** Closes the menu once one of its items runs. */
 const CloseMenuContext = createContext<() => void>(() => {});
@@ -48,7 +48,7 @@ export function ToolbarMenu({
     tintColor,
     children,
 }: {
-    icon: PlatformIconName;
+    icon: ImageIconName;
     label: string;
     tintColor?: ColorValue;
     children: ReactNode;
@@ -82,7 +82,7 @@ export function ToolbarMenuItem({
     disabled = false,
     children,
 }: {
-    icon?: PlatformIconName;
+    icon?: ImageIconName;
     onPress: () => void;
     /** Shows a trailing checkmark (the current choice in a picker-style menu). */
     selected?: boolean;

@@ -1,11 +1,11 @@
 import { AuthButton } from "@/src/components/auth/auth-button";
 import { FEATURES, FeaturePrint, FeaturePrintFan, type Feature } from "@/src/components/auth/feature-prints";
 import { SocialAuthButtons } from "@/src/components/auth/social-auth-buttons";
+import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
 import { ASSETS } from "@/src/constants/assets";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { useIsTablet } from "@/src/hooks/use-is-tablet";
 import { Link, router } from "expo-router";
-import { Mail } from "lucide-react-native";
 import { Image, Pressable, ScrollView, Text, View } from "react-native";
 import Animated, { interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, type SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -46,7 +46,7 @@ function AuthActions() {
                 onPress={() => router.push("/sign-up")}
                 background={colors.primary}
                 foreground="#FFFFFF"
-                icon={<Mail size={18} color="#FFFFFF" />}
+                icon={<PlatformIcon name="mail" size={18} color="#FFFFFF" />}
             />
             <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", paddingTop: 8 }}>
                 <Text style={{ fontSize: 15, color: colors.caption }}>Already have an account? </Text>

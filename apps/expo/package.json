@@ -13,6 +13,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.943.0",
     "@aws-sdk/s3-request-presigner": "^3.943.0",
+    "@expo/material-symbols": "^0.1.1",
     "@expo/react-native-action-sheet": "^4.1.1",
     "@expo/ui": "~56.0.21",
     "@expo/vector-icons": "^15.0.2",
@@ -68,7 +69,6 @@
     "expo-video-thumbnails": "~56.0.3",
     "expo-web-browser": "~56.0.5",
     "graphemer": "^1.4.0",
-    "lucide-react-native": "^0.511.0",
     "nanoid": "^5.1.6",
     "react": "19.2.3",
     "react-dom": "19.2.3",

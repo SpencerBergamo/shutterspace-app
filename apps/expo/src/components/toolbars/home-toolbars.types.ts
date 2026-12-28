@@ -1,4 +1,4 @@
-import type { PlatformIconName } from "@/src/components/PlatformIcon/platform-icon.types";
+import type { ToolbarIconName } from "@/src/components/PlatformIcon/platform-icon.types";
 import type { AlbumSortOption } from "@/src/lib/albumSort";
 import type { AlbumLayout } from "@/src/store/useHomePreferences";
 import type { Doc } from "@shutterspace/backend/convex/_generated/dataModel";
@@ -33,7 +33,7 @@ export interface HomeBottomToolbarProps {
     onCamera: () => void;
 }
 
-export const SORT_MENU: Record<AlbumSortOption, { title: string; icon: PlatformIconName }> = {
+export const SORT_MENU: Record<AlbumSortOption, { title: string; icon: ToolbarIconName }> = {
     updated: { title: "Recently Updated", icon: "clock" },
     name: { title: "Name", icon: "textformat" },
     created: { title: "Date Created", icon: "calendar" },
