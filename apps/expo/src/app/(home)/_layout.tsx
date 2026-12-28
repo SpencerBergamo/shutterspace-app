@@ -2,6 +2,7 @@ import { AlbumMediaRegistryProvider } from "@/src/context/AlbumMediaRegistryCont
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { api } from "@shutterspace/backend/convex/_generated/api";
 import { isAccountDeletionRequestInProgress } from "@/src/lib/accountDeletion";
+import { useWordmarkFontSize } from "@/src/components/toolbars";
 import { getAlbumSnapshot } from "@/src/lib/albumSnapshotCache";
 import { getAuth } from "@react-native-firebase/auth";
 import { useMutation, useQuery } from "convex/react";
@@ -21,6 +22,7 @@ export const unstable_settings = {
 
 export default function HomeLayout() {
     const { colors } = useAppTheme();
+    const wordmarkSize = useWordmarkFontSize();
     const profile = useQuery(api.profile.getUserProfile);
     useCancelPendingAccountDeletion(profile?.deletionScheduledAt);
 
@@ -50,10 +52,15 @@ export default function HomeLayout() {
                 {/* Wordmark in the site's display font; search and toolbars come from the screen. */}
                 <Stack.Screen name="index" >
                     <Stack.Title
-                        style={{ fontFamily: "SansitaOne", fontWeight: "normal", color: colors.text }}
+                        style={{
+                            fontFamily: "SansitaOne",
+                            fontWeight: "normal",
+                            color: colors.text,
+                            ...(wordmarkSize ? { fontSize: wordmarkSize } : null),
+                        }}
                         largeStyle={{ fontFamily: "SansitaOne", fontWeight: "normal", color: colors.text }}
                     >
-                        shutterspace
+                        {wordmarkSize === null ? "" : "shutterspace"}
                     </Stack.Title>
                 </Stack.Screen>
                 <Stack.Screen name="inbox" options={{ title: "Inbox" }} />

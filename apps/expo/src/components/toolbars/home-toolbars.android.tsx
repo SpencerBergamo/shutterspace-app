@@ -3,6 +3,7 @@ import { useAppTheme } from "@/src/context/AppThemeContext";
 import { ALBUM_SORT_OPTIONS, type AlbumSortOption } from "@/src/lib/albumSort";
 import type { AlbumLayout } from "@/src/store/useHomePreferences";
 import { router, Stack } from "expo-router";
+import { View } from "react-native";
 import { Fab, FabMenu } from "./android/fab";
 import { ToolbarMenuItem } from "./android/toolbar-items";
 import { useFabClearance } from "./android/use-fab-clearance";
@@ -14,6 +15,7 @@ import {
     type HomeBottomToolbarProps,
     type HomeHeaderToolbarProps,
 } from "./home-toolbars.types";
+import { WORDMARK_GAP } from "./use-wordmark-font-size";
 
 /** Space to leave under the albums so the last row scrolls clear of the FABs. */
 export const useBottomToolbarClearance = useFabClearance;
@@ -49,7 +51,10 @@ export function HomeHeaderToolbar({
             <HomeSearchBar {...search} />
             <Stack.Toolbar placement="left" tintColor={colors.text}>
                 <Stack.Toolbar.View>
-                    <HomeAvatarButton profile={profile} />
+                    {/* The title starts right where this view ends. */}
+                    <View style={{ paddingRight: WORDMARK_GAP }}>
+                        <HomeAvatarButton profile={profile} />
+                    </View>
                 </Stack.Toolbar.View>
             </Stack.Toolbar>
 

@@ -9,3 +9,4 @@ export { CameraToolbars } from "./camera-toolbars";
 export { FriendsToolbar } from "./friends-toolbar";
 export { HomeBottomToolbar, HomeHeaderToolbar, useBottomToolbarClearance } from "./home-toolbars";
 export { ModalToolbar } from "./modal-toolbar";
+export { useWordmarkFontSize } from "./use-wordmark-font-size";
