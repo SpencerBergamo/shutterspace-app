@@ -6,6 +6,7 @@ import { useAppTheme } from "@/src/context/AppThemeContext";
 import { parseScannedCode, type ScannedCode } from "@/src/lib/shareCodeLink";
 import { shareProfileUrl, useMyShareCode } from "@/src/lib/shareProfile";
 import { router } from "expo-router";
+import { useState } from "react";
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -13,9 +14,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 const GROUP_WIDTH = 260;
 /**
  * The sheet draws past its content: the grabber strip above it, and the bottom
- * safe area below (measured on iOS). The scanner bleeds into both.
+ * safe area below (measured on iOS). The scanner bleeds into both. On Android the
+ * content starts at the sheet's top edge, and can't draw into the space below it.
  */
-const BLEED_TOP = 15;
+const BLEED_TOP = Platform.OS === "ios" ? 15 : 0;
 /** Let the sheet finish dismissing before presenting the scanned link's screen. */
 const SHEET_DISMISS_MS = 400;
 
@@ -36,8 +38,15 @@ export function FriendCodeSheet({ open, onClose }: FriendCodeSheetProps) {
     // A phone-sized card on tablets, not the window's width.
     const { sheetWidth, isTablet } = useSheetWidth();
 
-    const onScanned = (scanned: ScannedCode) => {
+    const [scannerCovers, setScannerCovers] = useState(false);
+
+    const close = () => {
+        setScannerCovers(false);
         onClose();
+    };
+
+    const onScanned = (scanned: ScannedCode) => {
+        close();
         setTimeout(() => {
             if (scanned.kind === "friend") {
                 router.push({ pathname: "/(home)/shareId/[code]", params: { code: scanned.code } });
@@ -48,10 +57,21 @@ export function FriendCodeSheet({ open, onClose }: FriendCodeSheetProps) {
     };
 
     return (
-        <FittedSheet isPresented={open} onDismiss={onClose} backgroundColor={colors.background} width={sheetWidth}>
+        <FittedSheet
+            isPresented={open}
+            onDismiss={close}
+            backgroundColor={colors.background}
+            insetColor={scannerCovers ? "#000000" : undefined}
+            width={sheetWidth}
+        >
             {/* Mounted only while open: no profile query, code creation or camera behind the screen. */}
             {open ? (
-                <FriendCodeContent sheetWidth={sheetWidth} floating={isTablet && Platform.OS === "ios"} onScanned={onScanned} />
+                <FriendCodeContent
+                    sheetWidth={sheetWidth}
+                    floating={isTablet && Platform.OS === "ios"}
+                    onScanned={onScanned}
+                    onScannerCoveredChange={setScannerCovers}
+                />
             ) : null}
         </FittedSheet>
     );
@@ -61,14 +81,18 @@ function FriendCodeContent({
     sheetWidth,
     floating,
     onScanned,
+    onScannerCoveredChange,
 }: {
     sheetWidth: number;
     /** iPad's sheet is a floating card: no home-indicator safe area below the content. */
     floating: boolean;
     onScanned: (scanned: ScannedCode) => void;
+    onScannerCoveredChange: (covered: boolean) => void;
 }) {
     const safeBottom = useSafeAreaInsets().bottom;
-    const bleedBottom = floating ? 0 : safeBottom;
+    /** Space the sheet adds below the content: the home indicator or navigation bar. */
+    const sheetBottomInset = floating ? 0 : safeBottom;
+    const bleedBottom = Platform.OS === "ios" ? sheetBottomInset : 0;
 
     return (
         <QrScanReveal
@@ -79,18 +103,19 @@ function FriendCodeContent({
             bleedBottom={bleedBottom}
             parse={parseScannedCode}
             onScanned={onScanned}
+            onCoveredChange={onScannerCoveredChange}
             hint="Point at a friend's Shutterspace code"
             rejectedHint="That isn't a Shutterspace code."
             permissionText="Allow camera access to scan a friend's code."
         >
             {(layout) => (
-                // Same visible margin on all four sides: the sheet already adds BLEED_TOP above and the safe area below.
+                // Same visible margin on all four sides: the sheet already adds BLEED_TOP above and sheetBottomInset below.
                 <View
                     style={{
                         alignItems: "center",
                         paddingHorizontal: layout.margin,
                         paddingTop: layout.paddingTop,
-                        paddingBottom: layout.paddingBottom,
+                        paddingBottom: Math.max(0, layout.margin - sheetBottomInset),
                     }}
                     // Under the scanner, it shouldn't be read out or focused.
                     accessibilityElementsHidden={layout.hidden}
