@@ -1,6 +1,7 @@
 import { SettingsProfileRow, SettingsRow } from "@/src/components/Settings/settings-rows";
 import { useSessionSection } from "@/src/components/Settings/settings-sections";
 import { SettingsSidebarHeader } from "@/src/components/Settings/settings-sidebar-header";
+import { fieldGroupStyle } from "@/src/components/Settings/field-group-style";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { FieldGroup, Host } from "@expo/ui";
 import { api } from "@shutterspace/backend/convex/_generated/api";
@@ -56,7 +57,7 @@ export function SettingsSidebar({ active, onSelect }: { active: SettingsPane; on
         <View style={[styles.sidebar, { borderRightColor: Platform.OS === "ios" ? PlatformColor("separator") : colors.border }]}>
             <SettingsSidebarHeader colors={colors} onClose={() => router.dismiss()} />
             <Host style={styles.host} colorScheme={colorScheme} seedColor={colors.primary}>
-                <FieldGroup>
+                <FieldGroup style={fieldGroupStyle(colors)}>
                     <FieldGroup.Section>
                         <SettingsProfileRow
                             nickname={profile?.nickname}

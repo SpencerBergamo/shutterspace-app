@@ -25,7 +25,7 @@ export interface UploadAsset {
  * Pipeline checkpoint, persisted so a retry (or an app restart) resumes where it stopped:
  * - `prepare`: get a signed upload target from the backend
  * - `upload`:  send the file to R2 (image) or Cloudflare Stream (video)
- * - `thumbnail`: images only; make a ~400px JPEG and PUT it next to the original
+ * - `thumbnail`: images only; make a 1200px JPEG and PUT it next to the original
  *   (best effort: a failure here commits without one, see `ThumbnailState`)
  * - `commit`:  create the `media` row
  */

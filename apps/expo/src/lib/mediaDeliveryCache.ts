@@ -180,7 +180,7 @@ export function mediaFullKey(mediaId: Id<"media"> | string): string {
 
 /**
  * Which rendition of a media item is being shown:
- * - "grid":   tile-sized (image thumbnail, small video still)
+ * - "grid":   image thumbnail (also what the viewer shows, see `viewerRendition`), small video still
  * - "viewer": full resolution (original image, full-size video poster)
  */
 export type MediaDeliveryVariant = "grid" | "viewer";

@@ -20,7 +20,8 @@ export const MAX_IMAGE_BYTES = 10_000_000;
 export const MAX_VIDEO_BYTES = 200_000_000; // also Stream's basic direct-upload ceiling
 
 /**
- * Grid thumbnails: the client renders ~400px JPEGs at quality 0.7 (usually 20–80 KB).
+ * Thumbnails: the client renders 1200px JPEGs at quality 0.7 (roughly 150–300 KB;
+ * older app builds send ~400px ones).
  * The cap leaves room for detailed images without letting the thumbnail slot hold a
  * second full-size original.
  */

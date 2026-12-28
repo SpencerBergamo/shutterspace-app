@@ -4,6 +4,7 @@ import {
     usePreferencesSection,
     useSupportSection,
 } from "@/src/components/Settings/settings-sections";
+import { fieldGroupStyle } from "@/src/components/Settings/field-group-style";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { FieldGroup, Host } from "@expo/ui";
 import { Redirect, useLocalSearchParams } from "expo-router";
@@ -41,7 +42,7 @@ function Pane({ children }: { children: ReactNode }) {
 
     return (
         <Host style={styles.host} colorScheme={colorScheme} seedColor={colors.primary}>
-            <FieldGroup>{children}</FieldGroup>
+            <FieldGroup style={fieldGroupStyle(colors)}>{children}</FieldGroup>
         </Host>
     );
 }

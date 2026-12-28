@@ -67,6 +67,11 @@ interface QrScanRevealProps<T> {
   parse: (data: string) => T | null;
   /** Called once, with the first accepted code. */
   onScanned: (result: T) => void;
+  /**
+   * Called with true once the scanner fully covers the sheet, and false as it starts
+   * to close, to match any part of the sheet the camera can't bleed into.
+   */
+  onCoveredChange?: (covered: boolean) => void;
   /** Shown over the camera while scanning. */
   hint: string;
   /** Shown after a QR code `parse` rejects. */
@@ -90,6 +95,7 @@ export function QrScanReveal<T>({
   bleedBottom = 0,
   parse,
   onScanned,
+  onCoveredChange,
   hint,
   rejectedHint,
   permissionText,
@@ -103,11 +109,12 @@ export function QrScanReveal<T>({
   const [permission, requestPermission] = useCameraPermissions();
   const reveal = useSharedValue(0);
   const windowWidth = useWindowDimensions().width;
-  const unmountTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Fires when the opening or closing animation ends.
+  const revealTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
     () => () => {
-      if (unmountTimer.current) clearTimeout(unmountTimer.current);
+      if (revealTimer.current) clearTimeout(revealTimer.current);
     },
     [],
   );
@@ -120,7 +127,7 @@ export function QrScanReveal<T>({
 
   const toggleScanner = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    if (unmountTimer.current) clearTimeout(unmountTimer.current);
+    if (revealTimer.current) clearTimeout(revealTimer.current);
     const easing = Easing.out(Easing.cubic);
 
     if (!scanning) {
@@ -128,12 +135,17 @@ export function QrScanReveal<T>({
       setCameraMounted(true);
       setScanning(true);
       reveal.value = withTiming(1, { duration: REVEAL_MS, easing });
+      revealTimer.current = setTimeout(
+        () => onCoveredChange?.(true),
+        REVEAL_MS,
+      );
       if (permission && !permission.granted && permission.canAskAgain)
         void requestPermission();
     } else {
       setScanning(false);
+      onCoveredChange?.(false);
       reveal.value = withTiming(0, { duration: REVEAL_MS, easing });
-      unmountTimer.current = setTimeout(
+      revealTimer.current = setTimeout(
         () => setCameraMounted(false),
         REVEAL_MS,
       );

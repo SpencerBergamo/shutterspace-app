@@ -6,7 +6,7 @@ import { usePathname } from "expo-router";
 import { CommonActions, type NavigationProp, type ParamListBase } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useRef } from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 
 /** The detail-stack route each sidebar row resets to. */
 const PANE_ROUTES: Record<SettingsPane, { name: string; params?: object }> = {
@@ -36,7 +36,9 @@ export default function SettingsLayout() {
         <Stack
             screenOptions={{
                 headerShown: true,
-                headerTransparent: true,
+                // As in the home stack: Android doesn't inset content under a transparent header.
+                headerTransparent: Platform.OS === "ios",
+                headerStyle: Platform.OS === "ios" ? undefined : { backgroundColor: colors.background },
                 headerShadowVisible: false,
                 headerBackButtonDisplayMode: "minimal",
                 headerTitleStyle: { color: colors.text },

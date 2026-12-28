@@ -28,7 +28,7 @@ export const resolvedMediaForDeliveryValidator = v.object({
 
 /**
  * Which image object `getMediaDeliveryUrls` signs:
- * - "thumb": the ~400px grid thumbnail, or the original when the row has none (legacy)
+ * - "thumb": the thumbnail (1200px, ~400px on older uploads), or the original when the row has none (legacy)
  * - "full":  the original (also what an omitted argument means, for older app builds)
  */
 export type ImageDeliveryVariant = "thumb" | "full";

@@ -193,7 +193,7 @@ export default defineSchema({
             }),
         ),
         size: v.optional(v.number()),
-        // Grid thumbnail for images (~400px JPEG in R2 next to the original, see
+        // Thumbnail for images (1200px JPEG, ~400px on older uploads; in R2 next to the original, see
         // `thumbnailObjectId`). Absent on videos and on images uploaded before
         // thumbnails existed; delivery then falls back to the original.
         thumbId: v.optional(v.string()),

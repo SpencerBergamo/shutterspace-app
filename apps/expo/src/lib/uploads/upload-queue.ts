@@ -13,8 +13,8 @@ import type { MediaIdentifier, ThumbnailState, UploadAsset, UploadTarget } from 
 /**
  * Persistent, resumable upload queue for album media.
  *
- * Images → Cloudflare R2 via a presigned PUT (`r2.prepareImageUpload`), then a ~400px
- * JPEG grid thumbnail next to it (`r2.prepareThumbnailUpload`; best effort).
+ * Images → Cloudflare R2 via a presigned PUT (`r2.prepareImageUpload`), then a 1200px
+ * JPEG thumbnail next to it (`r2.prepareThumbnailUpload`; best effort).
  * Videos → Cloudflare Stream via a direct creator upload (`cloudflare.prepareVideoUpload`).
  * Then the `media` row is committed with `media.createMedia` (idempotent per `assetId`).
  *
