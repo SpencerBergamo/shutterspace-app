@@ -1,7 +1,6 @@
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import type { CameraType } from "expo-camera";
-import { useEffect, useRef } from "react";
-import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import CameraEdgeMarks from "./camera-edge-marks";
 
 export type MockCameraEvent = { id: number; label: string; at: Date };
@@ -13,8 +12,6 @@ type SimulatorProps = {
    isRecording: boolean;
    /** Most recent first. */
    events: MockCameraEvent[];
-   /** Increment to play the shutter flash animation. */
-   shutterCount: number;
 };
 
 type CameraPlaceholderProps =
@@ -25,21 +22,7 @@ function formatTime(date: Date) {
    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
-function SimulatorPreview({ facing, flashEnabled, isRecording, events, shutterCount }: SimulatorProps) {
-   const shutterOpacity = useRef(new Animated.Value(0)).current;
-
-   useEffect(() => {
-      if (shutterCount === 0) return;
-      shutterOpacity.setValue(flashEnabled ? 1 : 0.6);
-      Animated.timing(shutterOpacity, {
-         toValue: 0,
-         duration: 300,
-         useNativeDriver: true,
-      }).start();
-      // Only replay on a new capture, not when flash toggles.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, [shutterCount]);
-
+function SimulatorPreview({ facing, flashEnabled, isRecording, events }: SimulatorProps) {
    return (
       <View style={[styles.fill, styles.centered, { backgroundColor: "#1a1a1a" }]}>
          {/* Flush with each edge of the preview area, so you can check the camera fills the screen. */}
@@ -77,11 +60,6 @@ function SimulatorPreview({ facing, flashEnabled, isRecording, events, shutterCo
                )}
             </View>
          </View>
-
-         <Animated.View
-            pointerEvents="none"
-            style={[styles.fill, { backgroundColor: "white", opacity: shutterOpacity }]}
-         />
       </View>
    );
 }

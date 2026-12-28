@@ -35,6 +35,8 @@ interface CameraButtonProps {
   onLock?: () => void;
   /** Tapped while locked → stop recording. */
   onStopPress?: () => void;
+  /** A photo is being taken and processed. */
+  capturing?: boolean;
   recording?: boolean;
   locked?: boolean;
   disabled?: boolean;
@@ -48,6 +50,7 @@ export default function CameraButton({
   onHoldEnd,
   onLock,
   onStopPress,
+  capturing = false,
   recording = false,
   locked = false,
   disabled = false,
@@ -132,7 +135,7 @@ export default function CameraButton({
             ? undefined
             : "Tap to take a photo, hold to record a video, slide left while holding to lock"
         }
-        accessibilityState={{ disabled }}
+        accessibilityState={{ disabled, busy: capturing }}
         style={[
           styles.outerRing,
           recording && styles.outerRingRecording,
@@ -140,7 +143,7 @@ export default function CameraButton({
           animatedStyle,
         ]}
       >
-        <View style={[styles.innerCircle, recording && styles.innerRecording]} />
+        <View style={[styles.innerCircle, capturing && styles.innerCapturing, recording && styles.innerRecording]} />
       </Animated.View>
     </GestureDetector>
   );
@@ -166,6 +169,10 @@ const styles = StyleSheet.create({
     height: 60,
     borderRadius: 30,
     backgroundColor: "white",
+  },
+  innerCapturing: {
+    opacity: 0.6,
+    transform: [{ scale: 0.85 }],
   },
   innerRecording: {
     width: 30,

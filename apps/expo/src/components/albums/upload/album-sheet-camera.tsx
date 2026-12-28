@@ -6,6 +6,7 @@ import {
   CameraPlaceholder,
   CaptureReview,
   formatDuration,
+  ShutterFlash,
   UploadStatusPill,
   useCameraCapture,
   type UploadJobSummary,
@@ -137,7 +138,6 @@ export function useSheetCamera({
         flashEnabled={capture.flashEnabled}
         isRecording={isRecording}
         events={capture.mockEvents}
-        shutterCount={capture.shutterCount}
       />
     );
   } else if (!permission) {
@@ -152,6 +152,8 @@ export function useSheetCamera({
         ref={cameraRef}
         style={StyleSheet.absoluteFill}
         facing={capture.facing}
+        mirror={capture.facing === "front"}
+        animateShutter={false}
         mode={capture.mode}
         flash={capture.flashEnabled ? "on" : "off"}
         enableTorch={capture.flashEnabled && isRecording && capture.facing === "back"}
@@ -173,6 +175,8 @@ export function useSheetCamera({
     <View style={styles.root} collapsable={false}>
       <Animated.View style={[StyleSheet.absoluteFill, centered]}>
         {feed}
+
+        <ShutterFlash count={capture.shutterCount} />
 
         {pendingMedia ? (
           <CaptureReview

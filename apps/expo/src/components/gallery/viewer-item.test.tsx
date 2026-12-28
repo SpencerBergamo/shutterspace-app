@@ -8,10 +8,11 @@ import { ViewerItem } from "./viewer-item";
 
 const mockRequestVideo = jest.fn<Promise<string | undefined>, []>();
 let mockRequestingVideo = false;
+let mockThumbnail: string | undefined;
 jest.mock("@/src/hooks/media/use-media-delivery", () => ({
     __esModule: true,
     default: () => ({
-        thumbnail: "https://cdn/poster.jpg",
+        thumbnail: mockThumbnail,
         imageCacheKey: "m1:full",
         requesting: false,
         requestingVideo: mockRequestingVideo,
@@ -157,6 +158,7 @@ beforeEach(() => {
     jest.clearAllMocks();
     mockPlaying = false;
     mockRequestingVideo = false;
+    mockThumbnail = "https://cdn/poster.jpg";
     mockAutoFirstFrame = true;
     mockFirstFrame = undefined;
     mockStatusListener = undefined;
@@ -312,6 +314,14 @@ describe("ViewerItem video chrome", () => {
 });
 
 describe("ViewerItem video loading", () => {
+    it("draws no spinner behind the play button while the poster loads", async () => {
+        mockThumbnail = undefined;
+        const screen = await render(<ViewerItem media={video} isViewable width={300} height={600} />);
+
+        expect(screen.queryByTestId("viewer-poster-loading")).toBeNull();
+        expect(screen.getByTestId("viewer-play").props.accessibilityLabel).toBe("Play video");
+    });
+
     it("shows a spinner in the play button while the video URL is requested", async () => {
         mockRequestingVideo = true;
         const screen = await render(<ViewerItem media={video} isViewable width={300} height={600} />);

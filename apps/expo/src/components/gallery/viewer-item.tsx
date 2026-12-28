@@ -222,8 +222,9 @@ export function ViewerItem({
                                 void handleImageError();
                             }}
                         />
-                    ) : (
-                        <ActivityIndicator size="large" color="white" />
+                    ) : media.identifier.type === "video" ? null : (
+                        // Videos show loading only in the play button, which sits right on top of this.
+                        <ActivityIndicator testID="viewer-poster-loading" size="large" color="white" />
                     )}
                 </Animated.View>
             </View>
