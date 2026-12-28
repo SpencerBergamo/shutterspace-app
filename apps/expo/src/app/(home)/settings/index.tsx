@@ -8,6 +8,7 @@ import {
     useSessionSection,
     useSupportSection,
 } from "@/src/components/Settings/settings-sections";
+import { fieldGroupStyle } from "@/src/components/Settings/field-group-style";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { useIsTablet } from "@/src/hooks/use-is-tablet";
 import { FieldGroup, Host } from "@expo/ui";
@@ -15,7 +16,8 @@ import { api } from "@shutterspace/backend/convex/_generated/api";
 import { useQuery } from "convex/react";
 import { router } from "expo-router";
 import { useState } from "react";
-import { StyleSheet } from "react-native";
+import { Platform, StyleSheet } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 /**
  * Settings, as a native grouped list: SwiftUI `Form` on iOS, Material 3 grouped
@@ -43,7 +45,7 @@ function TabletAccountPane({ onShareCode }: { onShareCode: () => void }) {
 
     return (
         <Host style={styles.host} colorScheme={colorScheme} seedColor={colors.primary}>
-            <FieldGroup>{account}</FieldGroup>
+            <FieldGroup style={fieldGroupStyle(colors)}>{account}</FieldGroup>
         </Host>
     );
 }
@@ -56,13 +58,14 @@ function PhoneSettings({ onShareCode }: { onShareCode: () => void }) {
     const support = useSupportSection();
     const legal = useLegalSection();
     const session = useSessionSection();
+    const { bottom } = useSafeAreaInsets();
 
     return (
         <>
             <ModalToolbar dismiss={{ kind: "close", onPress: () => router.dismiss() }} />
 
             <Host style={styles.host} colorScheme={colorScheme} seedColor={colors.primary}>
-                <FieldGroup>
+                <FieldGroup style={fieldGroupStyle(colors)}>
                     <FieldGroup.Section>
                         <SettingsProfileRow
                             nickname={profile?.nickname}
@@ -77,6 +80,11 @@ function PhoneSettings({ onShareCode }: { onShareCode: () => void }) {
                     {support}
                     {legal}
                     {session}
+                    {/* Android's list ends 16dp from the screen edge, under the navigation bar; an empty
+                        section lets the last row scroll clear of it. */}
+                    {Platform.OS === "android" ? (
+                        <FieldGroup.Section style={{ height: bottom + 16 }}>{null}</FieldGroup.Section>
+                    ) : null}
                 </FieldGroup>
             </Host>
         </>

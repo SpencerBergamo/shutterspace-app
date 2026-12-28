@@ -18,8 +18,10 @@ import { ConvexProviderWithAuth, ConvexReactClient, useConvexAuth } from "convex
 import { useToolbarIconsReady } from "@/src/components/PlatformIcon/toolbar-icon";
 import { useFonts } from "expo-font";
 import { SplashScreen, Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useAuthPresentsAsSheet } from "@/src/hooks/use-is-tablet";
 import { useEffect } from "react";
+import { Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -27,7 +29,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 SplashScreen.preventAutoHideAsync();
 
 function AppLayout() {
-    const { colors } = useAppTheme();
+    const { colors, isDark } = useAppTheme();
     const { isLoading, isAuthenticated } = useConvexAuth();
     // On iPad the screen draws its own close button (see AuthScreen): a sized-to-fit
     // form sheet lays content under a native header instead of below it.
@@ -49,6 +51,9 @@ function AppLayout() {
     if (isLoading) return null;
 
     return (
+        <>
+        {/* Android keeps white icons on our light background unless told otherwise. */}
+        {Platform.OS === "android" ? <StatusBar style={isDark ? "light" : "dark"} /> : null}
         <Stack screenOptions={{
             headerShown: true,
             headerBackButtonDisplayMode: 'minimal',
@@ -70,6 +75,7 @@ function AppLayout() {
 
             <Stack.Screen name="+not-found" options={{ title: "Not Found" }} />
         </Stack>
+        </>
     );
 }
 

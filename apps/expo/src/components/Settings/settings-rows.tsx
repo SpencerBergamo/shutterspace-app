@@ -11,6 +11,8 @@ import type {
     SettingsRowProps,
 } from "./settings-rows.types";
 
+const AVATAR_SIZE = 48;
+
 /**
  * Android row content for a `FieldGroup.Section`. The section already wraps each
  * child in a Material 3 `ListItem`, so this is just the row's contents, not another
@@ -53,9 +55,10 @@ export function SettingsProfileRow({ nickname, email, avatarKey, onPress, select
     return (
         <Row alignment="center" spacing={14} onPress={onPress} modifiers={[fillMaxWidth()]}>
             <RNHostView matchContents>
-                {/* Avatar is a touchable; keep it from eating the row's tap. */}
-                <View pointerEvents="none">
-                    <Avatar nickname={nickname ?? "No User"} avatarKey={avatarKey} size={48} />
+                {/* Avatar is a touchable; keep it from eating the row's tap. Sized explicitly, or it
+                    stretches to the host's full width and pushes the name out of the row. */}
+                <View pointerEvents="none" style={{ width: AVATAR_SIZE, height: AVATAR_SIZE }}>
+                    <Avatar nickname={nickname ?? "No User"} avatarKey={avatarKey} size={AVATAR_SIZE} />
                 </View>
             </RNHostView>
             <Column spacing={2}>
