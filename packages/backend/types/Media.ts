@@ -33,6 +33,8 @@ export type Media = {
     /** Grid thumbnail object id (images uploaded since #11); absent on videos and legacy rows. */
     thumbId?: string;
     thumbSize?: number;
+    /** Long-edge limit the thumbnail was made at; absent on ~400px ones from older app builds. */
+    thumbMaxEdge?: number;
     // ADR-0002: epoch ms preferred; string allowed during dual-write window.
     dateTaken?: number | string;
     location?: {

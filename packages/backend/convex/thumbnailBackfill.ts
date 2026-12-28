@@ -3,6 +3,7 @@ import { internalMutation, internalQuery } from "./_generated/server";
 import { isValidThumbnailId } from "./lib/albumCover";
 import { adjustStorageUsed } from "./lib/storage";
 import {
+    THUMB_BACKFILL_MAX_EDGE,
     THUMB_BACKFILL_SCAN_PAGE,
     ThumbnailBackfillItem,
     thumbnailBackfillItem,
@@ -61,7 +62,7 @@ export const attach = internalMutation({
         if (!isValidThumbnailId(media.identifier.imageId, thumbId)) return "gone";
         if (!Number.isInteger(size) || size <= 0 || size > MAX_THUMBNAIL_BYTES) return "gone";
 
-        await ctx.db.patch(mediaId, { thumbId, thumbSize: size });
+        await ctx.db.patch(mediaId, { thumbId, thumbSize: size, thumbMaxEdge: THUMB_BACKFILL_MAX_EDGE });
         await adjustStorageUsed(ctx, media.createdBy, size);
         return "attached";
     },

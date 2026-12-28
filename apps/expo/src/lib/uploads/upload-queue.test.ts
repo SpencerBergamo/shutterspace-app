@@ -25,6 +25,7 @@ jest.mock("expo-file-system", () => ({
 // --- thumbnail generation (expo-image-manipulator is native) ------------------------------
 const mockGenerate = jest.fn();
 jest.mock("./thumbnail", () => ({
+  THUMBNAIL_LONG_EDGE: 1200,
   generateThumbnail: (...args: unknown[]) => mockGenerate(...args),
 }));
 
@@ -146,7 +147,7 @@ test("image: presigned PUT to R2 with the signed Content-Type, commits, deletes 
     expect.objectContaining({
       assetId: "a1",
       identifier: { type: "image", imageId: "a1.jpg", width: 1080, height: 1920 },
-      thumbnail: { thumbId: "a1-thumb.jpg", size: 321 },
+      thumbnail: { thumbId: "a1-thumb.jpg", size: 321, maxEdge: 1200 },
     }),
   );
   expect(mockDelete).toHaveBeenCalledWith("file:///cache/a1.jpg");
@@ -326,7 +327,7 @@ describe("thumbnail step", () => {
     ]);
     // Original first, then the thumbnail, then the commit.
     expect(isThumbUpload(mockUpload.mock.calls[0])).toBe(false);
-    expect(commits()[0][1].thumbnail).toEqual({ thumbId: "a1-thumb.jpg", size: 321 });
+    expect(commits()[0][1].thumbnail).toEqual({ thumbId: "a1-thumb.jpg", size: 321, maxEdge: 1200 });
     expect(job("a1").status).toBe("success");
   });
 
@@ -356,7 +357,7 @@ describe("thumbnail step", () => {
     expect(mockGenerate).toHaveBeenCalledTimes(1);
     expect(thumbPrepareCalls()).toHaveLength(1);
     expect(thumbUploads()).toHaveLength(2);
-    expect(commits()[0][1].thumbnail).toEqual({ thumbId: "a1-thumb.jpg", size: 321 });
+    expect(commits()[0][1].thumbnail).toEqual({ thumbId: "a1-thumb.jpg", size: 321, maxEdge: 1200 });
   });
 
   test("a refused thumbnail signature re-signs only the thumbnail", async () => {

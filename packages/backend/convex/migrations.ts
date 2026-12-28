@@ -6,6 +6,7 @@ import { coverFromMedia, getLatestReadyMedia, patchCoverFromLatestReady } from "
 import { syncPublicCover } from "./lib/publicCoverSync";
 import { currentPublicCoverRevision, needsPublicCoverBackfill } from "./lib/publicCover";
 import { parseExifToEpoch } from "./lib/dates";
+import { THUMB_BACKFILL_MAX_EDGE } from "./lib/thumbnailBackfill";
 import {
     getStorageUsageRow,
     mediaStorageBytes,
@@ -399,6 +400,38 @@ export const backfillProfileStorageAccounting = internalMutation({
         }
 
         return { profilesPatched };
+    },
+});
+
+/**
+ * One-off: the 2026-12-28 thumbnail backfill ran before `thumbMaxEdge` existed, so
+ * its 1200px thumbnails look like old ~400px ones to the viewer. Marks thumbnails on
+ * photos created before `createdBefore` (epoch ms), which must predate the first
+ * app-made thumbnail: on those rows only the backfill can have made one.
+ * Idempotent. One page per run; schedules itself for the next.
+ */
+export const markBackfilledThumbnails = internalMutation({
+    args: { createdBefore: v.number(), cursor: v.optional(v.union(v.string(), v.null())) },
+    returns: v.object({ marked: v.number(), isDone: v.boolean() }),
+    handler: async (ctx, { createdBefore, cursor }) => {
+        const page = await ctx.db
+            .query("media")
+            .withIndex("by_creation_time", (q) => q.lt("_creationTime", createdBefore))
+            .paginate({ cursor: cursor ?? null, numItems: 500 });
+
+        let marked = 0;
+        for (const m of page.page) {
+            if (!m.thumbId || m.thumbMaxEdge !== undefined) continue;
+            await ctx.db.patch(m._id, { thumbMaxEdge: THUMB_BACKFILL_MAX_EDGE });
+            marked++;
+        }
+        if (!page.isDone) {
+            await ctx.scheduler.runAfter(0, internal.migrations.markBackfilledThumbnails, {
+                createdBefore,
+                cursor: page.continueCursor,
+            });
+        }
+        return { marked, isDone: page.isDone };
     },
 });
 

@@ -41,9 +41,11 @@ export interface ThumbnailState {
   uri?: string;
   /** Exact byte size of `uri`; the PUT URL is signed for it. */
   size?: number;
+  /** Long-edge limit `uri` was made at; absent if an older app build made it. */
+  maxEdge?: number;
   target?: { url: string; thumbId: string; contentType: string; expiresAt: number };
-  /** Set once the PUT succeeded; `createMedia` gets `{ thumbId, size }`. */
-  uploaded?: { thumbId: string; size: number };
+  /** Set once the PUT succeeded; `createMedia` gets this. */
+  uploaded?: { thumbId: string; size: number; maxEdge?: number };
   /** Gave up on the thumbnail; the media commits without one (grid falls back to the original). */
   skipped?: boolean;
   /** Failed attempts of this step alone (it has a smaller budget than the job). */

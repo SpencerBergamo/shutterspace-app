@@ -199,6 +199,8 @@ export const createMedia = mutation({
         thumbnail: v.optional(v.object({
             thumbId: v.string(),
             size: v.number(),
+            /** Long-edge limit it was made at. Omitted by older app builds (~400px). */
+            maxEdge: v.optional(v.number()),
         })),
         /**
          * @deprecated Ignored. The server decides: images are `ready` (the R2 PUT already
@@ -285,7 +287,9 @@ export const createMedia = mutation({
             filename: args.filename,
             identifier: args.identifier,
             size: args.size,
-            ...(thumbnail ? { thumbId: thumbnail.thumbId, thumbSize: thumbnail.size } : {}),
+            ...(thumbnail
+                ? { thumbId: thumbnail.thumbId, thumbSize: thumbnail.size, thumbMaxEdge: thumbnail.maxEdge }
+                : {}),
             dateTaken: parseExifToEpoch(args.dateTaken),
             location: args.location,
             status,

@@ -10,6 +10,9 @@ import { galleryObjectKey, isValidObjectId, isThumbnailObjectId, thumbnailObject
 /** Media rows scanned per `/thumb-backfill/list` page. Small, so one Worker run stays well under its subrequest limit (~4 per thumbnail). */
 export const THUMB_BACKFILL_SCAN_PAGE = 25;
 
+/** Long-edge limit the Worker makes thumbnails at (THUMB_LONG_EDGE in tools/thumb-backfill). */
+export const THUMB_BACKFILL_MAX_EDGE = 1200;
+
 /** Shared-secret header the backfill Worker sends; value is `THUMB_BACKFILL_SECRET`. */
 export const THUMB_BACKFILL_SECRET_HEADER = "X-Thumb-Backfill-Secret";
 

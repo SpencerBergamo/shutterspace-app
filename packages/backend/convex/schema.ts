@@ -199,6 +199,9 @@ export default defineSchema({
         // thumbnails existed; delivery then falls back to the original.
         thumbId: v.optional(v.string()),
         thumbSize: v.optional(v.number()),
+        // Long-edge limit the thumbnail was made at (1200). Absent on ~400px ones from
+        // older app builds; the viewer then loads the original.
+        thumbMaxEdge: v.optional(v.number()),
         // Transitional: legacy EXIF/ISO string OR epoch ms.
         dateTaken: v.optional(v.union(v.string(), v.number())),
         location: v.optional(v.object({

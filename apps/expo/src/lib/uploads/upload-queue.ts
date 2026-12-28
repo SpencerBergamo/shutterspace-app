@@ -7,7 +7,7 @@ import Constants from "expo-constants";
 import { File, UploadType, type UploadOptions, type UploadResult } from "expo-file-system";
 import { addNetworkStateListener, getNetworkStateAsync, type NetworkState } from "expo-network";
 import { AppState, Platform } from "react-native";
-import { generateThumbnail } from "./thumbnail";
+import { generateThumbnail, THUMBNAIL_LONG_EDGE } from "./thumbnail";
 import type { MediaIdentifier, ThumbnailState, UploadAsset, UploadTarget } from "./types";
 
 /**
@@ -480,7 +480,7 @@ async function runThumbnailStage(assetId: string, convex: ConvexReactClient) {
 async function uploadThumbnail(
   assetId: string,
   convex: ConvexReactClient,
-): Promise<{ thumbId: string; size: number } | undefined> {
+): Promise<ThumbnailState["uploaded"]> {
   const job = getJob(assetId)!;
   const asset = job.asset!;
   const identifier = job.identifier;
@@ -498,7 +498,7 @@ async function uploadThumbnail(
   if (!thumb.uri || !thumb.size || !new File(thumb.uri).exists) {
     const generated = await generateThumbnail(asset.uri);
     // New bytes: any earlier signed URL was for a different Content-Length.
-    save({ attempts: thumb.attempts, uri: generated.uri, size: generated.size });
+    save({ attempts: thumb.attempts, uri: generated.uri, size: generated.size, maxEdge: THUMBNAIL_LONG_EDGE });
   }
 
   if (!thumb.target || thumb.target.expiresAt <= Date.now()) {
@@ -524,7 +524,7 @@ async function uploadThumbnail(
   }
 
   deleteLocalFile(thumb.uri!);
-  return { thumbId: target.thumbId, size: thumb.size! };
+  return { thumbId: target.thumbId, size: thumb.size!, maxEdge: thumb.maxEdge };
 }
 
 async function commitMedia(job: PendingUpload, convex: ConvexReactClient) {
