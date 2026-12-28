@@ -2,7 +2,7 @@
   "expo": {
     "name": "Shutterspace",
     "slug": "Shutterspace",
-    "version": "1.1.1",
+    "version": "1.1.5",
     "orientation": "default",
     "icon": "./assets/brand/ios/ios-light.png",
     "scheme": "shutterspace",
