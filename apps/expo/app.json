@@ -162,7 +162,8 @@
         }
       ],
       "expo-video",
-      "@kesha-antonov/react-native-background-downloader"
+      "@kesha-antonov/react-native-background-downloader",
+      "./plugins/with-gradle-memory"
     ],
     "extra": {
       "eas": {
