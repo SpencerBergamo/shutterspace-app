@@ -1,4 +1,5 @@
 import { httpRouter } from "convex/server";
+import { resolveStreamVideoStatus, streamErrorCode } from "./lib/streamStatus";
 import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import { httpAction } from "./_generated/server";
@@ -24,7 +25,7 @@ http.route({
             return new Response("Invalid Signature", { status: 400 });
         }
 
-        let payload: { uid?: unknown; status?: { state?: unknown } };
+        let payload: { uid?: unknown; duration?: unknown; status?: { state?: unknown; errorReasonCode?: unknown } };
         try {
             payload = JSON.parse(rawBody);
         } catch {
@@ -37,11 +38,19 @@ http.route({
         // marking a still-processing video as failed.
         const state = payload.status?.state;
         if (state !== "ready" && state !== "error") return new Response(null, { status: 200 });
-        const status = state;
+        const reason = payload.status?.errorReasonCode;
+        const lookup = {
+            found: true as const,
+            state,
+            errorCode: typeof reason === "string" ? reason : undefined,
+            durationSeconds: typeof payload.duration === "number" ? payload.duration : undefined,
+        };
+        const status = resolveStreamVideoStatus(lookup) ?? state;
 
         await ctx.runMutation(internal.media.updateMediaVideoStatus, {
             videoUid: uid,
             status: status,
+            errorCode: status === "error" ? streamErrorCode(lookup) : undefined,
         });
 
         return new Response(null, { status: 200 });

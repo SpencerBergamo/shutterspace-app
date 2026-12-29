@@ -74,7 +74,7 @@ const groups: { heading: string; items: Faq[] }[] = [
     items: [
       {
         q: "How much storage do I get?",
-        a: "There's no limit on how much you can store across your albums. Individual files can be up to 10 MB for a photo and 200 MB for a video.",
+        a: "There's no limit on how much you can store across your albums. Photos can be up to 10 MB each, and videos up to 5 minutes and 3 GB.",
       },
       {
         q: "How do I sign in?",

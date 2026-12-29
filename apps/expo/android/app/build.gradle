@@ -153,6 +153,9 @@ android {
 }
 
 dependencies {
+    // MMKV is required by @kesha-antonov/react-native-background-downloader
+    // If you're using react-native-mmkv, remove this line to avoid duplicate class errors
+    implementation 'com.tencent:mmkv-shared:1.3.16'
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
 

@@ -5,6 +5,7 @@
 import {
     nextVideoStatusPollDelay,
     resolveStreamVideoStatus,
+    streamErrorCode,
     VIDEO_STATUS_POLL_DELAYS_MS,
 } from "@shutterspace/backend/convex/lib/streamStatus";
 
@@ -17,6 +18,15 @@ describe("resolveStreamVideoStatus", () => {
     it("marks failed or missing videos as errors", () => {
         expect(resolveStreamVideoStatus({ found: true, state: "error" })).toBe("error");
         expect(resolveStreamVideoStatus({ found: false })).toBe("error");
+    });
+
+    it("fails videos over the length limit even if Stream processed them", () => {
+        const video = (durationSeconds: number) => ({ found: true as const, state: "ready", durationSeconds });
+        expect(resolveStreamVideoStatus(video(300.4))).toBe("ready");
+        expect(resolveStreamVideoStatus(video(320))).toBe("error");
+        expect(streamErrorCode(video(320))).toBe("ERR_DURATION_EXCEED_CONSTRAINT");
+        // Stream reports -1 until it knows.
+        expect(resolveStreamVideoStatus({ found: true, state: "downloading", durationSeconds: -1 })).toBeNull();
     });
 
     it("leaves uploading and processing videos pending", () => {

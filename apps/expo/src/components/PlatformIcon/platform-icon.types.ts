@@ -22,6 +22,7 @@ export type PlatformIconName =
   | "edit"
   | "delete"
   | "cancel"
+  | "error"
   | "confirm"
   | "gallery"
   | "notifications"
@@ -186,6 +187,7 @@ export const iosIconMap: Record<PlatformIconName, SFSymbol> = {
   edit: "pencil.circle",
   delete: "trash",
   cancel: "xmark.circle",
+  error: "exclamationmark.circle",
   confirm: "checkmark.circle",
   gallery: "photo.on.rectangle",
   notifications: "bell",
@@ -272,6 +274,7 @@ export const materialSymbolMap: Record<PlatformIconName, AndroidSymbol> = {
   edit: "edit",
   delete: "delete",
   cancel: "cancel",
+  error: "error",
   confirm: "check_circle",
   gallery: "photo_library",
   notifications: "notifications",

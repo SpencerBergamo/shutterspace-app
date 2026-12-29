@@ -24,10 +24,10 @@ export interface UploadAsset {
 /**
  * Pipeline checkpoint, persisted so a retry (or an app restart) resumes where it stopped:
  * - `prepare`: get a signed upload target from the backend
- * - `upload`:  send the file to R2 (image) or Cloudflare Stream (video)
+ * - `upload`:  send the file to R2
  * - `thumbnail`: images only; make a 1200px JPEG and PUT it next to the original
  *   (best effort: a failure here commits without one, see `ThumbnailState`)
- * - `commit`:  create the `media` row
+ * - `commit`:  images only; create the `media` row (the server does it for videos)
  */
 export type UploadStage = "prepare" | "upload" | "thumbnail" | "commit";
 
@@ -62,6 +62,7 @@ export type UploadTarget =
       contentType: string;
       expiresAt: number;
     }
-  | { kind: "stream"; url: string; uid: string; expiresAt: number };
+  /** Video sent in parts; the server keeps track of them under `uploadId`. */
+  | { kind: "parts"; uploadId: string };
 
 export type { MediaIdentifier };

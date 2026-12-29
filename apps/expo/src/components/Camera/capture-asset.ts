@@ -1,11 +1,10 @@
 import type { UploadAsset } from "@/src/hooks/media/use-media-upload";
-import { EXTENSION_TO_MIME, MAX_SIZE } from "@/src/utils/mediaHelper";
+import { EXTENSION_TO_MIME, formatSizeLimit, MAX_SIZE } from "@/src/utils/mediaHelper";
 import * as Crypto from "expo-crypto";
 import { File } from "expo-file-system";
 import type { ReviewMedia } from "./capture-review";
 
-/** Matches the backend's Cloudflare Stream direct-upload limit (`maxDurationSeconds`). */
-export const MAX_VIDEO_SECONDS = 60;
+export { MAX_VIDEO_SECONDS } from "@/src/utils/mediaHelper";
 
 export function deleteCachedFile(uri: string) {
   try {
@@ -32,7 +31,7 @@ export function buildUploadAsset(media: ReviewMedia, isMock: boolean): UploadAss
     if (!file.exists) return "The capture is no longer on this device.";
     size = file.size ?? undefined;
     if (size && size > MAX_SIZE[kind]) {
-      return `This ${kind} is too large to upload (max ${Math.round(MAX_SIZE[kind] / 1e6)} MB).`;
+      return `This ${kind} is too large to upload (max ${formatSizeLimit(kind)}).`;
     }
   }
 

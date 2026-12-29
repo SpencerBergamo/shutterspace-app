@@ -6,13 +6,10 @@ import { Doc, Id } from "./_generated/dataModel";
 import { action, internalMutation, internalQuery, mutation, MutationCtx, query, QueryCtx } from "./_generated/server";
 import { deriveEffectiveRole, getCurrentProfile, getMembershipRole, requireMembership } from "./lib/auth";
 import { canMoveMedia, deleteMediaSocialRows, requireMediaSocialAccess } from "./lib/mediaSocial";
-import { parseExifToEpoch } from "./lib/dates";
 import { albumAllowsUploads, albumIsLive } from "./lib/albumLifecycle";
 import {
     coverFromMedia,
     galleryObjectKeysForMedia,
-    isValidObjectId,
-    isValidThumbnailId,
     isCustomCoverObject,
     getLatestReadyMedia,
     patchCoverFromLatestReady,
@@ -24,12 +21,11 @@ import {
 import { selectMediaForDelivery } from "./lib/selectMediaForDelivery";
 import { liveMediaInAlbum } from "./lib/mediaPagination";
 import { getAlbumMediaById } from "./lib/mediaById";
-import { VIDEO_STATUS_POLL_DELAYS_MS } from "./lib/streamStatus";
 import {
     adjustStorageUsed,
     mediaStorageBytes,
 } from "./lib/storage";
-import { assertValidSize, MAX_THUMBNAIL_BYTES } from "./lib/uploadPolicy";
+import { insertMedia } from "./lib/insertMedia";
 import { syncPublicCover } from "./lib/publicCoverSync";
 
 
@@ -237,103 +233,8 @@ export const createMedia = mutation({
         const profile = await getCurrentProfile(ctx);
         if (!profile) throw new Error("User Profile Not Found");
 
-        // Idempotent per (assetId, album, uploader): the client upload queue may retry a
-        // commit whose acknowledgement was lost to a network drop. Don't insert a duplicate
-        // row or double-count storage.
-        const existing = await ctx.db
-            .query("media")
-            .withIndex("by_assetId", q => q.eq("assetId", args.assetId))
-            .filter(q => q.and(
-                q.eq(q.field("albumId"), args.albumId),
-                q.eq(q.field("createdBy"), profile._id),
-            ))
-            .first();
-        if (existing) return;
-
-        if (args.identifier.type === 'image' && !isValidObjectId(args.identifier.imageId)) {
-            throw new ConvexError('Invalid image id');
-        }
-        if (args.identifier.type === 'image') {
-            // An R2 image id may back exactly one media row; otherwise a member could
-            // commit another row's image id and delete the victim's objects through it.
-            const imageId = args.identifier.imageId;
-            const claimed = await ctx.db.query('media')
-                .withIndex('by_imageId', q => q.eq('identifier.imageId', imageId))
-                .first();
-            if (claimed) throw new ConvexError('Image is already attached to other media');
-        }
-        const thumbnail = args.thumbnail;
-        if (thumbnail) {
-            if (args.identifier.type !== 'image' || !isValidThumbnailId(args.identifier.imageId, thumbnail.thumbId)) {
-                throw new ConvexError('Invalid thumbnail id');
-            }
-            assertValidSize(thumbnail.size, MAX_THUMBNAIL_BYTES);
-        }
-        if (args.identifier.type === 'video') {
-            // A Stream uid may back exactly one media row; otherwise a member could attach
-            // another album's video to their album (and play or delete it from there).
-            const videoUid = args.identifier.videoUid;
-            const claimed = await ctx.db.query('media')
-                .withIndex('by_videoUid', q => q.eq('identifier.videoUid', videoUid))
-                .first();
-            if (claimed) throw new ConvexError('Video is already attached to other media');
-        }
-        const status = args.identifier.type === 'image' ? 'ready' as const : 'pending' as const;
-
-        const mediaId = await ctx.db.insert("media", {
-            albumId: args.albumId,
-            createdBy: profile._id,
-            assetId: args.assetId,
-            filename: args.filename,
-            identifier: args.identifier,
-            size: args.size,
-            ...(thumbnail
-                ? { thumbId: thumbnail.thumbId, thumbSize: thumbnail.size, thumbMaxEdge: thumbnail.maxEdge }
-                : {}),
-            dateTaken: parseExifToEpoch(args.dateTaken),
-            location: args.location,
-            status,
-            // Dual-write for older clients filtering `isDeleted`.
-            isDeleted: false,
-        });
-
-        if (args.identifier.type === 'video') {
-            // Don't rely on the account-wide Stream webhook reaching this deployment.
-            await ctx.scheduler.runAfter(VIDEO_STATUS_POLL_DELAYS_MS[0], internal.cloudflare.syncVideoStatus, {
-                videoUid: args.identifier.videoUid,
-                attempt: 0,
-            });
-        }
-
-        // Inbox: tell the rest of the album, off the commit's critical path.
-        await ctx.scheduler.runAfter(0, internal.notifications.notifyMediaAdded, { mediaId });
-
-        // ADR-0004: increment global storage usage on commit (original + thumbnail).
-        await adjustStorageUsed(ctx, profile._id, (args.size ?? 0) + (thumbnail?.size ?? 0));
-
-        const pin = !!args.setThumbnail;
-        if (pin || (album.isDynamicThumbnail && status === 'ready')) {
-            // Pending videos wait for the Stream webhook before becoming cover.
-            if (status === 'ready') {
-                const media = await ctx.db.get(mediaId);
-                if (media) {
-                    await ctx.db.patch(args.albumId, {
-                        cover: coverFromMedia(media),
-                        // Dual-write for older clients still reading `thumbnail`.
-                        thumbnail: mediaId,
-                        ...(pin ? { isDynamicThumbnail: false } : {}),
-                        updatedAt: Date.now(),
-                    });
-                    await syncPublicCover(ctx, args.albumId, album.cover);
-                }
-            } else if (pin) {
-                // Pin requested but not ready yet — flip mode; cover set when ready.
-                await ctx.db.patch(args.albumId, {
-                    isDynamicThumbnail: false,
-                    updatedAt: Date.now(),
-                });
-            }
-        }
+        const { albumId: _albumId, status: _status, ...media } = args;
+        await insertMedia(ctx, profile, album, media);
     },
 })
 
@@ -487,15 +388,18 @@ export const updateMediaVideoStatus = internalMutation({
             v.literal('ready'),
             v.literal('error'),
         ),
-    }, handler: async (ctx, { videoUid, status }) => {
+        /** Why it failed (`streamErrorCode`); only with status `error`. */
+        errorCode: v.optional(v.string()),
+    }, handler: async (ctx, { videoUid, status, errorCode }) => {
         const media = await ctx.db.query('media').withIndex('by_videoUid', q => q.eq('identifier.videoUid', videoUid)).first();
         // Unknown uid: the webhook is account-wide, so it also delivers videos that
         // belong to the other deployment. Not an error.
         if (!media) return;
         // Webhook and poller can both report the same transition; apply it once.
-        if (media.status === status) return;
+        // A reason that arrives after the failure itself is still worth keeping.
+        if (media.status === status && (!errorCode || media.errorCode === errorCode)) return;
 
-        await ctx.db.patch(media._id, { status });
+        await ctx.db.patch(media._id, { status, errorCode });
 
         if (status !== 'ready') return;
         const album = await ctx.db.get(media.albumId);

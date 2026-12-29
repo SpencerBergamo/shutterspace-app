@@ -34,15 +34,17 @@ describe("baseFilename", () => {
 describe("prepareLibraryAsset", () => {
     const copy = jest.fn();
     let size: number;
+    let infoOverrides: object;
     const libraryUri = "file:///var/mobile/Media/DCIM/100APPLE/IMG_0001.PNG";
 
     beforeEach(() => {
         size = 1234;
+        infoOverrides = {};
         copy.mockReset().mockResolvedValue(undefined);
         jest.spyOn(console, "warn").mockImplementation(() => {});
         jest.mocked(Asset).mockImplementation((() => ({
             getInfo: async () => ({
-                id: "ph://A/L0/001", uri: libraryUri, filename: "IMG_0001.PNG", mediaType: "image", width: 10, height: 20,
+                id: "ph://A/L0/001", uri: libraryUri, filename: "IMG_0001.PNG", mediaType: "image", width: 10, height: 20, ...infoOverrides,
             }),
         })) as never);
         jest.mocked(File).mockImplementation(((...parts: string[]) => ({
@@ -66,6 +68,14 @@ describe("prepareLibraryAsset", () => {
         size = 20_000_000;
         expect((await prepareLibraryAsset("ph://A/L0/001")).ok).toBe(false);
         expect(copy).not.toHaveBeenCalled();
+    });
+
+    it("doesn't copy a video over the length limit, and says why", async () => {
+        infoOverrides = { filename: "IMG_0002.MOV", mediaType: "video", duration: 301_000 };
+        expect(await prepareLibraryAsset("ph://A/L0/001")).toMatchObject({ ok: false, reason: "Videos can be up to 5 minutes long." });
+        expect(copy).not.toHaveBeenCalled();
+        infoOverrides = { filename: "IMG_0002.MOV", mediaType: "video", duration: 300_400 };
+        expect((await prepareLibraryAsset("ph://A/L0/001")).ok).toBe(true);
     });
 
     it("keeps the underlying error when the copy fails", async () => {

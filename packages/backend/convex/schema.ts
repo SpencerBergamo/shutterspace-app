@@ -219,6 +219,8 @@ export default defineSchema({
             v.literal('ready'),
             v.literal('error'),
         ),
+        // Why a video failed (`streamErrorCode`); only with status `error`.
+        errorCode: v.optional(v.string()),
         // Shown in the viewer in place of the date. Set by the uploader or the
         // album's Host (`mediaDetails.setCaption`); unlike filename/dateTaken/location
         // it stays editable.
@@ -239,6 +241,28 @@ export default defineSchema({
         .index("by_album_deleted_taken", ["albumId", "isDeleted", "dateTaken"])
         // Gallery "Uploaded by Me" view (paginateMedia, view: 'mine').
         .index("by_album_createdBy_deleted", ["albumId", "createdBy", "isDeleted"]),
+
+    // Videos on their way to R2 in parts (videoUploads.ts). Short-lived: removed once
+    // Stream has its copy, or after 6 days unfinished.
+    videoUploads: defineTable({
+        albumId: v.id("albums"),
+        createdBy: v.id("profiles"),
+        assetId: v.string(),
+        filename: v.string(),
+        size: v.number(),
+        // Milliseconds, like `media.identifier.duration`.
+        duration: v.number(),
+        width: v.optional(v.number()),
+        height: v.optional(v.number()),
+        dateTaken: v.optional(v.string()),
+        partBytes: v.number(),
+        key: v.string(),
+        r2UploadId: v.string(),
+        status: v.union(v.literal("uploading"), v.literal("finishing"), v.literal("done")),
+        // When the current finishing attempt started (`FINISH_LEASE_MS`).
+        claimedAt: v.optional(v.number()),
+        streamUid: v.optional(v.string()),
+    }).index("by_uploader_asset", ["createdBy", "albumId", "assetId"]),
 
     // ADR-0004: per-profile storage counter, kept off `profiles` so uploads
     // don't re-run every query that reads the uploader's profile. Only

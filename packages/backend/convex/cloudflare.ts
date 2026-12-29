@@ -7,10 +7,15 @@ import crypto from "crypto";
 import { api, internal } from "./_generated/api";
 import { action, internalAction } from "./_generated/server";
 import { MEDIA_DELIVERY_URL_TTL_SECONDS } from "./lib/mediaDelivery";
-import { assertValidSize, MAX_VIDEO_BYTES } from "./lib/uploadPolicy";
+import {
+    assertValidSize,
+    MAX_BASIC_VIDEO_BYTES,
+    STREAM_MAX_DURATION_SECONDS,
+} from "./lib/uploadPolicy";
 import {
     nextVideoStatusPollDelay,
     resolveStreamVideoStatus,
+    streamErrorCode,
     VIDEO_RECONCILE_BATCH,
     VIDEO_RECONCILE_MIN_AGE_MS,
     type StreamVideoLookup,
@@ -53,6 +58,7 @@ export async function signStreamDeliveryUrl(
     };
 }
 
+/** Single-request video upload, up to 200 MB. Used by app builds before 1.1.3. */
 export const prepareVideoUpload = action({
     args: {
         albumId: v.id('albums'),
@@ -61,7 +67,7 @@ export const prepareVideoUpload = action({
         incomingSize: v.number(),
     },
     handler: async (ctx, { albumId, filename, incomingSize }): Promise<{ uploadURL: string, uid: string }> => {
-        assertValidSize(incomingSize, MAX_VIDEO_BYTES);
+        assertValidSize(incomingSize, MAX_BASIC_VIDEO_BYTES);
 
         const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId });
         if (!membership || membership === 'not-a-member') throw new ConvexError("Not a member of this album");
@@ -70,7 +76,7 @@ export const prepareVideoUpload = action({
 
         const url = `${UPLOAD_BASE_URL}/stream/direct_upload`;
         const response = await axios.post(url, {
-            maxDurationSeconds: 60,
+            maxDurationSeconds: STREAM_MAX_DURATION_SECONDS,
             requireSignedURLs: true,
             meta: { name: filename },
         }, {
@@ -174,7 +180,20 @@ export const deleteVideo = internalAction({
     }
 })
 
-async function lookupStreamVideo(videoUID: string): Promise<StreamVideoLookup> {
+/** Has Stream fetch a video from a URL; returns its uid. */
+export async function copyVideoToStream(sourceUrl: string, name: string): Promise<string> {
+    const response = await axios.post(`${UPLOAD_BASE_URL}/stream/copy`, {
+        url: sourceUrl,
+        requireSignedURLs: true,
+        maxDurationSeconds: STREAM_MAX_DURATION_SECONDS,
+        meta: { name },
+    }, { headers: { Authorization: `Bearer ${API_TOKEN}` }, timeout: 60_000 });
+    const uid = response.data?.result?.uid;
+    if (typeof uid !== "string") throw new Error("Invalid response from Stream");
+    return uid;
+}
+
+export async function lookupStreamVideo(videoUID: string): Promise<StreamVideoLookup> {
     const url = `${UPLOAD_BASE_URL}/stream/${videoUID}`;
     const response = await axios.get(url, {
         headers: { Authorization: `Bearer ${API_TOKEN}` },
@@ -183,7 +202,13 @@ async function lookupStreamVideo(videoUID: string): Promise<StreamVideoLookup> {
     });
     if (response.status === 404) return { found: false };
     const result = response.data?.result ?? {};
-    return { found: true, readyToStream: result.readyToStream, state: result.status?.state };
+    return {
+        found: true,
+        readyToStream: result.readyToStream,
+        state: result.status?.state,
+        errorCode: result.status?.errorReasonCode,
+        durationSeconds: result.duration,
+    };
 }
 
 /**
@@ -194,13 +219,16 @@ export const syncVideoStatus = internalAction({
     args: { videoUid: v.string(), attempt: v.number() },
     handler: async (ctx, { videoUid, attempt }) => {
         let status: "ready" | "error" | null = null;
+        let errorCode: string | undefined;
         try {
-            status = resolveStreamVideoStatus(await lookupStreamVideo(videoUid));
+            const lookup = await lookupStreamVideo(videoUid);
+            status = resolveStreamVideoStatus(lookup);
+            if (status === "error") errorCode = streamErrorCode(lookup);
         } catch (e) {
             console.warn("Stream status lookup failed; will retry", videoUid, e);
         }
         if (status) {
-            await ctx.runMutation(internal.media.updateMediaVideoStatus, { videoUid, status });
+            await ctx.runMutation(internal.media.updateMediaVideoStatus, { videoUid, status, errorCode });
             return;
         }
         const delay = nextVideoStatusPollDelay(attempt + 1);
@@ -228,8 +256,11 @@ export const reconcilePendingVideos = internalAction({
         for (const videoUid of videoUids) {
             summary.checked++;
             let status: "ready" | "error" | null;
+            let errorCode: string | undefined;
             try {
-                status = resolveStreamVideoStatus(await lookupStreamVideo(videoUid));
+                const lookup = await lookupStreamVideo(videoUid);
+                status = resolveStreamVideoStatus(lookup);
+                if (status === "error") errorCode = streamErrorCode(lookup);
             } catch (e) {
                 summary.failedLookups++;
                 console.warn("Stream status lookup failed", videoUid, e);
@@ -241,7 +272,7 @@ export const reconcilePendingVideos = internalAction({
             }
             summary[status]++;
             if (!dryRun) {
-                await ctx.runMutation(internal.media.updateMediaVideoStatus, { videoUid, status });
+                await ctx.runMutation(internal.media.updateMediaVideoStatus, { videoUid, status, errorCode });
             }
         }
         // console.log("reconcilePendingVideos", { dryRun: !!dryRun, ...summary });

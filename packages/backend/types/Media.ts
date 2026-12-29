@@ -46,6 +46,8 @@ export type Media = {
     /** @deprecated Soft-delete flag; filtered until dropLegacyAlbumLifecycleFields. */
     isDeleted?: boolean;
     status: MediaStatus;
+    /** Why a video failed (Stream's reason code); only with status `error`. */
+    errorCode?: string;
     /** Set by the uploader or the album's Host; shown in the viewer instead of the date. */
     caption?: string;
 }

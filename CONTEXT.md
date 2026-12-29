@@ -123,7 +123,12 @@ Two deliberate asymmetries:
 - **Image** — Stored in Cloudflare R2 (`uploads` bucket), keyed
   `album/{albumId}/{imageId}`. Served via short-lived signed URLs.
 - **Video** — Stored in Cloudflare Stream (`requireSignedURLs`), referenced by
-  `videoUid`. Played via signed HLS manifest.
+  `videoUid`. Played via signed HLS manifest. Up to 5 minutes and 3 GB.
+- **Video upload** — The phone's OS sends a video to R2 in independent 64 MB parts
+  (`video-uploads/…`), so it continues with the app in the background. The backend tracks
+  it in `videoUploads`, joins the parts, has Stream copy the video, creates the `media`
+  row, then deletes the R2 copy. It does this without the app if needed. App builds
+  before 1.1.3 upload straight to Stream (200 MB limit).
 - **Avatar** — A profile picture in R2 (`avatar` bucket, public).
 - **Media deletion is immediate** — Deleting media (by its owner, or moderation by
   a Moderator/Host) is a **hard delete**: the doc and the R2/Stream asset are
