@@ -25,7 +25,16 @@ jest.mock("expo-file-system", () => ({
 // --- thumbnail generation (expo-image-manipulator is native) ------------------------------
 const mockGenerate = jest.fn();
 jest.mock("./thumbnail", () => ({
+  THUMBNAIL_LONG_EDGE: 1200,
   generateThumbnail: (...args: unknown[]) => mockGenerate(...args),
+}));
+
+// --- video parts (covered by background-parts.test.ts) ----------------------------------
+const mockUploadParts = jest.fn();
+const mockRemoveOtherParts = jest.fn();
+jest.mock("./background-parts", () => ({
+  uploadParts: (...args: unknown[]) => mockUploadParts(...args),
+  removeOtherParts: (...args: unknown[]) => mockRemoveOtherParts(...args),
 }));
 
 // --- expo-network: controllable connectivity ---------------------------------------------
@@ -47,7 +56,8 @@ const convex = { action, mutation } as never;
 
 import { useMediaStore } from "@/src/store/useMediaStore";
 import type { UploadAsset } from "./types";
-import { OFFLINE_REASON, enqueueUpload, retryFailedUploads, startUploadQueue } from "./upload-queue";
+import { getUploadProgress } from "./upload-progress";
+import { OFFLINE_REASON, dismissFailedUploads, enqueueUpload, retryFailedUploads, startUploadQueue } from "./upload-queue";
 
 /** `r2.prepareThumbnailUpload` calls carry `imageId`; the original/video prepares don't. */
 const isThumbPrepare = (call: unknown[]) => "imageId" in (call[1] as object);
@@ -92,6 +102,8 @@ const job = (id: string) => useMediaStore.getState().pendingUploads[id];
 const flush = (ms = 0) => jest.advanceTimersByTimeAsync(ms);
 
 let stop: () => void;
+/** Videos whose parts the fake backend has. */
+let received: Record<string, boolean>;
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -99,6 +111,11 @@ beforeEach(() => {
   jest.spyOn(console, "warn").mockImplementation(() => {});
   useMediaStore.setState({ pendingUploads: {} });
   mockUpload.mockReset().mockResolvedValue({ status: 200, body: "", headers: {} });
+  received = {};
+  mockUploadParts.mockReset().mockImplementation(async ({ uploadId }: { uploadId: string }) => {
+    received[uploadId] = true;
+  });
+  mockRemoveOtherParts.mockReset().mockResolvedValue(undefined);
   mockDelete.mockReset();
   mockFileExists = true;
   mockMissingFiles.clear();
@@ -114,7 +131,14 @@ beforeEach(() => {
             contentType: "image/jpeg",
           }
         : !("contentType" in args)
-        ? { uploadURL: `https://upload.stream/${args.filename}`, uid: `uid-${args.filename}` }
+        ? received[`up-${args.filename}`]
+          ? { state: "done" }
+          : {
+              state: "uploading",
+              uploadId: `up-${args.filename}`,
+              partBytes: 5000,
+              missing: [{ index: 0, url: "https://r2/p1" }, { index: 1, url: "https://r2/p2" }],
+            }
         : {
             uploadUrl: `https://r2/${args.filename}`,
             imageId: `${args.filename}.jpg`,
@@ -146,7 +170,7 @@ test("image: presigned PUT to R2 with the signed Content-Type, commits, deletes 
     expect.objectContaining({
       assetId: "a1",
       identifier: { type: "image", imageId: "a1.jpg", width: 1080, height: 1920 },
-      thumbnail: { thumbId: "a1-thumb.jpg", size: 321 },
+      thumbnail: { thumbId: "a1-thumb.jpg", size: 321, maxEdge: 1200 },
     }),
   );
   expect(mockDelete).toHaveBeenCalledWith("file:///cache/a1.jpg");
@@ -157,20 +181,119 @@ test("image: presigned PUT to R2 with the signed Content-Type, commits, deletes 
   expect(job("a1")).toBeUndefined();
 });
 
-test("video: multipart POST to Stream, commits with the Stream uid", async () => {
-  enqueueUpload(ALBUM, video());
+test("video: sends the missing parts; the backend adds it to the album", async () => {
+  enqueueUpload(ALBUM, video(), { deleteFileOnSuccess: true });
   await flush();
 
-  expect(mockUpload).toHaveBeenCalledWith(
-    "https://upload.stream/v1",
-    expect.objectContaining({ httpMethod: "POST", fieldName: "file", mimeType: "video/quicktime" }),
+  expect(prepareCalls()[0][1]).toEqual(
+    expect.objectContaining({ albumId: ALBUM, assetId: "v1", filename: "v1", size: 9999, durationMs: 4200 }),
   );
-  expect(mutation).toHaveBeenCalledWith(
-    expect.anything(),
-    expect.objectContaining({
-      identifier: expect.objectContaining({ type: "video", videoUid: "uid-v1", duration: 4200 }),
-    }),
+  expect(mockUploadParts).toHaveBeenCalledTimes(1);
+  expect(mockUploadParts).toHaveBeenCalledWith(
+    expect.objectContaining({ uploadId: "up-v1", size: 9999, partBytes: 5000, missing: expect.arrayContaining([{ index: 1, url: "https://r2/p2" }]) }),
   );
+  expect(commits()).toHaveLength(0);
+  expect(job("v1").status).toBe("success");
+  expect(mockDelete).toHaveBeenCalledWith("file:///cache/v1.mov");
+});
+
+test("video: finished while the app was closed, so nothing is sent again", async () => {
+  received["up-v1"] = true;
+  mockFileExists = false; // the local copy may be gone by then
+  enqueueUpload(ALBUM, video());
+  await flush();
+  expect(mockUploadParts).not.toHaveBeenCalled();
+  expect(job("v1").status).toBe("success");
+});
+
+test("video: waits while the backend is still finishing it", async () => {
+  action.mockResolvedValueOnce({ state: "finishing" }).mockResolvedValueOnce({ state: "finishing" });
+  received["up-v1"] = true;
+  enqueueUpload(ALBUM, video());
+  await flush();
+  expect(job("v1").status).toBe("uploading");
+  await flush(6_000);
+  expect(job("v1").status).toBe("success");
+});
+
+test("video: drops retry, and every part that gets through restores the attempt budget", async () => {
+  let tries = 0;
+  mockUploadParts.mockImplementation(async ({ uploadId, onPartDone }: { uploadId: string; onPartDone: () => void }) => {
+    onPartDone();
+    if (++tries <= 12) throw new Error("The network connection was lost.");
+    received[uploadId] = true;
+  });
+  enqueueUpload(ALBUM, video());
+  await flush(60_000);
+  expect(tries).toBe(13);
+  expect(job("v1")?.status ?? "removed").not.toBe("error");
+});
+
+test("video: parts that never reach the server count as a failure instead of looping", async () => {
+  mockUploadParts.mockResolvedValue(undefined);
+  enqueueUpload(ALBUM, video());
+  await flush();
+  expect(mockUploadParts).toHaveBeenCalledTimes(1);
+  expect(job("v1")).toMatchObject({ status: "waiting", retryCount: 1 });
+});
+
+test("video: a job saved mid-upload by an older build starts over", async () => {
+  stop();
+  enqueueUpload(ALBUM, video());
+  useMediaStore.getState().patchPendingUpload("v1", {
+    stage: "upload",
+    target: { kind: "stream", url: "https://old", uid: "old", expiresAt: Date.now() + 60_000 } as never,
+  });
+  stop = startUploadQueue(convex);
+  await flush();
+  expect(mockUploadParts).toHaveBeenCalledTimes(1);
+  expect(job("v1").status).toBe("success");
+});
+
+test("video: one an older build already sent to Stream only gets its row", async () => {
+  stop();
+  enqueueUpload(ALBUM, video());
+  const identifier = { type: "video" as const, videoUid: "old-uid", duration: 4200 };
+  useMediaStore.getState().patchPendingUpload("v1", { stage: "commit", identifier });
+  stop = startUploadQueue(convex);
+  await flush();
+  expect(mockUploadParts).not.toHaveBeenCalled();
+  expect(commits()[0][1].identifier).toEqual(identifier);
+});
+
+test("video: progress is kept while waiting to retry and cleared once done", async () => {
+  mockUploadParts.mockImplementationOnce(async ({ onSent, size }: { onSent: (n: number) => void; size: number }) => {
+    onSent(size * 0.425);
+    throw new Error("The network connection was lost.");
+  });
+  enqueueUpload(ALBUM, video());
+  await flush(0);
+  expect(getUploadProgress("v1")).toBe(42);
+  await flush(5_000);
+  expect(getUploadProgress("v1")).toBeUndefined();
+});
+
+test("a long video doesn't hold up photos, and several videos run together on iOS", async () => {
+  let finishAll!: () => void;
+  mockUploadParts.mockReturnValue(new Promise<void>((_, reject) => (finishAll = () => reject(new Error("over")))));
+  for (const id of ["v1", "v2", "v3", "v4"]) enqueueUpload(ALBUM, video(id));
+  enqueueUpload(ALBUM, image());
+  await flush();
+  expect(commits().map((c) => c[1].assetId)).toEqual(["a1"]);
+  expect(mockUploadParts).toHaveBeenCalledTimes(3);
+  stop();
+  finishAll();
+  await flush();
+});
+
+test("dismissing a failed video cleans up its parts, keeping those of other videos", async () => {
+  for (const [id, status] of [["d1", "error"], ["d2", "uploading"]] as const) {
+    stop();
+    enqueueUpload(ALBUM, video(id));
+    useMediaStore.getState().patchPendingUpload(id, { status, target: { kind: "parts", uploadId: `up-${id}` } });
+  }
+  dismissFailedUploads(["d1"]);
+  expect(mockRemoveOtherParts.mock.lastCall![0]()).toEqual(["up-d2"]);
 });
 
 test("network drop during transfer: backs off, then retries the same signed URL", async () => {
@@ -326,7 +449,7 @@ describe("thumbnail step", () => {
     ]);
     // Original first, then the thumbnail, then the commit.
     expect(isThumbUpload(mockUpload.mock.calls[0])).toBe(false);
-    expect(commits()[0][1].thumbnail).toEqual({ thumbId: "a1-thumb.jpg", size: 321 });
+    expect(commits()[0][1].thumbnail).toEqual({ thumbId: "a1-thumb.jpg", size: 321, maxEdge: 1200 });
     expect(job("a1").status).toBe("success");
   });
 
@@ -335,7 +458,7 @@ describe("thumbnail step", () => {
     await flush();
     expect(mockGenerate).not.toHaveBeenCalled();
     expect(thumbPrepareCalls()).toHaveLength(0);
-    expect(commits()[0][1].thumbnail).toBeUndefined();
+    expect(job("v1").status).toBe("success");
   });
 
   test("transient thumbnail failure resumes at the thumbnail step, reusing the file and signed URL", async () => {
@@ -356,7 +479,7 @@ describe("thumbnail step", () => {
     expect(mockGenerate).toHaveBeenCalledTimes(1);
     expect(thumbPrepareCalls()).toHaveLength(1);
     expect(thumbUploads()).toHaveLength(2);
-    expect(commits()[0][1].thumbnail).toEqual({ thumbId: "a1-thumb.jpg", size: 321 });
+    expect(commits()[0][1].thumbnail).toEqual({ thumbId: "a1-thumb.jpg", size: 321, maxEdge: 1200 });
   });
 
   test("a refused thumbnail signature re-signs only the thumbnail", async () => {
@@ -375,10 +498,10 @@ describe("thumbnail step", () => {
     expect(originalUploads()).toHaveLength(1);
   });
 
-  test("a permanent thumbnail error (e.g. quota) commits the original without a thumbnail", async () => {
+  test("a permanent thumbnail error (e.g. rejected by the backend) commits the original without a thumbnail", async () => {
     action.mockImplementation((_ref: unknown, args: { filename: string; imageId?: string }) =>
       args.imageId
-        ? Promise.reject(new ConvexError("Storage limit reached"))
+        ? Promise.reject(new ConvexError("Image already committed"))
         : Promise.resolve({ uploadUrl: `https://r2/${args.filename}`, imageId: `${args.filename}.jpg`, contentType: "image/jpeg" }),
     );
     enqueueUpload(ALBUM, image());

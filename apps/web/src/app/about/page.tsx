@@ -63,7 +63,7 @@ export default function AboutPage() {
 
         <aside className={styles.aside} aria-label="Download">
           <h2>Try it at your next get-together</h2>
-          <p>Free on iPhone and Android, with 5 GB of storage.</p>
+          <p>Free on iPhone and Android, with no storage limit.</p>
           <StoreButtons />
         </aside>
       </div>

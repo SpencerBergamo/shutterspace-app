@@ -1,5 +1,6 @@
+import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
+import type { PlatformIconName } from "@/src/components/PlatformIcon/platform-icon.types";
 import { useAppTheme } from "@/src/context/AppThemeContext";
-import { GalleryVerticalEnd, QrCode, SmilePlus, type LucideIcon } from "lucide-react-native";
 import { useEffect } from "react";
 import { Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring } from "react-native-reanimated";
@@ -7,7 +8,7 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay
 export type Feature = {
     title: string;
     description: string;
-    Icon: LucideIcon;
+    icon: PlatformIconName;
     tone: "primary" | "secondary" | "tertiary";
 };
 
@@ -15,19 +16,19 @@ export const FEATURES: Feature[] = [
     {
         title: "Start an album",
         description: "Make one for a trip, a party, or just because. It's where everyone's photos end up.",
-        Icon: GalleryVerticalEnd,
+        icon: "gallery",
         tone: "primary",
     },
     {
         title: "Invite your people",
         description: "Share a QR code so friends and family can drop in their favorite shots.",
-        Icon: QrCode,
+        icon: "qrcode",
         tone: "secondary",
     },
     {
         title: "Relive it together",
         description: "Like and comment on every photo, and catch the moments you missed.",
-        Icon: SmilePlus,
+        icon: "react",
         tone: "tertiary",
     },
 ];
@@ -63,7 +64,7 @@ export function FeaturePrint({ feature, width }: { feature: Feature; width: numb
                     justifyContent: "center",
                 }}
             >
-                <feature.Icon size={iconSize} color="#FFFFFF" strokeWidth={1.75} />
+                <PlatformIcon name={feature.icon} size={iconSize} color="#FFFFFF" />
             </View>
             <View style={{ height: width * 0.28, justifyContent: "center" }}>
                 <Text

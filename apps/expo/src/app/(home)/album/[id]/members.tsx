@@ -1,8 +1,8 @@
 import Avatar from "@/src/components/Avatar";
 import PlatformIcon from "@/src/components/PlatformIcon/platform-icon";
-import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import { imageIcon } from "@/src/components/PlatformIcon/image-icon";
 import { ModalToolbar } from "@/src/components/toolbars";
-import type { PlatformIconName } from "@/src/components/PlatformIcon/platform-icon.types";
+import type { ImageIconName } from "@/src/components/PlatformIcon/platform-icon.types";
 import { AlbumErrorBoundary } from "@/src/components/albums/album-route";
 import { memberActions, type MemberAction } from "@/src/components/albums/member-actions";
 import { useAppTheme } from "@/src/context/AppThemeContext";
@@ -169,8 +169,7 @@ function Section({ title, footer, children }: { title: string; footer?: string; 
     );
 }
 
-// Icon names, not sources: Android toolbar icons render at startup, after this module loads.
-const ACTION_MENU: Record<MemberAction, Omit<MenuAction, "id" | "image"> & { icon: PlatformIconName }> = {
+const ACTION_MENU: Record<MemberAction, Omit<MenuAction, "id" | "image"> & { icon: ImageIconName }> = {
     approve: { title: "Approve", icon: "checkmark" },
     decline: { title: "Decline", icon: "close", attributes: { destructive: true } },
     promote: { title: "Make Moderator", icon: "shield" },
@@ -220,7 +219,7 @@ function MemberRow({
             title={name}
             actions={actions.map((action) => {
                 const { icon, ...item } = ACTION_MENU[action];
-                return { id: action, ...item, image: toolbarIcon(icon) };
+                return { id: action, ...item, image: imageIcon(icon) };
             })}
             onPressAction={({ nativeEvent }) => onAction(nativeEvent.event as MemberAction)}
         >

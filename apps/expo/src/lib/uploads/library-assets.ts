@@ -1,5 +1,13 @@
 import type { UploadAsset } from "@/src/lib/uploads/types";
-import { baseFilename, EXTENSION_TO_MIME, isAllowedExtension, MAX_SIZE } from "@/src/utils/mediaHelper";
+import {
+    baseFilename,
+    EXTENSION_TO_MIME,
+    formatSizeLimit,
+    isAllowedExtension,
+    isVideoTooLong,
+    MAX_SIZE,
+    MAX_VIDEO_SECONDS,
+} from "@/src/utils/mediaHelper";
 import * as Crypto from "expo-crypto";
 import { File, Paths } from "expo-file-system";
 import { Asset, MediaType } from "expo-media-library";
@@ -43,8 +51,12 @@ export async function prepareLibraryAsset(id: string): Promise<PreparedLibraryAs
         const size = file.size ?? undefined;
         if (!file.exists || !size) return { ok: false, id, filename: info.filename, reason: "The file couldn't be read." };
         if (size > MAX_SIZE[type]) {
-            const limit = Math.round(MAX_SIZE[type] / 1e6);
-            return { ok: false, id, filename: info.filename, reason: `Larger than the ${limit} MB limit for ${type}s.` };
+            const reason = `Larger than the ${formatSizeLimit(type)} limit for ${type}s.`;
+            return { ok: false, id, filename: info.filename, reason };
+        }
+        if (type === "video" && isVideoTooLong(info.duration)) {
+            const reason = `Videos can be up to ${MAX_VIDEO_SECONDS / 60} minutes long.`;
+            return { ok: false, id, filename: info.filename, reason };
         }
 
         const uriExtension = info.uri.match(/\.(\w+)(?:[?#].*)?$/)?.[1] ?? extension;

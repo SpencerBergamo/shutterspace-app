@@ -15,6 +15,7 @@ import useFirebaseAuth from "@/src/hooks/use-firebase-token";
 import { ActionSheetProvider } from "@expo/react-native-action-sheet";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
 import { ConvexProviderWithAuth, ConvexReactClient, useConvexAuth } from "convex/react";
+import { SYMBOL_FONT } from "@/src/components/PlatformIcon/symbol-font";
 import { useToolbarIconsReady } from "@/src/components/PlatformIcon/toolbar-icon";
 import { useFonts } from "expo-font";
 import { SplashScreen, Stack } from "expo-router";
@@ -27,6 +28,8 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 SplashScreen.preventAutoHideAsync();
+
+const FONTS = { ...ASSETS.fonts, ...SYMBOL_FONT };
 
 function AppLayout() {
     const { colors, isDark } = useAppTheme();
@@ -86,7 +89,7 @@ const convex = new ConvexReactClient(process.env.EXPO_PUBLIC_CONVEX_URL! as stri
 
 export default function RootLayout() {
 
-    const [fontsLoaded, fontError] = useFonts(ASSETS.fonts);
+    const [fontsLoaded, fontError] = useFonts(FONTS);
     // Android toolbar icons are rendered to images before any screen mounts.
     const toolbarIconsReady = useToolbarIconsReady();
 

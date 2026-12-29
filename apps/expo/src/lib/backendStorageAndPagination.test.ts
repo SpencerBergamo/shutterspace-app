@@ -6,10 +6,7 @@ import { liveMediaInAlbum } from "@shutterspace/backend/convex/lib/mediaPaginati
 import {
     adjustStorageUsed,
     applyStorageDelta,
-    DEFAULT_STORAGE_LIMIT_BYTES,
     resolveBytesUsed,
-    storageLimit,
-    wouldExceedQuota,
 } from "@shutterspace/backend/convex/lib/storage";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 
@@ -28,16 +25,6 @@ describe("storage accounting", () => {
         expect(applyStorageDelta(100, 50)).toBe(150);
         expect(applyStorageDelta(100, -40)).toBe(60);
         expect(applyStorageDelta(100, -400)).toBe(0);
-    });
-
-    it("enforces the quota against the resolved usage", () => {
-        const limit = storageLimit({});
-        expect(limit).toBe(DEFAULT_STORAGE_LIMIT_BYTES);
-        expect(wouldExceedQuota(limit - 10, limit, 10)).toBe(false);
-        expect(wouldExceedQuota(limit - 10, limit, 11)).toBe(true);
-        // Legacy-only profile at its cap is still blocked before the migration.
-        const legacyUsed = resolveBytesUsed(null, { storageUsedBytes: 100 });
-        expect(wouldExceedQuota(legacyUsed, storageLimit({ storageLimitBytes: 100 }), 1)).toBe(true);
     });
 
     describe("adjustStorageUsed (upload/delete path)", () => {

@@ -25,6 +25,7 @@ import type * as lib_albumLifecycle from "../lib/albumLifecycle.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_dates from "../lib/dates.js";
 import type * as lib_friendships from "../lib/friendships.js";
+import type * as lib_insertMedia from "../lib/insertMedia.js";
 import type * as lib_mediaAssets from "../lib/mediaAssets.js";
 import type * as lib_mediaById from "../lib/mediaById.js";
 import type * as lib_mediaDelivery from "../lib/mediaDelivery.js";
@@ -37,7 +38,9 @@ import type * as lib_selectMediaForDelivery from "../lib/selectMediaForDelivery.
 import type * as lib_storage from "../lib/storage.js";
 import type * as lib_streamStatus from "../lib/streamStatus.js";
 import type * as lib_streamWebhook from "../lib/streamWebhook.js";
+import type * as lib_thumbnailBackfill from "../lib/thumbnailBackfill.js";
 import type * as lib_uploadPolicy from "../lib/uploadPolicy.js";
+import type * as lib_videoUpload from "../lib/videoUpload.js";
 import type * as media from "../media.js";
 import type * as mediaDelivery from "../mediaDelivery.js";
 import type * as mediaDetails from "../mediaDetails.js";
@@ -49,6 +52,9 @@ import type * as r2 from "../r2.js";
 import type * as reactions from "../reactions.js";
 import type * as reports from "../reports.js";
 import type * as shareCodes from "../shareCodes.js";
+import type * as thumbnailBackfill from "../thumbnailBackfill.js";
+import type * as videoUploadRows from "../videoUploadRows.js";
+import type * as videoUploads from "../videoUploads.js";
 
 import type {
   ApiFromModules,
@@ -74,6 +80,7 @@ declare const fullApi: ApiFromModules<{
   "lib/auth": typeof lib_auth;
   "lib/dates": typeof lib_dates;
   "lib/friendships": typeof lib_friendships;
+  "lib/insertMedia": typeof lib_insertMedia;
   "lib/mediaAssets": typeof lib_mediaAssets;
   "lib/mediaById": typeof lib_mediaById;
   "lib/mediaDelivery": typeof lib_mediaDelivery;
@@ -86,7 +93,9 @@ declare const fullApi: ApiFromModules<{
   "lib/storage": typeof lib_storage;
   "lib/streamStatus": typeof lib_streamStatus;
   "lib/streamWebhook": typeof lib_streamWebhook;
+  "lib/thumbnailBackfill": typeof lib_thumbnailBackfill;
   "lib/uploadPolicy": typeof lib_uploadPolicy;
+  "lib/videoUpload": typeof lib_videoUpload;
   media: typeof media;
   mediaDelivery: typeof mediaDelivery;
   mediaDetails: typeof mediaDetails;
@@ -98,6 +107,9 @@ declare const fullApi: ApiFromModules<{
   reactions: typeof reactions;
   reports: typeof reports;
   shareCodes: typeof shareCodes;
+  thumbnailBackfill: typeof thumbnailBackfill;
+  videoUploadRows: typeof videoUploadRows;
+  videoUploads: typeof videoUploads;
 }>;
 
 /**

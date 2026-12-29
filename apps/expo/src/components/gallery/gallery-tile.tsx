@@ -1,6 +1,7 @@
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import useMediaDelivery from "@/src/hooks/media/use-media-delivery";
 import { formatVideoDuration } from "@/src/utils/formatters";
+import { FailedVideoTile } from "./failed-video-tile";
 import { GalleryVideoBadge } from "./gallery-video-badge";
 import { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import { Media } from "@shutterspace/backend/types/Media";
@@ -34,6 +35,8 @@ function GalleryTileComponent({ media, albumId }: GalleryTileProps) {
     const { requesting, thumbnail: uri, imageCacheKey, handleImageError } = useMediaDelivery({
         media: isReady && !isError ? media : undefined,
     });
+
+    if (isVideo && media.status === "error") return <FailedVideoTile key={media._id} media={media} />;
 
     if (isError) {
         return (
@@ -111,6 +114,7 @@ export function sameGalleryTileProps(a: GalleryTileProps, b: GalleryTileProps): 
     return (
         x._id === y._id &&
         x.status === y.status &&
+        x.errorCode === y.errorCode &&
         x.thumbId === y.thumbId &&
         x.identifier.type === y.identifier.type &&
         (x.identifier.type === "video" ? x.identifier.duration : undefined) ===

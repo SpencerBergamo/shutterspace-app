@@ -56,6 +56,7 @@ export function useCameraCapture() {
   const cameraAvailable = isMock || !!permission?.granted;
 
   const [mockEvents, setMockEvents] = useState<MockCameraEvent[]>([]);
+  /** Photos started; drives `ShutterFlash`. */
   const [shutterCount, setShutterCount] = useState(0);
   const mockEventId = useRef(0);
   /** Resolves the in-flight mock recording, standing in for `stopRecording()`. */
@@ -74,7 +75,6 @@ export function useCameraCapture() {
   const takePicture = useCallback(async () => {
     if (!isMock) return cameraRef.current?.takePictureAsync();
     await new Promise((resolve) => setTimeout(resolve, MOCK_PHOTO_DELAY_MS));
-    setShutterCount((count) => count + 1);
     return { uri: `mock://photo-${Date.now()}.jpg`, width: 1080, height: 1920 };
   }, [isMock]);
 
@@ -129,9 +129,14 @@ export function useCameraCapture() {
 
   const takePhoto = useCallback(async () => {
     if (!cameraAvailable || isCapturingPhoto || pendingMedia || mode !== "picture") return;
+    // Processing the photo takes a moment, so acknowledge the tap now, not when the file is ready.
     setIsCapturingPhoto(true);
+    setShutterCount((count) => count + 1);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const startedAt = Date.now();
     try {
       const photo = await takePicture();
+      if (__DEV__) console.log(`[camera] photo ready in ${Date.now() - startedAt}ms`);
       if (photo) {
         handleCaptured({ type: "photo", uri: photo.uri, width: photo.width, height: photo.height });
       }
@@ -272,6 +277,7 @@ export function useCameraCapture() {
       onHoldEnd: holdEnd,
       onLock: lock,
       onStopPress: stopPress,
+      capturing: isCapturingPhoto,
       recording: isRecording,
       locked: isLocked,
       lockProgress,

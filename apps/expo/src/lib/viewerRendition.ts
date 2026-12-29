@@ -1,13 +1,8 @@
 import type { MediaDeliveryVariant } from "@/src/lib/mediaDeliveryCache";
 import type { Media } from "@shutterspace/backend/types/Media";
 
-/**
- * Thumbnails were ~400px (usually 20-80 KB) before they grew to 1200px (usually
- * 150-300 KB), and older app builds still upload the small ones. Rows store the
- * thumbnail's bytes, not its dimensions, so size tells them apart. A very simple
- * 1200px image can fall under this; the viewer then just loads the original.
- */
-export const MIN_VIEWER_THUMBNAIL_BYTES = 120_000;
+/** Smallest `thumbMaxEdge` that's sharp enough full screen. Older app builds made ~400px ones and don't set it. */
+export const MIN_VIEWER_THUMBNAIL_EDGE = 1200;
 
 export interface ViewerRendition {
     /** What the full-screen viewer shows. */
@@ -22,10 +17,10 @@ export interface ViewerRendition {
  * Rows with no thumbnail at all get the original in the grid too, so they also reuse it.
  */
 export function viewerRendition(
-    media: Pick<Media, "identifier" | "thumbId" | "thumbSize">,
+    media: Pick<Media, "identifier" | "thumbId" | "thumbMaxEdge">,
 ): ViewerRendition {
     if (media.identifier.type === "video") return { variant: "viewer", previewWithThumbnail: false };
-    if (!media.thumbId || (media.thumbSize ?? 0) >= MIN_VIEWER_THUMBNAIL_BYTES) {
+    if (!media.thumbId || (media.thumbMaxEdge ?? 0) >= MIN_VIEWER_THUMBNAIL_EDGE) {
         return { variant: "grid", previewWithThumbnail: false };
     }
     return { variant: "viewer", previewWithThumbnail: true };

@@ -1,0 +1,22 @@
+// One-off Worker: thumbnail backfill for pre-#11 images (Shutterspace 1.2.0).
+// Delete the deployed Worker (`npx wrangler delete --env <env>`) when done. See README.md.
+{
+  "name": "shutterspace-thumb-backfill",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "env": {
+    "dev": {
+      "vars": { "CONVEX_SITE_URL": "https://keen-goldfish-56.convex.site" },
+      // Must be the bucket the dev Convex deployment signs URLs for
+      // (CLOUDFLARE_ACCOUNT_ID + Bucket "uploads" in packages/backend/convex/r2.ts).
+      "r2_buckets": [{ "binding": "UPLOADS", "bucket_name": "uploads" }],
+      "images": { "binding": "IMAGES" }
+    },
+    "production": {
+      "vars": { "CONVEX_SITE_URL": "https://fine-porcupine-850.convex.site" },
+      "r2_buckets": [{ "binding": "UPLOADS", "bucket_name": "uploads" }],
+      "images": { "binding": "IMAGES" }
+    }
+  }
+}

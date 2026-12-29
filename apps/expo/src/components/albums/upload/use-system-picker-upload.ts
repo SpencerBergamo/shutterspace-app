@@ -1,6 +1,6 @@
 import { useMediaUpload } from "@/src/hooks/media/use-media-upload";
 import { useUploadedAssetKeys } from "@/src/hooks/media/use-uploaded-asset-keys";
-import { validateAssets } from "@/src/utils/mediaHelper";
+import { formatSizeLimit, MAX_VIDEO_SECONDS, validateAssets } from "@/src/utils/mediaHelper";
 import type { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import * as ImagePicker from "expo-image-picker";
 import { useCallback } from "react";
@@ -35,7 +35,7 @@ export function useSystemPickerUpload(albumId: Id<"albums">, albumTitle: string 
             if (invalid.length) {
                 Alert.alert(
                     invalid.length === 1 ? "1 item couldn't be added" : `${invalid.length} items couldn't be added`,
-                    "Only photos (up to 10 MB) and videos (up to 200 MB) in JPEG, PNG, HEIC, MP4 or MOV can be added.",
+                    `Only photos (up to ${formatSizeLimit("image")}) and videos (up to ${MAX_VIDEO_SECONDS / 60} minutes and ${formatSizeLimit("video")}) in JPEG, PNG, HEIC, MP4 or MOV can be added.`,
                 );
             }
         };

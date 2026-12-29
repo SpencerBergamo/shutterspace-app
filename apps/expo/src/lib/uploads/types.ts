@@ -15,7 +15,7 @@ export interface UploadAsset {
   height?: number;
   /** Video length in milliseconds (the app-wide unit; see `formatVideoDuration`). */
   duration?: number;
-  /** Bytes; used for the storage quota check. */
+  /** Bytes; checked against the per-file cap and counted toward usage. */
   size?: number;
   /** EXIF `DateTimeOriginal` or ISO string; the backend normalizes it to epoch ms. */
   dateTaken?: string;
@@ -24,10 +24,10 @@ export interface UploadAsset {
 /**
  * Pipeline checkpoint, persisted so a retry (or an app restart) resumes where it stopped:
  * - `prepare`: get a signed upload target from the backend
- * - `upload`:  send the file to R2 (image) or Cloudflare Stream (video)
+ * - `upload`:  send the file to R2
  * - `thumbnail`: images only; make a 1200px JPEG and PUT it next to the original
  *   (best effort: a failure here commits without one, see `ThumbnailState`)
- * - `commit`:  create the `media` row
+ * - `commit`:  images only; create the `media` row (the server does it for videos)
  */
 export type UploadStage = "prepare" | "upload" | "thumbnail" | "commit";
 
@@ -41,9 +41,11 @@ export interface ThumbnailState {
   uri?: string;
   /** Exact byte size of `uri`; the PUT URL is signed for it. */
   size?: number;
+  /** Long-edge limit `uri` was made at; absent if an older app build made it. */
+  maxEdge?: number;
   target?: { url: string; thumbId: string; contentType: string; expiresAt: number };
-  /** Set once the PUT succeeded; `createMedia` gets `{ thumbId, size }`. */
-  uploaded?: { thumbId: string; size: number };
+  /** Set once the PUT succeeded; `createMedia` gets this. */
+  uploaded?: { thumbId: string; size: number; maxEdge?: number };
   /** Gave up on the thumbnail; the media commits without one (grid falls back to the original). */
   skipped?: boolean;
   /** Failed attempts of this step alone (it has a smaller budget than the job). */
@@ -60,6 +62,7 @@ export type UploadTarget =
       contentType: string;
       expiresAt: number;
     }
-  | { kind: "stream"; url: string; uid: string; expiresAt: number };
+  /** Video sent in parts; the server keeps track of them under `uploadId`. */
+  | { kind: "parts"; uploadId: string };
 
 export type { MediaIdentifier };

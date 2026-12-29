@@ -2,6 +2,7 @@ import type { Id } from "@shutterspace/backend/convex/_generated/dataModel";
 import type { Media } from "@shutterspace/backend/types/Media";
 
 jest.mock("@/src/hooks/media/use-media-delivery", () => ({ __esModule: true, default: jest.fn() }));
+jest.mock("./failed-video-tile", () => ({ FailedVideoTile: () => null }));
 jest.mock("expo-image", () => ({ Image: () => null }));
 jest.mock("expo-router", () => ({ Link: () => null }));
 

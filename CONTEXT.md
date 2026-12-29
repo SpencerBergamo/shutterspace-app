@@ -123,7 +123,12 @@ Two deliberate asymmetries:
 - **Image** — Stored in Cloudflare R2 (`uploads` bucket), keyed
   `album/{albumId}/{imageId}`. Served via short-lived signed URLs.
 - **Video** — Stored in Cloudflare Stream (`requireSignedURLs`), referenced by
-  `videoUid`. Played via signed HLS manifest.
+  `videoUid`. Played via signed HLS manifest. Up to 5 minutes and 3 GB.
+- **Video upload** — The phone's OS sends a video to R2 in independent 64 MB parts
+  (`video-uploads/…`), so it continues with the app in the background. The backend tracks
+  it in `videoUploads`, joins the parts, has Stream copy the video, creates the `media`
+  row, then deletes the R2 copy. It does this without the app if needed. App builds
+  before 1.1.3 upload straight to Stream (200 MB limit).
 - **Avatar** — A profile picture in R2 (`avatar` bucket, public).
 - **Media deletion is immediate** — Deleting media (by its owner, or moderation by
   a Moderator/Host) is a **hard delete**: the doc and the R2/Stream asset are
@@ -143,19 +148,14 @@ Two deliberate asymmetries:
 - **Upload failures**: uploads that fail on the device are recorded in `uploadFailures` (latest 50
   per profile, no filenames or URLs) and logged, since they never reach Cloudflare.
 
-## Storage & subscriptions
+## Storage
 
 - **`storageUsedBytes`** — Running total of bytes this Profile currently has stored
   **globally** across all albums (images and videos counted as actual file bytes).
   Incremented on upload; **decremented on hard delete**.
 
-- **`storageLimitBytes`** — Maximum bytes this Profile may store, determined by
-  their **subscription tier**. Default free tier: **5 GB** (`5_368_709_120` bytes).
-
-- **Enforcement** — Block at **upload-URL mint time** (`prepareImageUpload` /
-  `prepareVideoUpload`): refuse to issue a signed URL if
-  `storageUsedBytes + incomingSize > storageLimitBytes`. Prevents orphaned R2/Stream
-  objects from late rejection.
+- **No storage limit** — Usage is tracked, not capped. `profiles.storageLimitBytes`
+  is an unused leftover. Per-file size caps still apply (`lib/uploadPolicy.ts`).
 
 ## Comments & reactions
 

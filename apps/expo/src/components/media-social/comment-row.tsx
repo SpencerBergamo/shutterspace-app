@@ -1,5 +1,5 @@
 import Avatar from "@/src/components/Avatar";
-import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import { imageIcon } from "@/src/components/PlatformIcon/image-icon";
 import { useAppTheme } from "@/src/context/AppThemeContext";
 import { formatRelativeTime } from "@/src/utils/formatters";
 import { MenuView, type MenuAction } from "@expo/ui/community/menu";
@@ -27,12 +27,12 @@ export const CommentRow = memo(function CommentRow({ comment, isReply, onReply, 
     const name = comment.author?.nickname ?? "Deleted user";
 
     const actions: MenuAction[] = [
-        { id: "reply", title: "Reply", image: toolbarIcon("reply"), attributes: { hidden: !onReply } },
-        { id: "copy", title: "Copy Text", image: toolbarIcon("copy") },
+        { id: "reply", title: "Reply", image: imageIcon("reply"), attributes: { hidden: !onReply } },
+        { id: "copy", title: "Copy Text", image: imageIcon("copy") },
         {
             id: "delete",
             title: "Delete Comment",
-            image: toolbarIcon("delete"),
+            image: imageIcon("delete"),
             attributes: { destructive: true, hidden: !comment.canDelete },
         },
     ];

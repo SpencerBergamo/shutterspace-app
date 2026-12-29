@@ -94,7 +94,7 @@ jest.mock("expo-haptics", () => ({
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock("@/src/components/Avatar", () => () => null);
 jest.mock("@/src/components/PlatformIcon/platform-icon", () => () => null);
-jest.mock("@/src/components/PlatformIcon/toolbar-icon", () => ({ toolbarIcon: (name: string) => name }));
+jest.mock("@/src/components/PlatformIcon/image-icon", () => ({ imageIcon: (name: string) => name }));
 
 const albumId = "album1" as Id<"albums">;
 const mediaId = "media1" as Id<"media">;

@@ -51,9 +51,23 @@ export const EXTENSION_TO_MIME: Record<string, MimeType> = {
 };
 
 export const MAX_SIZE = {
-    video: 2e+8, // 200MB
+    video: 3e+9, // 3GB
     image: 1e+7, // 10MB
 };
+
+/** Longest video users may upload. Matches `MAX_VIDEO_SECONDS` in the backend's uploadPolicy.ts. */
+export const MAX_VIDEO_SECONDS = 300;
+
+/** "10 MB", "3 GB". */
+export function formatSizeLimit(type: 'image' | 'video'): string {
+    const bytes = MAX_SIZE[type];
+    return bytes >= 1e9 ? `${bytes / 1e9} GB` : `${Math.round(bytes / 1e6)} MB`;
+}
+
+/** Whether a video is over the length limit. A fraction of a second over still counts as 5:00. */
+export function isVideoTooLong(durationMs: number | null | undefined): boolean {
+    return !!durationMs && durationMs >= (MAX_VIDEO_SECONDS + 1) * 1000;
+}
 
 export interface ValidatedAsset extends ImagePickerAsset {
     assetId: string;
@@ -112,6 +126,14 @@ export async function validateAssets(assets: ImagePickerAsset[]): Promise<{ vali
                 assetId: asset.assetId ?? 'unknown',
             });
             console.error(`Invalid size: ${size}`);
+            continue;
+        }
+
+        if (type === 'video' && isVideoTooLong(asset.duration)) {
+            invalid.push({
+                uri: asset.uri,
+                assetId: asset.assetId ?? 'unknown',
+            });
             continue;
         }
 

@@ -59,6 +59,17 @@ FirebaseApp.configure()
     let result = RCTLinkingManager.application(application, continue: userActivity, restorationHandler: restorationHandler)
     return super.application(application, continue: userActivity, restorationHandler: restorationHandler) || result
   }
+
+  public override func application(
+    _ application: UIApplication,
+    handleEventsForBackgroundURLSession identifier: String,
+    completionHandler: @escaping () -> Void
+  ) {
+    guard identifier.hasSuffix(".backgrounddownloadtask") else {
+      return super.application(application, handleEventsForBackgroundURLSession: identifier, completionHandler: completionHandler)
+    }
+    RNBackgroundDownloader.setCompletionHandlerWithIdentifier(identifier, completionHandler: completionHandler)
+  }
 }
 
 class ReactNativeDelegate: ExpoReactNativeFactoryDelegate {

@@ -7,7 +7,9 @@ import Constants from "expo-constants";
 import { File, UploadType, type UploadOptions, type UploadResult } from "expo-file-system";
 import { addNetworkStateListener, getNetworkStateAsync, type NetworkState } from "expo-network";
 import { AppState, Platform } from "react-native";
-import { generateThumbnail } from "./thumbnail";
+import { removeOtherParts, uploadParts } from "./background-parts";
+import { generateThumbnail, THUMBNAIL_LONG_EDGE } from "./thumbnail";
+import { clearUploadProgress, setUploadProgress } from "./upload-progress";
 import type { MediaIdentifier, ThumbnailState, UploadAsset, UploadTarget } from "./types";
 
 /**
@@ -15,8 +17,11 @@ import type { MediaIdentifier, ThumbnailState, UploadAsset, UploadTarget } from 
  *
  * Images → Cloudflare R2 via a presigned PUT (`r2.prepareImageUpload`), then a 1200px
  * JPEG thumbnail next to it (`r2.prepareThumbnailUpload`; best effort).
- * Videos → Cloudflare Stream via a direct creator upload (`cloudflare.prepareVideoUpload`).
  * Then the `media` row is committed with `media.createMedia` (idempotent per `assetId`).
+ *
+ * Videos → R2 in parts that the OS sends in the background (`background-parts.ts`). The
+ * backend tracks them, joins them, hands the video to Cloudflare Stream and creates the
+ * `media` row (`videoUploads.prepare`), so a video can finish while the app isn't running.
  *
  * Jobs live in the persisted `useMediaStore`, checkpointed per stage, so:
  * - a network drop retries with exponential backoff from the failed stage,
@@ -31,8 +36,14 @@ const BACKOFF_CAP_MS = 60_000;
 const SUCCESS_LINGER_MS = 3_000;
 /** R2 presigned URLs are signed for 1h (`MEDIA_DELIVERY_URL_TTL_SECONDS`); refresh with margin. */
 const R2_TARGET_TTL_MS = 55 * 60_000;
-/** Stream direct-upload URLs expire after 30 min by default; refresh with margin. */
-const STREAM_TARGET_TTL_MS = 25 * 60_000;
+/**
+ * Jobs processed at once. Photos go one at a time. iOS takes several videos so they all
+ * continue in the background; Android sends from our process, one by one.
+ */
+const MAX_RUNNING = { image: 1, video: Platform.OS === "ios" ? 3 : 1 };
+/** How often, and how many times, to ask whether the backend has finished a sent video. */
+const FINISHING_POLL_MS = 3_000;
+const FINISHING_POLLS = 10;
 const SIMULATED_UPLOAD_MS = 1_200;
 /**
  * Failed attempts of the thumbnail step before the media commits without one. Lower
@@ -48,7 +59,7 @@ export const OFFLINE_REASON = "Waiting for connection";
 // Errors
 // ---------------------------------------------------------------------------
 
-/** Won't succeed by retrying (validation, permissions, archived album, quota, missing file). */
+/** Won't succeed by retrying (validation, permissions, archived album, missing file). */
 class PermanentUploadError extends Error { }
 /** The signed upload URL was refused (expired / already used); get a fresh one and retry. */
 class TargetRejectedError extends Error { }
@@ -79,7 +90,7 @@ function backoffDelay(attempt: number): number {
 
 let client: ConvexReactClient | null = null;
 let online = true;
-let draining = false;
+const running = new Set<string>();
 let wakeTimer: ReturnType<typeof setTimeout> | null = null;
 
 const store = () => useMediaStore.getState();
@@ -186,6 +197,7 @@ export function dismissFailedUploads(assetIds?: string[]) {
     if (job.thumbnail?.uri) deleteLocalFile(job.thumbnail.uri);
     store().removePendingMedia(job.assetId);
   }
+  cleanUpParts();
 }
 
 // ---------------------------------------------------------------------------
@@ -197,7 +209,7 @@ function kick() {
     clearTimeout(wakeTimer);
     wakeTimer = null;
   }
-  void drain();
+  pump();
 }
 
 /** Jobs that were mid-flight when the app died, and stale success entries. */
@@ -209,6 +221,15 @@ function recoverAfterRestart() {
       store().removePendingMedia(job.assetId);
     }
   }
+  cleanUpParts();
+}
+
+/** Part files and transfers of videos that are no longer in the queue. */
+function cleanUpParts() {
+  const uploadIds = () => Object.values(store().pendingUploads).flatMap((job) =>
+    job.target?.kind === "parts" ? [job.target.uploadId] : [],
+  );
+  removeOtherParts(uploadIds).catch((error) => console.warn("[upload-queue] couldn't clean up parts", error));
 }
 
 function resumeWaiting() {
@@ -220,10 +241,15 @@ function resumeWaiting() {
 
 function nextDueJob(): PendingUpload | undefined {
   const now = Date.now();
-  return Object.values(store().pendingUploads)
+  const jobs = store().pendingUploads;
+  const free = (type: PendingUpload["type"]) =>
+    [...running].filter((assetId) => jobs[assetId]?.type === type).length < MAX_RUNNING[type];
+  return Object.values(jobs)
     .filter(
       (job) =>
         job.asset &&
+        !running.has(job.assetId) &&
+        free(job.type) &&
         (job.status === "uploading" || job.status === "waiting") &&
         (job.nextAttemptAt ?? 0) <= now,
     )
@@ -231,37 +257,38 @@ function nextDueJob(): PendingUpload | undefined {
 }
 
 function scheduleWake() {
+  const now = Date.now();
+  // Jobs that are already due are waiting for a running one, which pumps when it ends.
   const waits = Object.values(store().pendingUploads)
     .filter((job) => job.asset && (job.status === "uploading" || job.status === "waiting"))
-    .map((job) => job.nextAttemptAt ?? 0);
+    .map((job) => job.nextAttemptAt ?? 0)
+    .filter((at) => at > now);
   if (waits.length === 0) return;
-  const delay = Math.max(250, Math.min(...waits) - Date.now());
-  wakeTimer = setTimeout(kick, delay);
+  if (wakeTimer) clearTimeout(wakeTimer);
+  wakeTimer = setTimeout(kick, Math.max(250, Math.min(...waits) - now));
 }
 
-/** Processes due jobs one at a time (keeps bandwidth on a single file). */
-async function drain() {
-  if (draining || !client) return;
-  draining = true;
-  try {
-    for (; ;) {
-      if (!online) {
-        // Park everything until the network listener fires.
-        for (const job of Object.values(store().pendingUploads)) {
-          if (job.asset && job.status === "uploading") {
-            patch(job.assetId, { status: "waiting", error: OFFLINE_REASON });
-          }
-        }
-        return;
+/** Starts every job that's due and has room to run. */
+function pump() {
+  if (!client) return;
+  if (!online) {
+    // Park everything until the network listener fires.
+    for (const job of Object.values(store().pendingUploads)) {
+      if (job.asset && job.status === "uploading" && !running.has(job.assetId)) {
+        patch(job.assetId, { status: "waiting", error: OFFLINE_REASON });
       }
-      const job = nextDueJob();
-      if (!job || !client) break;
-      await runJob(job.assetId, client);
     }
-  } finally {
-    draining = false;
-    if (online) scheduleWake();
+    return;
   }
+  for (let job = nextDueJob(); job; job = nextDueJob()) {
+    const { assetId } = job;
+    running.add(assetId);
+    void runJob(assetId, client).finally(() => {
+      running.delete(assetId);
+      pump();
+    });
+  }
+  scheduleWake();
 }
 
 // ---------------------------------------------------------------------------
@@ -282,6 +309,7 @@ async function runJob(assetId: string, convex: ConvexReactClient) {
       await runStages(assetId, convex);
     }
 
+    clearUploadProgress(assetId);
     const done = getJob(assetId);
     if (done?.deleteFileOnSuccess && !done.simulated) deleteLocalFile(done.uri);
     patch(assetId, {
@@ -296,6 +324,8 @@ async function runJob(assetId: string, convex: ConvexReactClient) {
     }, SUCCESS_LINGER_MS);
   } catch (error) {
     handleFailure(assetId, error);
+    // Kept while waiting to retry; a failed job starts over from the user's side.
+    if (getJob(assetId)?.status !== "waiting") clearUploadProgress(assetId);
   }
 }
 
@@ -303,7 +333,13 @@ async function runStages(assetId: string, convex: ConvexReactClient) {
   // Re-read between stages: each one checkpoints into the store.
   let job = getJob(assetId)!;
 
-  const targetUsable = job.target && job.target.expiresAt > Date.now();
+  // `commit` is a video an older build already sent to Stream; it only needs its row.
+  if (job.type === "video" && job.stage !== "commit") {
+    await runVideoUpload(assetId, convex);
+    return;
+  }
+
+  const targetUsable = job.target?.kind === "r2" && job.target.expiresAt > Date.now();
   if (job.stage === "prepare" || (job.stage === "upload" && !targetUsable)) {
     const target = await prepareTarget(job, convex);
     patch(assetId, { target, stage: "upload" });
@@ -311,10 +347,12 @@ async function runStages(assetId: string, convex: ConvexReactClient) {
   }
 
   if (job.stage === "upload") {
-    const identifier = await transferFile(job.asset!, job.target!);
+    const identifier = await uploadImage(job.asset!, job.target!, (sent, total) =>
+      setUploadProgress(assetId, sent, total),
+    );
     patch(assetId, {
       identifier,
-      stage: identifier.type === "image" ? "thumbnail" : "commit",
+      stage: "thumbnail",
       target: undefined,
     });
     job = getJob(assetId)!;
@@ -330,7 +368,7 @@ async function runStages(assetId: string, convex: ConvexReactClient) {
   }
 }
 
-/** Exact byte size: required by the backend (quota check, and signed into R2 URLs). */
+/** Exact byte size: required by the backend (per-file cap, usage tracking, and signed into R2 URLs). */
 function resolveSize(asset: UploadAsset): number {
   if (asset.size && asset.size > 0) return asset.size;
   const file = new File(asset.uri);
@@ -345,32 +383,78 @@ async function prepareTarget(job: PendingUpload, convex: ConvexReactClient): Pro
   const size = resolveSize(asset);
   if (size !== asset.size) patch(job.assetId, { asset: { ...asset, size } });
 
-  if (asset.type === "image") {
-    const { uploadUrl, imageId, contentType } = await convex.action(api.r2.prepareImageUpload, {
-      albumId: job.albumId,
-      filename: asset.filename,
-      contentType: asset.mimeType,
-      extension: asset.extension,
-      incomingSize: size,
-    });
-    return { kind: "r2", url: uploadUrl, imageId, contentType, expiresAt: Date.now() + R2_TARGET_TTL_MS };
-  }
-
-  const { uploadURL, uid } = await convex.action(api.cloudflare.prepareVideoUpload, {
+  const { uploadUrl, imageId, contentType } = await convex.action(api.r2.prepareImageUpload, {
     albumId: job.albumId,
     filename: asset.filename,
+    contentType: asset.mimeType,
+    extension: asset.extension,
     incomingSize: size,
   });
-  return { kind: "stream", url: uploadURL, uid, expiresAt: Date.now() + STREAM_TARGET_TTL_MS };
+  return { kind: "r2", url: uploadUrl, imageId, contentType, expiresAt: Date.now() + R2_TARGET_TTL_MS };
+}
+
+/**
+ * Sends whatever parts of a video the backend doesn't have yet, until it says the video is
+ * in the album. Resumes by itself: the backend knows which parts arrived, including while
+ * the app wasn't running.
+ */
+async function runVideoUpload(assetId: string, convex: ConvexReactClient) {
+  const { albumId, asset: original } = getJob(assetId)!;
+  const size = resolveSize(original!);
+  const asset = { ...original!, size };
+  if (size !== original!.size) patch(assetId, { asset });
+
+  let finishingPolls = 0;
+  let missingBefore = Infinity;
+  for (; ;) {
+    const next = await convex.action(api.videoUploads.prepare, {
+      albumId,
+      assetId,
+      filename: asset.filename,
+      size,
+      durationMs: asset.duration,
+      width: asset.width,
+      height: asset.height,
+      dateTaken: asset.dateTaken,
+    });
+    if (next.state === "done") return;
+    if (next.state === "finishing") {
+      if (++finishingPolls > FINISHING_POLLS) throw new Error("The video is still being processed.");
+      await new Promise((resolve) => setTimeout(resolve, FINISHING_POLL_MS));
+      continue;
+    }
+
+    patch(assetId, { stage: "upload", target: { kind: "parts", uploadId: next.uploadId } });
+    // Everything was sent, yet the server has no more than before: don't resend in a loop.
+    if (next.missing.length >= missingBefore) throw new Error("The server didn't receive the video.");
+    missingBefore = next.missing.length;
+
+    const file = new File(asset.uri);
+    if (!file.exists) throw new PermanentUploadError("The file is no longer on this device.");
+    await uploadParts({
+      uploadId: next.uploadId,
+      file,
+      size,
+      partBytes: next.partBytes,
+      missing: next.missing,
+      onSent: (sent) => setUploadProgress(assetId, sent, size),
+      onPartDone: () => {
+        // Parts get through: later drops get a full attempt budget again.
+        if (getJob(assetId)?.retryCount) patch(assetId, { retryCount: 0 });
+      },
+      sendDirectly: uploadWithStallTimeout,
+    });
+  }
 }
 
 /**
  * `File.upload` in a foreground session, cancelled if it stops making progress.
  *
  * Not a background session: iOS schedules those itself and can defer them
- * indefinitely without an error, and since jobs run one at a time a single stuck
- * transfer blocks the whole queue. The cost is that a transfer drops when the app is
- * suspended; the queue then retries it.
+ * indefinitely without an error, and since photos go one at a time a single stuck
+ * transfer blocks the rest. The cost is that a transfer drops when the app is
+ * suspended; the queue then retries it. Fine for photos, which are small; videos go
+ * through `uploadParts`.
  */
 async function uploadWithStallTimeout(file: File, url: string, options: UploadOptions): Promise<UploadResult> {
   const controller = new AbortController();
@@ -388,9 +472,13 @@ async function uploadWithStallTimeout(file: File, url: string, options: UploadOp
           controller.abort();
         }, STALL_TIMEOUT_MS);
       };
+      const onProgress: UploadOptions["onProgress"] = (progress) => {
+        arm();
+        options.onProgress?.(progress);
+      };
       arm();
       file
-        .upload(url, { ...options, sessionType: "foreground", signal: controller.signal, onProgress: arm })
+        .upload(url, { ...options, sessionType: "foreground", signal: controller.signal, onProgress })
         .then(resolve, reject);
     });
   } finally {
@@ -398,48 +486,34 @@ async function uploadWithStallTimeout(file: File, url: string, options: UploadOp
   }
 }
 
-/** Streams the file natively from disk (no JS blob in memory). */
-async function transferFile(asset: UploadAsset, target: UploadTarget): Promise<MediaIdentifier> {
+/** Sends a photo natively from disk in one request. */
+async function uploadImage(
+  asset: UploadAsset,
+  target: UploadTarget,
+  onSent: (sent: number, total: number) => void,
+): Promise<MediaIdentifier> {
+  if (target.kind !== "r2") throw new TargetRejectedError("Not an image upload URL.");
   const file = new File(asset.uri);
   if (!file.exists) throw new PermanentUploadError("The file is no longer on this device.");
 
-  const result =
-    target.kind === "r2"
-      ? // R2 presigned PUT: raw bytes; Content-Type (and length) must match the signature.
-      await uploadWithStallTimeout(file, target.url, {
-        httpMethod: "PUT",
-        uploadType: UploadType.BINARY_CONTENT,
-        headers: { "Content-Type": target.contentType },
-      })
-      : // Stream direct creator upload: multipart POST with a `file` field.
-      await uploadWithStallTimeout(file, target.url, {
-        httpMethod: "POST",
-        uploadType: UploadType.MULTIPART,
-        fieldName: "file",
-        mimeType: asset.mimeType,
-      });
-
-  const { status } = result;
+  // R2 presigned PUT: raw bytes; Content-Type (and length) must match the signature.
+  const { status } = await uploadWithStallTimeout(file, target.url, {
+    httpMethod: "PUT",
+    uploadType: UploadType.BINARY_CONTENT,
+    headers: { "Content-Type": target.contentType },
+    onProgress: ({ bytesSent, totalBytes }) => onSent(bytesSent, totalBytes),
+  });
   if (status < 200 || status >= 300) {
     // 408 / 429 / 5xx are worth retrying against the same URL.
     if (status === 408 || status === 429 || status >= 500) {
       throw new Error(`Upload failed with HTTP ${status}`);
     }
-    // Other 4xx: expired signature, already-used Stream URL, etc. → fetch a new target.
+    // Other 4xx: expired signature, etc. → fetch a new target.
     throw new TargetRejectedError(`Upload rejected with HTTP ${status}`);
   }
 
-  if (target.kind === "r2") {
-    if (!asset.width || !asset.height) throw new PermanentUploadError("Image dimensions are missing.");
-    return { type: "image", imageId: target.imageId, width: asset.width, height: asset.height };
-  }
-  return {
-    type: "video",
-    videoUid: target.uid,
-    duration: asset.duration ?? 0,
-    width: asset.width,
-    height: asset.height,
-  };
+  if (!asset.width || !asset.height) throw new PermanentUploadError("Image dimensions are missing.");
+  return { type: "image", imageId: target.imageId, width: asset.width, height: asset.height };
 }
 
 /**
@@ -480,7 +554,7 @@ async function runThumbnailStage(assetId: string, convex: ConvexReactClient) {
 async function uploadThumbnail(
   assetId: string,
   convex: ConvexReactClient,
-): Promise<{ thumbId: string; size: number } | undefined> {
+): Promise<ThumbnailState["uploaded"]> {
   const job = getJob(assetId)!;
   const asset = job.asset!;
   const identifier = job.identifier;
@@ -498,7 +572,7 @@ async function uploadThumbnail(
   if (!thumb.uri || !thumb.size || !new File(thumb.uri).exists) {
     const generated = await generateThumbnail(asset.uri);
     // New bytes: any earlier signed URL was for a different Content-Length.
-    save({ attempts: thumb.attempts, uri: generated.uri, size: generated.size });
+    save({ attempts: thumb.attempts, uri: generated.uri, size: generated.size, maxEdge: THUMBNAIL_LONG_EDGE });
   }
 
   if (!thumb.target || thumb.target.expiresAt <= Date.now()) {
@@ -524,7 +598,7 @@ async function uploadThumbnail(
   }
 
   deleteLocalFile(thumb.uri!);
-  return { thumbId: target.thumbId, size: thumb.size! };
+  return { thumbId: target.thumbId, size: thumb.size!, maxEdge: thumb.maxEdge };
 }
 
 async function commitMedia(job: PendingUpload, convex: ConvexReactClient) {

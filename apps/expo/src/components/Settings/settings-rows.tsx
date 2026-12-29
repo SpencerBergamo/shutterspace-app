@@ -1,5 +1,5 @@
 import Avatar from "@/src/components/Avatar";
-import { toolbarIcon } from "@/src/components/PlatformIcon/toolbar-icon";
+import { imageIcon } from "@/src/components/PlatformIcon/image-icon";
 import { Column, Icon, RNHostView, Row, Spacer, Text } from "@expo/ui";
 import { DropdownMenu, DropdownMenuItem, Text as ComposeText } from "@expo/ui/jetpack-compose";
 import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
@@ -16,7 +16,7 @@ const AVATAR_SIZE = 48;
 /**
  * Android row content for a `FieldGroup.Section`. The section already wraps each
  * child in a Material 3 `ListItem`, so this is just the row's contents, not another
- * `ListItem`. Icons are the Lucide set converted to vector drawables by `toolbarIcon`.
+ * `ListItem`.
  */
 export function SettingsRow({ title, icon, onPress, value, destructive, comingSoon, selected, colors }: SettingsRowProps) {
     const tint = destructive ? colors.danger : colors.primary;
@@ -30,7 +30,7 @@ export function SettingsRow({ title, icon, onPress, value, destructive, comingSo
             style={comingSoon ? { opacity: 0.45 } : undefined}
             modifiers={[fillMaxWidth()]}
         >
-            <Icon name={toolbarIcon(icon)} size={22} color={tint} />
+            <Icon name={imageIcon(icon)} size={22} color={tint} />
             <Text
                 numberOfLines={1}
                 textStyle={{
@@ -93,7 +93,7 @@ export function SettingsPickerRow<T extends string>({
         >
             <DropdownMenu.Trigger>
                 <Row alignment="center" spacing={16} onPress={() => setExpanded(true)} modifiers={[fillMaxWidth()]}>
-                    <Icon name={toolbarIcon(icon)} size={22} color={colors.primary} />
+                    <Icon name={imageIcon(icon)} size={22} color={colors.primary} />
                     <Text numberOfLines={1} textStyle={{ fontSize: 16, color: colors.text }}>
                         {title}
                     </Text>
@@ -115,7 +115,7 @@ export function SettingsPickerRow<T extends string>({
                         </DropdownMenuItem.Text>
                         {option.value === value ? (
                             <DropdownMenuItem.TrailingIcon>
-                                <Icon name={toolbarIcon("checkmark")} size={20} color={colors.primary} />
+                                <Icon name={imageIcon("checkmark")} size={20} color={colors.primary} />
                             </DropdownMenuItem.TrailingIcon>
                         ) : null}
                     </DropdownMenuItem>

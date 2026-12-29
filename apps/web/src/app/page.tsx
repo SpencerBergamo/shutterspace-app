@@ -71,7 +71,7 @@ export default function HomePage() {
               chase pictures afterward.
             </p>
             <StoreButtons />
-            <p className={styles.note}>Free to use, with 5 GB of storage.</p>
+            <p className={styles.note}>Free to use, with no storage limit.</p>
           </div>
           <div className={styles.heroArt}>
             <AlbumMosaic />

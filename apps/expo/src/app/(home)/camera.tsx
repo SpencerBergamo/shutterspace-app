@@ -8,6 +8,7 @@ import {
   CONTROLS_ROW_GAP,
   formatDuration,
   SHUTTER_SIZE,
+  ShutterFlash,
   UploadStatusPill,
   useCameraCapture,
   type UploadJobSummary,
@@ -164,13 +165,17 @@ export default function CameraScreen() {
             flashEnabled={flashEnabled}
             isRecording={isRecording}
             events={capture.mockEvents}
-            shutterCount={capture.shutterCount}
           />
         ) : permission?.granted ? (
           <CameraView
             ref={cameraRef}
             style={styles.cameraFill}
             facing={facing}
+            // Save selfies the way the live view shows them, so the review doesn't flip.
+            // Front only: iOS would mirror back-camera videos too.
+            mirror={facing === "front"}
+            // `ShutterFlash` replaces Android's built-in (later, white) flash.
+            animateShutter={false}
             mode={mode}
             // Photo flash fires at capture; for video, keep the torch on while recording.
             flash={flashEnabled ? "on" : "off"}
@@ -184,6 +189,8 @@ export default function CameraScreen() {
             onRequestPermission={requestPermission}
           />
         )}
+
+        <ShutterFlash count={capture.shutterCount} />
 
         {pendingMedia && (
           <CaptureReview

@@ -62,7 +62,7 @@ jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({
 jest.mock("expo-haptics", () => ({ notificationAsync: jest.fn(), NotificationFeedbackType: {} }));
 jest.mock("@/src/components/Avatar", () => () => null);
 jest.mock("@/src/components/PlatformIcon/platform-icon", () => () => null);
-jest.mock("@/src/components/PlatformIcon/toolbar-icon", () => ({ toolbarIcon: (name: string) => name }));
+jest.mock("@/src/components/PlatformIcon/image-icon", () => ({ imageIcon: (name: string) => name }));
 
 const mediaId = "media1" as Id<"media">;
 
