@@ -10,10 +10,11 @@ interface AlbumInvitationCoverProps {
     cover?: AlbumCover;
     /** `invitation.publicCoverKey`: loads from the public covers domain when set. */
     publicCoverKey?: string;
+    inviteCode?: string;
 }
 
-export default function AlbumInvitationCover({ albumId, cover, publicCoverKey }: AlbumInvitationCoverProps) {
-    const { coverUrl, cacheKey } = useAlbumCover(albumId, { cover, publicCoverKey });
+export default function AlbumInvitationCover({ albumId, cover, publicCoverKey, inviteCode }: AlbumInvitationCoverProps) {
+    const { coverUrl, cacheKey } = useAlbumCover(albumId, { cover, publicCoverKey, inviteCode });
 
     return (
         <View style={StyleSheet.absoluteFill}>

@@ -402,11 +402,28 @@ export const restoreAlbum = mutation({
 export const getAlbumCoverUrl = action({
     args: {
         albumId: v.id('albums'),
+        inviteCode: v.optional(v.string()),
     },
     returns: v.union(v.string(), v.null()),
-    handler: async (ctx, { albumId }): Promise<string | null> => {
+    handler: async (ctx, { albumId, inviteCode }): Promise<string | null> => {
+        const identity = await ctx.auth.getUserIdentity();
+        if (!identity) throw new ConvexError('Not Authenticated');
+
+        const profile = await ctx.runQuery(api.profile.getUserProfile);
+        if (!profile) throw new ConvexError('User Not Found');
+
+        const membership = await ctx.runQuery(api.albumMembers.getMembership, { albumId });
+        const isMember = !!membership && membership !== 'not-a-member';
+        if (!isMember) {
+            if (!inviteCode) throw new ConvexError('Not a member of this album');
+            const invite = await ctx.runQuery(internal.inviteCodes.getInviteByCode, { code: inviteCode });
+            if (!invite || invite.albumId !== albumId) {
+                throw new ConvexError('Not a member of this album');
+            }
+        }
+
         const album = await ctx.runQuery(internal.albums.getAlbumById, { albumId });
-        if (!album.cover) return null;
+        if (getEffectiveStatus(album) === 'trashed' || !album.cover) return null;
 
         if (album.cover.type === 'image') {
             return await ctx.runAction(internal.r2.getPublicObject, {
