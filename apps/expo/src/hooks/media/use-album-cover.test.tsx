@@ -73,4 +73,11 @@ describe("useAlbumCover", () => {
         expect(result.current).toMatchObject({ requesting: false, coverUrl: null, cacheKey: undefined });
         expect(mockGetAlbumCoverUrl).not.toHaveBeenCalled();
     });
+
+    it("forwards inviteCode to getAlbumCoverUrl when provided", async () => {
+        mockGetAlbumCoverUrl.mockResolvedValue("https://signed.example/invite-cover.jpg");
+        const { result } = await renderHook(() => useAlbumCover(ALBUM, { cover, inviteCode: "INV123" }));
+        await waitFor(() => expect(result.current.coverUrl).toBe("https://signed.example/invite-cover.jpg"));
+        expect(mockGetAlbumCoverUrl).toHaveBeenCalledWith({ albumId: ALBUM, inviteCode: "INV123" });
+    });
 });

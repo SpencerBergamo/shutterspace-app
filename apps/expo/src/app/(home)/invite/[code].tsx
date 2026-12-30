@@ -105,6 +105,7 @@ export default function InviteScreen() {
                         albumId={invitation.albumId}
                         cover={invitation.cover}
                         publicCoverKey={invitation.publicCoverKey}
+                        inviteCode={code}
                     />
                     <LinearGradient
                         colors={[colors.background + "00", colors.background]}

@@ -24,6 +24,7 @@ interface UseAlbumCoverOptions {
     cover?: AlbumCover | null;
     /** `album.publicCoverKey`: when set, the cover loads from the public bucket. */
     publicCoverKey?: string | null;
+    inviteCode?: string;
 }
 
 const DEFAULT_TTL_MS = 55 * 60 * 1000;
@@ -39,7 +40,7 @@ export default function useAlbumCover(
     albumId: Id<"albums">,
     options: UseAlbumCoverOptions = {},
 ): UseAlbumCoverResult {
-    const { cover, publicCoverKey } = options;
+    const { cover, publicCoverKey, inviteCode } = options;
     const getAlbumCoverUrl = useAction(api.albums.getAlbumCoverUrl);
 
     const source = resolveAlbumCoverSource(cover, publicCoverKey);
@@ -59,7 +60,7 @@ export default function useAlbumCover(
             signedCacheKey,
             "album_cover",
             async (): Promise<DeliveryEntry | null> => {
-                const url = await getAlbumCoverUrl({ albumId });
+                const url = await getAlbumCoverUrl({ albumId, ...(inviteCode ? { inviteCode } : {}) });
                 if (!url) return null;
                 return { url, expiresAt: Date.now() + DEFAULT_TTL_MS };
             },
@@ -75,7 +76,7 @@ export default function useAlbumCover(
         return () => {
             cancelled = true;
         };
-    }, [albumId, identity, signedCacheKey, getAlbumCoverUrl]);
+    }, [albumId, identity, signedCacheKey, inviteCode, getAlbumCoverUrl]);
 
     const mediaId = cover?.mediaId;
 
